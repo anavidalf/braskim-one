@@ -294,13 +294,14 @@ function ListaEvid({lista,db,onRemover}){
   if(!lista||!lista.length) return <p className="text-sm text-slate-400">Nenhuma evidência.</p>;
   return <ul className="divide-y divide-slate-100 border border-slate-200 rounded-xl">{lista.map((e,i)=><li key={i} className="px-3 py-2 flex items-start gap-2 text-sm">
     <span className="mt-0.5 text-slate-400"><IcClip/></span>
-    <div className="flex-1 min-w-0"><div className="font-medium break-words">{e.descricao||e.nomeArquivo||"Evidência"}</div>
+    <div className="flex-1 min-w-0"><div className="font-medium break-words">{e.descricao||e.nomeArquivo||"Evidência"}{e.docId&&<span className="ml-1.5 text-[11px] font-normal px-1.5 py-px rounded bg-indigo-50 text-brand">documento cadastrado</span>}</div>
       <div className="text-xs text-slate-500">{brData(e.data)}{e.porNome?" · "+e.porNome:""}
         {e.link&&<> · <a href={e.link} target="_blank" rel="noopener" className="text-brand underline">abrir link</a></>}
         {e.arquivoId&&<> · <button onClick={()=>abrirArquivo(db,e.arquivoId)} className="text-brand underline">{e.nomeArquivo||"abrir arquivo"}</button></>}</div></div>
     {onRemover&&<button onClick={()=>onRemover(i)} aria-label="Remover evidência" className="text-slate-400 hover:text-red-600 p-1"><IcLixo/></button>}</li>)}</ul>;
 }
-function NovaEvid({db,usuario,onAdd,compacto}){
+const linkVersao=v=>{ if(!v) return {}; const a=(v.anexos||[]).find(x=>x.link||x.arquivoId)||{}; return {link:v.link||a.link||"",arquivoId:v.arquivoId||a.arquivoId||"",nomeArquivo:v.nomeArquivo||a.nomeArquivo||""}; };
+function NovaEvid({db,usuario,onAdd,compacto,docs}){
   const [aberto,setAberto]=useState(!compacto);
   const [f,setF]=useState({descricao:"",link:"",data:hojeISO()}), [arq,setArq]=useState(null), [ocup,setOcup]=useState(false), [erro,setErro]=useState("");
   const add=async()=>{ setErro(""); if(!f.descricao.trim()&&!arq) return setErro("Descreva a evidência.");
@@ -313,9 +314,15 @@ function NovaEvid({db,usuario,onAdd,compacto}){
       setF({descricao:"",link:"",data:hojeISO()}); setArq(null);
     }catch(e){ setErro(e.message==="grande"?"Arquivo acima de 700 KB: salve no Google Drive e cole o link.":"Não foi possível salvar a evidência."); }
     setOcup(false); };
+  const docsAt=(docs||[]).filter(d=>d.ativo!==false&&vigenteDe(d));
+  const vincular=id=>{ const d=docsAt.find(x=>x.id===id); if(!d) return; const v=vigenteDe(d); const l=linkVersao(v);
+    onAdd({descricao:`${d.titulo||tipoDoc(d.tipo)[1]} — ${v.rev||"versão vigente"}`,docId:d.id,docRev:v.rev||"",link:l.link,arquivoId:l.arquivoId,nomeArquivo:l.nomeArquivo,data:v.data||hojeISO(),por:usuario.email,porNome:usuario.displayName||usuario.email,em:agoraISO()}); };
   if(!aberto) return <Btn tipo="sec" peq onClick={()=>setAberto(true)}>+ Adicionar evidência</Btn>;
   return <div className="rounded-xl bg-slate-50 border border-slate-200 p-3 space-y-2">
-    <div className="text-xs font-semibold text-slate-600">Adicionar evidência</div>
+    {docs&&<div><div className="text-xs font-semibold text-slate-600 mb-1">Vincular documento cadastrado</div>
+      <select aria-label="Vincular documento cadastrado" value="" onChange={e=>vincular(e.target.value)} className={inp}><option value="">{docsAt.length?"Escolha um documento de Documentos e laudos…":"Nenhum documento com versão vigente cadastrado"}</option>
+        {docsAt.map(d=>{ const v=vigenteDe(d); return <option key={d.id} value={d.id}>{d.titulo||tipoDoc(d.tipo)[1]} · {v.rev||""} de {brData(v.data)}</option>; })}</select></div>}
+    <div className="text-xs font-semibold text-slate-600">{docs?"Ou adicione outra evidência":"Adicionar evidência"}</div>
     <input value={f.descricao} onChange={e=>setF({...f,descricao:e.target.value})} placeholder="O que comprova (ex.: ata de reunião, foto, PGR assinado)" className={inp}/>
     <div className="flex flex-wrap gap-2"><input value={f.link} onChange={e=>setF({...f,link:e.target.value})} placeholder="Link (Google Drive, Procedimentos…)" className={inp+" flex-[2_1_220px]"}/>
       <input type="date" aria-label="Data da evidência" value={f.data} onChange={e=>setF({...f,data:e.target.value})} className={inp+" flex-[1_1_140px]"}/></div>
@@ -581,6 +588,7 @@ const plural=(n,um,muitos)=>`${n} ${n===1?um:muitos}`;
 function TelaChecklist({D,pode,db,usuario,notify,ir,abrir,limparAbrir,normaFixa}){
   const todos=requisitos(D);
   const [norma,setNorma]=useState(normaFixa||""), [tema,setTema]=useState(""), [sit,setSit]=useState(""), [crit,setCrit]=useState(""), [cond,setCond]=useState(""), [fora,setFora]=useState(false);
+  const aud=D.geral.auditoria||null; const [iniciar,setIniciar]=useState(null);
   const [item,setItem]=useState(null), [ciclo,setCiclo]=useState(false), [busca,setBusca]=useState(""), [lote,setLote]=useState(false), [migrar,setMigrar]=useState(false), [rel,setRel]=useState(false);
   useEffect(()=>{ setNorma(normaFixa||""); setTema(""); setCond(""); },[normaFixa]);
   useEffect(()=>{ setTema(""); setCond(""); },[norma]);
@@ -602,12 +610,19 @@ function TelaChecklist({D,pode,db,usuario,notify,ir,abrir,limparAbrir,normaFixa}
   const normasF=normasComItens(todos).filter(n=>todos.some(i=>i.normas.includes(n)&&(fora||i.escopo!=="fora"))||n===norma);
   const loteAlvo=vis.filter(i=>!i.status||i.status==="ver");
   return <div>
-    <Titulo t={titulo} sub={sub}><Btn tipo="sec" onClick={()=>setRel(true)}>Relatório PDF</Btn>{pode&&!normaFixa&&<Btn tipo="sec" onClick={()=>setCiclo(true)}>Fechar ciclo de auditoria</Btn>}{pode&&<Btn onClick={novoItem}>+ Incluir pergunta</Btn>}</Titulo>
+    <Titulo t={titulo} sub={sub}><Btn tipo="sec" onClick={()=>setRel(true)}>Relatório PDF</Btn>{pode&&<Btn onClick={novoItem}>+ Incluir pergunta</Btn>}</Titulo>
     <div className="grid grid-cols-2 lg:grid-cols-4 gap-3.5 mb-3">
       <Kpi rot="Conformidade" v={pct(ind.conf)} sub={`${ind.ok} ${ind.ok===1?"conforme":"conformes"} de ${ind.aplic} aplicáveis`} cor={corPct(ind.conf)}/>
       <Kpi rot="Cobertura da auditoria" v={pct(ind.cob)} sub={`${ind.sem} sem avaliação · ${ind.ver} a verificar`}/>
       <Kpi rot="Regularização" v={pct(ind.reg)} sub={ind.ncs?plural(ind.ncs,"não conformidade registrada","não conformidades registradas"):"nenhuma não conformidade registrada"}/>
       <Kpi rot="Não conformidades críticas" v={ind.criticas} sub={`${ind.nao} não conformes · ${ind.par} parciais`} cor={ind.criticas?"#991b1b":"#166534"}/></div>
+    {aud?<div className="mb-3 rounded-xl bg-white border-2 border-brand/30 px-4 py-3 flex flex-wrap items-center gap-x-6 gap-y-2">
+      <div><div className="text-[11px] font-semibold uppercase tracking-wide text-brand">Auditoria em andamento</div><div className="font-bold">{aud.nome}</div></div>
+      <div className="text-sm"><Rotulo>Data</Rotulo>{brData(aud.data)}</div><div className="text-sm"><Rotulo>Auditor</Rotulo>{aud.auditor}</div><div className="text-sm"><Rotulo>Auditado</Rotulo>{aud.auditado}</div>
+      <div className="text-sm"><Rotulo>Avaliadas nesta auditoria</Rotulo>{todos.filter(i=>i.auditoriaId===aud.id).length}</div>
+      <span className="flex-1"/>{pode&&<><Btn tipo="fant" peq onClick={()=>setIniciar(aud)}>Editar</Btn><Btn peq onClick={()=>setCiclo(true)}>Encerrar auditoria</Btn></>}</div>
+    :<div className="mb-3 rounded-xl bg-slate-50 border border-dashed border-slate-300 px-4 py-3 flex flex-wrap items-center gap-3 text-sm text-slate-600">
+      <span className="flex-1">Nenhuma auditoria em andamento. Inicie uma para registrar auditor, auditado e data; as avaliações feitas ficam ligadas a ela.</span>{pode&&<Btn peq onClick={()=>setIniciar({})}>Iniciar auditoria</Btn>}</div>}
     {pode&&leg.length>0&&<div className="mb-3 rounded-xl bg-indigo-50 border border-indigo-200 px-4 py-2.5 text-sm text-indigo-900 flex flex-wrap items-center gap-2">
       <span className="flex-1">A lista de perguntas foi substituída. {plural(leg.length,"avaliação feita na estrutura anterior está guardada","avaliações feitas na estrutura anterior estão guardadas")} e pode{leg.length>1?"m":""} ser transferida{leg.length>1?"s":""} para as perguntas novas.</span><Btn tipo="sec" peq onClick={()=>setMigrar(true)}>Transferir avaliações</Btn></div>}
     {ind.pend>0&&<div className="mb-4 rounded-xl bg-amber-50 border border-amber-200 px-4 py-2.5 text-sm text-amber-900 flex flex-wrap items-center gap-2">
@@ -627,7 +642,7 @@ function TelaChecklist({D,pode,db,usuario,notify,ir,abrir,limparAbrir,normaFixa}
       return <section key={g} className="bg-white border border-slate-200 rounded-2xl mb-4 overflow-hidden">
         <div className="px-5 py-3.5 border-b border-slate-100 flex flex-wrap items-baseline gap-3"><h2 className="font-bold">{nome}</h2><span className="text-xs text-slate-500">{x.ok}/{x.aplic} conformes{x.aplic?` · ${pct(x.conf)}`:""}</span>
           {!norma&&aplicDe(D,g).st!=="apl"&&<Chip cls={APLIC[aplicDe(D,g).st][1]}>{APLIC[aplicDe(D,g).st][0]}</Chip>}</div>
-        <div className="overflow-x-auto"><table className="w-full text-sm min-w-[1000px] table-fixed"><colgroup><col style={{width:132}}/><col/><col style={{width:100}}/><col style={{width:176}}/><col style={{width:170}}/><col style={{width:130}}/><col style={{width:112}}/></colgroup><thead><tr className="text-left text-[11px] uppercase tracking-wide text-slate-500"><th className="px-5 py-2">Código</th><th className="py-2">Pergunta</th><th className="px-3">Criticidade</th><th className="px-3">Situação</th><th className="px-3">Evidência</th><th className="px-3">Responsável</th><th className="px-3 pr-5 whitespace-nowrap">Prazo</th></tr></thead>
+        <div className="overflow-x-auto"><table className="w-full text-sm min-w-[1000px] table-fixed"><colgroup><col style={{width:132}}/><col/><col style={{width:100}}/><col style={{width:176}}/><col style={{width:200}}/><col style={{width:112}}/></colgroup><thead><tr className="text-left text-[11px] uppercase tracking-wide text-slate-500"><th className="px-5 py-2">Código</th><th className="py-2">Pergunta</th><th className="px-3">Criticidade</th><th className="px-3">Situação</th><th className="px-3">Evidência</th><th className="px-3 pr-5 whitespace-nowrap">Prazo</th></tr></thead>
         <tbody>{l.map(i=>{ const ev=i.evidencias||[]; const d=i.proxAval?diasAte(i.proxAval):null;
           return <tr key={i.id} onClick={()=>setItem(i)} className={"border-t border-slate-100 cursor-pointer hover:bg-slate-50 "+(i.escopo!=="apl"?"opacity-60":"")}>
           <td className="px-5 py-2.5 font-semibold text-slate-500 align-top whitespace-nowrap text-[13px]">{i.id}</td>
@@ -637,21 +652,22 @@ function TelaChecklist({D,pode,db,usuario,notify,ir,abrir,limparAbrir,normaFixa}
           <td className="px-3 py-2.5 align-top">{i.escopo==="aval"&&!i.status?<Chip cls={APLIC.aval[1]}>Aplicabilidade a avaliar</Chip>:i.status?<Chip cls={ST_ITEM[i.status][1]}>{ST_ITEM[i.status][0]}</Chip>:<Chip cls="bg-slate-100 text-slate-500">Sem avaliação</Chip>}
             {i.inicial&&<div className="text-[11px] text-slate-400 mt-0.5">situação inicial da planilha</div>}</td>
           <td className="px-3 py-2.5 align-top text-slate-600">{ev.length?<span className="line-clamp-2">{ev[ev.length-1].descricao||ev[ev.length-1].nomeArquivo}{ev.length>1&&<span className="text-slate-400"> +{ev.length-1}</span>}</span>:<span className="text-slate-400 text-[13px] line-clamp-2" title="Evidência esperada">{i.evid?"esperada: "+i.evid:"sem evidência"}</span>}</td>
-          <td className="px-3 py-2.5 align-top text-slate-600 break-words text-[13px]">{i.responsavel||<span className="text-slate-400">{i.respSug||"—"}</span>}</td>
           <td className="px-3 pr-5 py-2.5 align-top text-[13px]">{(i.status==="nao"||i.status==="par"||i.status==="ver")&&i.prazo?<PrazoTxt iso={i.prazo}/>:i.proxAval?<span className={d<=0?"text-amber-700 font-semibold":"text-slate-500"} title="Próxima verificação">{d<=0?"reavaliar":brData(i.proxAval)}</span>:<span className="text-slate-400">—</span>}</td></tr>; })}</tbody></table></div></section>; })}
-    <p className="text-xs text-slate-500">Situação "A verificar": falta informação ou evidência. Responsável em cinza = sugestão da planilha. A evidência pode ser um link do app Procedimentos ou do Google Drive, um registro deste módulo ou um arquivo; não anexe prontuários clínicos nem conteúdo identificável de denúncias.</p>
+    <p className="text-xs text-slate-500">Situação "A verificar": falta informação ou evidência. A evidência pode ser um link do app Procedimentos ou do Google Drive, um registro deste módulo ou um arquivo; não anexe prontuários clínicos nem conteúdo identificável de denúncias.</p>
     {item&&<ItemModal i0={item} D={D} pode={pode} db={db} usuario={usuario} notify={notify} ir={ir} onClose={()=>setItem(null)}/>}
+    {iniciar&&<IniciarAuditoriaModal a0={iniciar} D={D} db={db} usuario={usuario} notify={notify} onClose={()=>setIniciar(null)}/>}
     {ciclo&&<CicloModal D={D} db={db} usuario={usuario} notify={notify} onClose={()=>setCiclo(false)} onFeito={()=>ir("aud")}/>}
-    {lote&&<LoteNaModal itens={loteAlvo} cond={cond} db={db} usuario={usuario} notify={notify} onClose={()=>setLote(false)}/>}
+    {lote&&<LoteNaModal D={D} itens={loteAlvo} cond={cond} db={db} usuario={usuario} notify={notify} onClose={()=>setLote(false)}/>}
     {migrar&&<MigrarModal D={D} db={db} usuario={usuario} notify={notify} onClose={()=>setMigrar(false)}/>}
     {rel&&<RelatorioModal D={D} usuario={usuario} notify={notify} norma0={norma} onClose={()=>setRel(false)}/>}
   </div>;
 }
-function LoteNaModal({itens,cond,db,usuario,notify,onClose}){
+function LoteNaModal({D,itens,cond,db,usuario,notify,onClose}){
   const [just,setJust]=useState(""), [ocup,setOcup]=useState(false);
   const salvar=async()=>{ if(!just.trim()) return notify("Justifique por que a condição não ocorre na Braskim."); setOcup(true);
     const hoje=hojeISO(); const b=db.batch();
-    itens.forEach(i=>b.set(db.collection("sst_nr01").doc(i.id),{status:"na",justificativa:just.trim(),avaliadoEm:hoje,avaliadoPor:usuario.email,avaliadoPorNome:usuario.displayName||usuario.email,
+    const aud=D.geral.auditoria;
+    itens.forEach(i=>b.set(db.collection("sst_nr01").doc(i.id),{status:"na",justificativa:just.trim(),auditoriaId:aud?aud.id:"",auditor:aud?aud.auditor:"",avaliadoEm:aud&&aud.data?aud.data:hoje,avaliadoPor:usuario.email,avaliadoPorNome:usuario.displayName||usuario.email,
       atualizadoEm:agoraISO(),atualizadoPor:usuario.email,atualizadoPorNome:usuario.displayName||usuario.email,historico:[...(i.historico||[]),{em:agoraISO(),por:usuario.displayName||usuario.email,de:i.status||"",para:"na",lote:true}]},{merge:true}));
     await b.commit(); notify(plural(itens.length,"pergunta marcada","perguntas marcadas")+" como não se aplica ✓"); setOcup(false); onClose(); };
   return <Modal titulo="Marcar como não se aplica" onClose={onClose} rodape={<><Btn tipo="fant" onClick={onClose}>Cancelar</Btn><Btn onClick={salvar} disabled={ocup}>Marcar {itens.length}</Btn></>}>
@@ -701,12 +717,13 @@ function ItemModal({i0,D,pode,db,usuario,notify,ir,onClose}){
     if(f.status==="ok"&&!f.evidencias.length) return notify("Para marcar como conforme, adicione ao menos uma evidência.");
     if(f.status==="na"&&!f.justificativa.trim()) return notify("Justifique por que a pergunta não se aplica.");
     const hoje=hojeISO(), mudou=f.status!==((i0.inicial?"":i0.status)||"")||i0.inicial;
-    const dados={status:f.status,responsavel:f.responsavel.trim(),prazo:f.prazo,obs:f.obs,evidencias:f.evidencias,criticidade:f.criticidade,justificativa:f.status==="na"?f.justificativa.trim():"",
+    const dados={status:f.status,prazo:f.prazo,obs:f.obs,evidencias:f.evidencias,criticidade:f.criticidade,justificativa:f.status==="na"?f.justificativa.trim():"",
       atualizadoEm:agoraISO(),atualizadoPor:usuario.email,atualizadoPorNome:usuario.displayName||usuario.email};
-    if(f.status){ Object.assign(dados,{avaliadoEm:hoje,avaliadoPor:usuario.email,avaliadoPorNome:usuario.displayName||usuario.email}); }
+    const aud=D.geral.auditoria;
+    if(f.status){ Object.assign(dados,{avaliadoEm:aud&&aud.data?aud.data:hoje,avaliadoPor:usuario.email,avaliadoPorNome:usuario.displayName||usuario.email,auditoriaId:aud?aud.id:"",auditor:aud?aud.auditor:""}); }
     if((f.status==="nao"||f.status==="par")&&!i0.ncDesde) dados.ncDesde=hoje;
     if(f.status==="ok"&&i0.ncDesde&&i0.status!=="ok") dados.regularizadoEm=hoje;
-    if(mudou) dados.historico=[...(i0.historico||[]),{em:agoraISO(),por:usuario.displayName||usuario.email,de:(i0.inicial?"":i0.status)||"",para:f.status}];
+    if(mudou) dados.historico=[...(i0.historico||[]),{em:agoraISO(),por:usuario.displayName||usuario.email,de:(i0.inicial?"":i0.status)||"",para:f.status,auditoria:aud?aud.nome:""}];
     if(i0.custom) Object.assign(dados,{custom:true,texto:f.texto.trim(),evid:f.evid.trim(),tema:f.tema.trim()||"Incluídos pela Braskim",cond:f.cond.trim()||"Geral",normas:[f.norma],bloco:f.norma});
     await db.collection("sst_nr01").doc(i0.id).set(dados,{merge:true});
     let msg="Avaliação salva ✓";
@@ -715,7 +732,7 @@ function ItemModal({i0,D,pode,db,usuario,notify,ir,onClose}){
       if(a){ await db.collection("sst_acoes").doc(a.id).set({requisitos:[...new Set([...(a.requisitos||[]),i0.id])],historico:[...(a.historico||[]),{em:agoraISO(),por:usuario.displayName||usuario.email,txt:"Vinculada também à não conformidade "+i0.id}],atualizadoEm:agoraISO(),atualizadoPor:usuario.email},{merge:true}); msg="Avaliação salva e vinculada à ação "+a.titulo.slice(0,40)+" ✓"; }
     }
     else if((f.status==="nao"||f.status==="par")&&!D.acoes.some(a=>ligada(a)&&a.status!=="can"&&a.status!=="efi")){
-      await db.collection("sst_acoes").add({titulo:"Regularizar "+i0.id+": "+(f.texto||i0.texto).slice(0,90),oque:f.obs||"",origem:"nr01",nr01:i0.id,riscoId:"",medida:"",setor:"",responsavel:f.responsavel.trim(),prazo:f.prazo||"",custo:null,
+      await db.collection("sst_acoes").add({titulo:"Regularizar "+i0.id+": "+(f.texto||i0.texto).slice(0,90),oque:f.obs||"",origem:"nr01",nr01:i0.id,riscoId:"",medida:"",setor:"",responsavel:(D.geral.auditoria&&D.geral.auditoria.auditado)||"",prazo:f.prazo||"",custo:null,
         eficaciaPlano:"Reavaliar a pergunta no checklist e confirmar a situação conforme.",status:"nao",evidencias:[],historico:[{em:agoraISO(),por:usuario.displayName||usuario.email,txt:"Ação criada a partir da não conformidade "+i0.id}],criadoEm:agoraISO(),criadoPor:usuario.email});
       msg="Avaliação salva e ação criada no plano ✓"; }
     notify(msg); onClose(); };
@@ -735,10 +752,11 @@ function ItemModal({i0,D,pode,db,usuario,notify,ir,onClose}){
         <div><dt className="text-[11px] font-semibold uppercase text-slate-500">Responsável sugerido</dt><dd>{i0.respSug||"—"}</dd></div>
         {i0.fonte&&<div className="sm:col-span-2"><dt className="text-[11px] font-semibold uppercase text-slate-500">Fonte de consulta</dt><dd><a href={i0.fonte} target="_blank" rel="noopener" className="text-brand underline break-all">{i0.fonte.includes("planalto")?"Lei 14.457/2022 (Planalto)":"Normas Regulamentadoras vigentes (gov.br)"}</a></dd></div>}</dl></>}
     {i0.escopo!=="apl"&&<Chip cls={APLIC.aval[1]}>{i0.escopo==="aval"?"Aplicabilidade da norma a avaliar":"Norma fora do escopo"}</Chip>}
-    <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+    {!D.geral.auditoria&&pode&&<p className="text-xs text-amber-800 bg-amber-50 border border-amber-200 rounded-lg px-3 py-1.5">Nenhuma auditoria em andamento: a avaliação fica registrada fora de um ciclo de auditoria.</p>}
+    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
       <Campo rot="Situação"><select disabled={dis} value={f.status} onChange={e=>setF({...f,status:e.target.value})} className={inp}><option value="">Sem avaliação</option>{Object.entries(ST_ITEM).map(([k,[n]])=><option key={k} value={k}>{n}</option>)}</select></Campo>
       <Campo rot="Criticidade"><select disabled={dis} value={f.criticidade} onChange={e=>setF({...f,criticidade:e.target.value})} className={inp}>{Object.entries(CRIT).map(([k,[n]])=><option key={k} value={k}>{n}</option>)}</select></Campo>
-      <Campo rot="Responsável"><input list="dl-item" disabled={dis} value={f.responsavel} onChange={e=>setF({...f,responsavel:e.target.value})} className={inp} placeholder={i0.respSug||"Nome ou área"}/><datalist id="dl-item">{pessoasDe(D).map(p=><option key={p} value={p}/>)}</datalist></Campo></div>
+</div>
     {i0.inicial&&<p className="text-xs text-slate-500">Situação e observação vieram da planilha inicial. Ao salvar, passam a ser uma avaliação registrada.</p>}
     {f.status==="na"&&<Campo rot="Justificativa (obrigatória)"><textarea rows={2} disabled={dis} value={f.justificativa} onChange={e=>setF({...f,justificativa:e.target.value})} className={txa} placeholder="Por que a condição não ocorre e com qual fundamento"/></Campo>}
     {(f.status==="nao"||f.status==="par"||f.status==="ver")&&<div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
@@ -746,11 +764,11 @@ function ItemModal({i0,D,pode,db,usuario,notify,ir,onClose}){
       {pode&&f.status!=="ver"&&!acoes.some(a=>a.status!=="efi")&&<Campo rot="Ação no plano" dica="Várias não conformidades podem ser resolvidas pela mesma ação."><select value={destino} onChange={e=>setDestino(e.target.value)} className={inp}><option value="nova">Criar uma nova ação</option>{abertasOutras.map(a=><option key={a.id} value={a.id}>Usar: {a.titulo.slice(0,60)}</option>)}</select></Campo>}</div>}
     <Campo rot="Observações"><textarea rows={2} disabled={dis} value={f.obs} onChange={e=>setF({...f,obs:e.target.value})} className={txa} placeholder="O que falta, como foi verificado…"/></Campo>
     <div><Rotulo>Evidências</Rotulo><div className="mt-1 space-y-2"><ListaEvid lista={f.evidencias} db={db} onRemover={pode?i=>setF({...f,evidencias:f.evidencias.filter((_,j)=>j!==i)}):null}/>
-      {pode&&<NovaEvid db={db} usuario={usuario} onAdd={e=>setF(x=>({...x,evidencias:[...x.evidencias,e]}))}/>}</div></div>
+      {pode&&<NovaEvid docs={D.docs} db={db} usuario={usuario} onAdd={e=>setF(x=>({...x,evidencias:[...x.evidencias,e]}))}/>}</div></div>
     {acoes.length>0&&<div><Rotulo>Ações vinculadas</Rotulo><ul className="mt-1 space-y-1">{acoes.map(a=><li key={a.id}><button onClick={()=>{ onClose(); ir("acoes",{tipo:"acao",id:a.id}); }} className="text-sm text-brand underline text-left">{a.titulo}</button> <Chip cls={ST_ACAO[statusAcao(a)][1]}>{ST_ACAO[statusAcao(a)][0]}</Chip></li>)}</ul></div>}
-    <div className="text-[11px] text-slate-400 space-y-0.5">{i0.avaliadoEm&&<p>Avaliado em {brData(i0.avaliadoEm)} por {i0.avaliadoPorNome||i0.avaliadoPor}{i0.proxAval?` · próxima verificação ${brData(i0.proxAval)}`:""}</p>}
+    <div className="text-[11px] text-slate-400 space-y-0.5">{i0.avaliadoEm&&<p>Avaliado em {brData(i0.avaliadoEm)}{i0.auditor?` · auditor ${i0.auditor}`:""} · registrado por {i0.avaliadoPorNome||i0.avaliadoPor}{i0.proxAval?` · próxima verificação ${brData(i0.proxAval)}`:""}</p>}
       {migradas.length>0&&<p>Recebeu a avaliação de {migradas.map(r=>r.id).join(", ")} (estrutura anterior).</p>}
-      {(i0.historico||[]).length>0&&<details><summary className="cursor-pointer">Histórico</summary><ul className="mt-1">{i0.historico.slice().reverse().map((h,k)=><li key={k}>{brData(h.em)} · {h.por} · {h.migradoDe?`transferida de ${h.migradoDe}: `:""}{h.de&&ST_ITEM[h.de]?ST_ITEM[h.de][0]:"sem avaliação"} → {h.para&&ST_ITEM[h.para]?ST_ITEM[h.para][0]:"sem avaliação"}{h.lote?" (em lote)":""}</li>)}</ul></details>}</div>
+      {(i0.historico||[]).length>0&&<details><summary className="cursor-pointer">Histórico</summary><ul className="mt-1">{i0.historico.slice().reverse().map((h,k)=><li key={k}>{brData(h.em)} · {h.por} · {h.migradoDe?`transferida de ${h.migradoDe}: `:""}{h.de&&ST_ITEM[h.de]?ST_ITEM[h.de][0]:"sem avaliação"} → {h.para&&ST_ITEM[h.para]?ST_ITEM[h.para][0]:"sem avaliação"}{h.lote?" (em lote)":""}{h.auditoria?` · ${h.auditoria}`:""}</li>)}</ul></details>}</div>
   </Modal>;
 }
 
@@ -777,6 +795,7 @@ const faixaPaginaCss=(tipo,doc,rot,lat=16)=>{ const q=t=>JSON.stringify(String(t
 const COR_ST={ok:"#166534",par:"#92400e",nao:"#b91c1c",ver:"#0369a1",na:"#64748b","":"#64748b"};
 function relatorioHTML(D,normasSel,usuario){
   const todos=requisitos(D); const hoje=hojeISO(); const an=D.geral.aplicAnalise;
+  const aud=D.geral.auditoria||D.auditorias.slice().sort((a,b)=>String(b.em).localeCompare(String(a.em)))[0]||null;
   const umaNorma=normasSel.length===1; const titDoc=umaNorma?`Conformidade SST · ${normasSel[0]}`:"Conformidade SST · Geral";
   const doNorma=n=>todos.filter(i=>i.normas.includes(n));
   const kpis=l=>{ const x=indicadores(l); return `<table class="kpi"><tr>
@@ -789,8 +808,8 @@ function relatorioHTML(D,normasSel,usuario){
     const extra=[i.obs&&escH(i.obs),i.status==="na"&&i.justificativa&&"Justificativa: "+escH(i.justificativa),(i.status==="nao"||i.status==="par"||i.status==="ver")&&i.prazo&&"Prazo: "+brData(i.prazo)].filter(Boolean).join("<br>");
     return `<tr><td class="cod">${escH(i.id)}</td><td>${escH(i.texto)}${i.cond&&i.cond!=="Geral"?`<div class="sm">Condição: ${escH(i.cond)}</div>`:""}</td><td class="c">${CRIT[i.crit][0]}</td>
       <td><span class="st" style="color:${COR_ST[i.status||""]}">${stTxt(i)}</span>${i.avaliadoEm?`<div class="sm">${brData(i.avaliadoEm)}</div>`:""}</td>
-      <td>${ev||`<span class="sm">Esperada: ${escH(i.evid||"—")}</span>`}${extra?`<div class="sm">${extra}</div>`:""}</td><td>${escH(i.responsavel||i.respSug||"—")}</td></tr>`; };
-  const tabela=l=>`<table class="lst"><thead><tr><th style="width:74px">Código</th><th>Pergunta</th><th style="width:56px">Critic.</th><th style="width:96px">Situação</th><th style="width:30%">Evidência / observação</th><th style="width:84px">Responsável</th></tr></thead><tbody>${l.map(linha).join("")}</tbody></table>`;
+      <td>${ev||`<span class="sm">Esperada: ${escH(i.evid||"—")}</span>`}${extra?`<div class="sm">${extra}</div>`:""}</td></tr>`; };
+  const tabela=l=>`<table class="lst"><thead><tr><th style="width:74px">Código</th><th>Pergunta</th><th style="width:56px">Critic.</th><th style="width:96px">Situação</th><th style="width:36%">Evidência / observação</th></tr></thead><tbody>${l.map(linha).join("")}</tbody></table>`;
   const secaoNorma=(n,i)=>{ const l=doNorma(n); const a=aplicDe(D,n); const ap=l.filter(x=>x.escopo==="apl"||umaNorma);
     const atencao=ap.filter(x=>x.status==="nao"||x.status==="par"||x.status==="ver").sort((p,q)=>["critica","alta","media","baixa"].indexOf(p.crit)-["critica","alta","media","baixa"].indexOf(q.crit));
     const naoAplic=ap.filter(x=>x.status==="na"); const corpo=ap.filter(x=>x.status!=="na");
@@ -798,7 +817,7 @@ function relatorioHTML(D,normasSel,usuario){
     return `<section class="${i?"quebra-antes":""}"><h2>${escH(n)} — ${escH(nomeNorma(n))}</h2>
       <div class="docinfo"><span><b>Aplicabilidade:</b> ${APLIC[a.st][0]}${a.just?" — "+escH(a.just):""}</span><span><b>Perguntas:</b> ${l.length}</span><span><b>Reavaliação:</b> a cada ${periodoDe(D,n)} ${periodoDe(D,n)===1?"mês":"meses"}</span></div>
       ${a.st==="apl"||umaNorma?kpis(l):""}
-      ${atencao.length?`<h3>Pontos de atenção</h3><table class="lst"><thead><tr><th style="width:74px">Código</th><th>Pergunta</th><th style="width:56px">Critic.</th><th style="width:96px">Situação</th><th style="width:30%">Observação / prazo</th><th style="width:84px">Responsável</th></tr></thead><tbody>${atencao.map(linha).join("")}</tbody></table>`:""}
+      ${atencao.length?`<h3>Pontos de atenção</h3><table class="lst"><thead><tr><th style="width:74px">Código</th><th>Pergunta</th><th style="width:56px">Critic.</th><th style="width:96px">Situação</th><th style="width:36%">Observação / prazo</th></tr></thead><tbody>${atencao.map(linha).join("")}</tbody></table>`:""}
       ${temas.map(t=>`<h3>${escH(t)}</h3>${tabela(corpo.filter(x=>x.tema===t))}`).join("")}
       ${naoAplic.length?`<h3>Não se aplica</h3>${tabela(naoAplic)}`:""}</section>`; };
   const resumo=normasSel.length>1?`<h2>Resumo por norma</h2><table class="lst res"><thead><tr><th>Norma</th><th class="c">Aplicáveis</th><th class="c">Conformes</th><th class="c">Parciais</th><th class="c">Não conformes</th><th class="c">A verificar</th><th class="c">Sem avaliação</th><th class="c">Conformidade</th></tr></thead><tbody>${normasSel.map(n=>{ const x=indicadores(doNorma(n));
@@ -825,11 +844,11 @@ function relatorioHTML(D,normasSel,usuario){
   table.ass{width:100%;margin-top:40px;border-collapse:collapse;page-break-inside:avoid}table.ass td{width:46%;border-top:0.5pt solid #000;padding-top:4px;text-align:center;font-size:11.5px;line-height:1.5;vertical-align:top}table.ass td.sp{width:8%;border:0}
 </style></head><body>
   <h1>${escH(titulo)}</h1>
-  <div class="docinfo"><span><b>Empresa:</b> Braskim</span><span><b>Emitido em:</b> ${brData(hoje)}</span><span><b>Por:</b> ${escH(usuario.displayName||usuario.email)}</span>${an?`<span><b>Matriz de aplicabilidade:</b> concluída em ${brData(an.em)} · próxima revisão ${brData(an.proxima)}</span>`:""}${umaNorma?"":`<span><b>Normas:</b> ${normasSel.length}</span>`}</div>
+  <div class="docinfo"><span><b>Empresa:</b> Braskim</span><span><b>Emitido em:</b> ${brData(hoje)}</span><span><b>Por:</b> ${escH(usuario.displayName||usuario.email)}</span>${aud?`<span><b>Auditoria:</b> ${escH(aud.nome||"")}${D.geral.auditoria?" (em andamento)":""}</span><span><b>Data da auditoria:</b> ${brData(aud.data)}</span><span><b>Auditor:</b> ${escH(aud.auditor||"—")}</span><span><b>Auditado:</b> ${escH(aud.auditado||"—")}</span>`:""}${an?`<span><b>Matriz de aplicabilidade:</b> concluída em ${brData(an.em)} · próxima revisão ${brData(an.proxima)}</span>`:""}${umaNorma?"":`<span><b>Normas:</b> ${normasSel.length}</span>`}</div>
   ${geral}${resumo}
   ${normasSel.map((n,i)=>secaoNorma(n,i||normasSel.length>1?1:0)).join("")}
   <div class="nota">Diagnóstico interno de auditoria, não é certificado de conformidade legal. As perguntas são propostas de avaliação, não transcrição das normas: validar item e vigência com a área de SST. Conformidade = conformes ÷ aplicáveis (parcialmente conforme não pontua; sem avaliação conta como pendente). Não constam prontuários clínicos nem conteúdo de denúncias.</div>
-  <table class="ass"><tr><td>Responsável pela avaliação</td><td class="sp"></td><td>Aprovação</td></tr></table>
+  <table class="ass"><tr><td>${aud&&aud.auditor?escH(aud.auditor)+"<br>":""}Auditor</td><td class="sp"></td><td>${aud&&aud.auditado?escH(aud.auditado)+"<br>":""}Auditado</td></tr></table>
 </body></html>`;
 }
 function abrirRelatorio(D,normasSel,usuario,notify){ if(!normasSel.length) return notify("Nenhuma norma para o relatório.");
@@ -849,22 +868,40 @@ function RelatorioModal({D,usuario,notify,onClose,norma0}){
 }
 
 // ---------- fechar ciclo de auditoria (fotografia guardada) ----------
+function IniciarAuditoriaModal({a0,D,db,usuario,notify,onClose}){
+  const h=hojeISO(); const tri=Math.floor((Number(h.slice(5,7))-1)/3)+1;
+  const [f,setF]=useState({nome:`Auditoria ${tri}º trimestre ${h.slice(0,4)}`,data:h,auditor:"",auditado:"",escopo:"",...a0});
+  const salvar=async()=>{ if(!f.nome.trim()) return notify("Dê um nome à auditoria."); if(!f.data) return notify("Informe a data."); if(!f.auditor.trim()) return notify("Informe o auditor."); if(!f.auditado.trim()) return notify("Informe o auditado.");
+    const dados={id:a0.id||("aud_"+Date.now().toString(36)),nome:f.nome.trim(),data:f.data,auditor:f.auditor.trim(),auditado:f.auditado.trim(),escopo:f.escopo.trim(),iniciadaEm:a0.iniciadaEm||agoraISO(),iniciadaPor:a0.iniciadaPor||usuario.email,iniciadaPorNome:a0.iniciadaPorNome||usuario.displayName||usuario.email};
+    await db.collection("sst_config").doc("geral").set({auditoria:dados},{merge:true}); notify(a0.id?"Auditoria atualizada ✓":"Auditoria iniciada ✓"); onClose(); };
+  return <Modal titulo={a0.id?"Editar auditoria":"Iniciar auditoria"} onClose={onClose} rodape={<><Btn tipo="fant" onClick={onClose}>Cancelar</Btn><Btn onClick={salvar}>{a0.id?"Salvar":"Iniciar auditoria"}</Btn></>}>
+    <Campo rot="Nome da auditoria"><input value={f.nome} onChange={e=>setF({...f,nome:e.target.value})} className={inp}/></Campo>
+    <div className="grid grid-cols-1 sm:grid-cols-3 gap-3"><Campo rot="Data da auditoria"><input type="date" value={f.data} onChange={e=>setF({...f,data:e.target.value})} className={inp}/></Campo>
+      <Campo rot="Auditor"><CampoPessoa id="dl-auditor" value={f.auditor} onChange={v=>setF({...f,auditor:v})} pessoas={pessoasDe(D)}/></Campo>
+      <Campo rot="Auditado"><CampoPessoa id="dl-auditado" value={f.auditado} onChange={v=>setF({...f,auditado:v})} pessoas={pessoasDe(D)}/></Campo></div>
+    <Campo rot="Escopo (opcional)"><input value={f.escopo} onChange={e=>setF({...f,escopo:e.target.value})} className={inp} placeholder="Ex.: todas as normas aplicáveis · B1 Fábrica"/></Campo>
+    <p className="text-xs text-slate-500">As avaliações salvas enquanto a auditoria estiver em andamento ficam ligadas a ela, com a data e o auditor. Ao encerrar, o sistema guarda a fotografia no Histórico de auditorias.</p>
+  </Modal>;
+}
 function CicloModal({D,db,usuario,notify,onClose,onFeito}){
   const h=hojeISO(); const tri=Math.floor((Number(h.slice(5,7))-1)/3)+1;
-  const [nome,setNome]=useState(`Auditoria ${tri}º trimestre ${h.slice(0,4)}`), [obs,setObs]=useState(""), [ocup,setOcup]=useState(false);
+  const aud=D.geral.auditoria||{};
+  const [nome,setNome]=useState(aud.nome||`Auditoria ${tri}º trimestre ${h.slice(0,4)}`), [obs,setObs]=useState(""), [ocup,setOcup]=useState(false);
   const lista=requisitos(D); const ind=indicadores(lista);
   const salvar=async()=>{ if(!nome.trim()) return notify("Dê um nome ao ciclo."); setOcup(true);
     const porNorma={}; normasComItens(lista).forEach(n=>{ const x=indicadores(lista.filter(i=>i.normas.includes(n))); if(x.aplic) porNorma[n]={aplic:x.aplic,ok:x.ok,par:x.par,nao:x.nao,sem:x.sem,conf:Math.round(x.conf*10)/10}; });
     const itens={}; lista.forEach(i=>{ itens[i.id]={st:i.status||"",esc:i.escopo,ev:(i.evidencias||[]).length,crit:i.crit}; });
-    await db.collection("sst_auditorias").add({nome:nome.trim(),obs:obs.trim(),data:h,ind:{...ind,conf:Math.round(ind.conf*10)/10,cob:Math.round(ind.cob*10)/10,reg:ind.reg==null?null:Math.round(ind.reg*10)/10},porNorma,itens,
+    await db.collection("sst_auditorias").add({nome:nome.trim(),obs:obs.trim(),data:aud.data||h,encerradaEm:h,auditoriaId:aud.id||"",auditor:aud.auditor||"",auditado:aud.auditado||"",escopo:aud.escopo||"",avaliadas:lista.filter(i=>aud.id&&i.auditoriaId===aud.id).length,ind:{...ind,conf:Math.round(ind.conf*10)/10,cob:Math.round(ind.cob*10)/10,reg:ind.reg==null?null:Math.round(ind.reg*10)/10},porNorma,itens,
       aplic:Object.fromEntries(NORMAS.map(([n])=>[n,aplicDe(D,n).st])),fechadoPor:usuario.email,fechadoPorNome:usuario.displayName||usuario.email,em:agoraISO()});
-    notify("Ciclo de auditoria guardado ✓"); setOcup(false); onClose(); onFeito&&onFeito(); };
-  return <Modal titulo="Fechar ciclo de auditoria" onClose={onClose} rodape={<><Btn tipo="fant" onClick={onClose}>Cancelar</Btn><Btn onClick={salvar} disabled={ocup}>Guardar ciclo</Btn></>}>
+    await db.collection("sst_config").doc("geral").set({auditoria:null},{merge:true});
+    notify("Auditoria encerrada e guardada no histórico ✓"); setOcup(false); onClose(); onFeito&&onFeito(); };
+  return <Modal titulo="Encerrar auditoria" onClose={onClose} rodape={<><Btn tipo="fant" onClick={onClose}>Cancelar</Btn><Btn onClick={salvar} disabled={ocup}>Encerrar e guardar</Btn></>}>
+    {aud.id&&<p className="text-sm"><b>{brData(aud.data)}</b> · Auditor: <b>{aud.auditor}</b> · Auditado: <b>{aud.auditado}</b></p>}
     <p className="text-sm text-slate-600">Guarda uma fotografia de todas as avaliações e indicadores de hoje no Histórico de auditorias. O checklist continua igual para o próximo ciclo, com as respostas e evidências atuais para revalidar.</p>
     <div className="grid grid-cols-3 gap-2 text-center"><div className="rounded-xl bg-slate-50 p-2"><div className="text-lg font-bold">{pct(ind.conf)}</div><div className="text-[11px] text-slate-500">conformidade</div></div>
       <div className="rounded-xl bg-slate-50 p-2"><div className="text-lg font-bold">{pct(ind.cob)}</div><div className="text-[11px] text-slate-500">cobertura</div></div><div className="rounded-xl bg-slate-50 p-2"><div className="text-lg font-bold">{ind.criticas}</div><div className="text-[11px] text-slate-500">NC críticas</div></div></div>
     {ind.pend>0&&<p className="text-xs text-amber-800">Atenção: {ind.pend} requisitos ainda estão com aplicabilidade a avaliar. O ciclo será guardado como preliminar.</p>}
-    <Campo rot="Nome do ciclo"><input value={nome} onChange={e=>setNome(e.target.value)} className={inp}/></Campo>
+    <Campo rot="Nome da auditoria"><input value={nome} onChange={e=>setNome(e.target.value)} className={inp}/></Campo>
     <Campo rot="Observações"><textarea rows={2} value={obs} onChange={e=>setObs(e.target.value)} className={txa}/></Campo>
   </Modal>;
 }
@@ -950,16 +987,16 @@ function TelaAuditorias({D,pode,ir,db,notify}){
   const atual=indicadores(requisitos(D));
   return <div>
     <Titulo t="Histórico de auditorias" sub="Fotografias guardadas a cada ciclo de auditoria. Mostram a evolução da conformidade e ficam preservadas.">{pode&&<Btn onClick={()=>ir("check")}>Ir ao checklist</Btn>}</Titulo>
-    {l.length===0?<Card><Vazio>Nenhum ciclo fechado ainda. No Checklist de conformidade, use "Fechar ciclo de auditoria" ao final de cada trimestre.</Vazio></Card>:<>
+    {l.length===0?<Card><Vazio>Nenhuma auditoria encerrada ainda. No Checklist de conformidade, use "Iniciar auditoria" e, ao final, "Encerrar auditoria".</Vazio></Card>:<>
     <Card titulo="Evolução da conformidade" className="mb-4">
       <div className="flex items-end gap-3 h-48 pt-4">{[...l.map(a=>({nome:a.nome,v:a.ind.conf,c:a.ind.cob,data:a.data})),{nome:"Hoje",v:atual.conf,c:atual.cob,hoje:true}].map((x,i)=><div key={i} className="flex-1 min-w-0 flex flex-col items-center gap-1 h-full justify-end">
         <span className="text-xs font-semibold" style={{color:corPct(x.v)}}>{pct(x.v)}</span><div className={"w-full max-w-[56px] rounded-t-md "+(x.hoje?"bg-indigo-200":"bg-brand")} style={{height:Math.max(2,x.v)+"%"}} title={`Cobertura ${pct(x.c)}`}/>
         <span className="text-[11px] text-slate-500 text-center leading-tight line-clamp-2">{x.nome}</span></div>)}</div></Card>
-    <section className="bg-white border border-slate-200 rounded-2xl overflow-x-auto"><table className="w-full text-sm min-w-[760px]"><thead><tr className="text-left text-[11px] uppercase tracking-wide text-slate-500"><th className="px-5 py-2.5">Ciclo</th><th className="px-3">Fechado em</th><th className="px-3">Conformidade</th><th className="px-3">Cobertura</th><th className="px-3">Regularização</th><th className="px-3">NC críticas</th><th className="px-3 pr-5">Por</th></tr></thead>
-      <tbody>{l.slice().reverse().map(a=><tr key={a.id} onClick={()=>setDet(a)} className="border-t border-slate-100 cursor-pointer hover:bg-slate-50"><td className="px-5 py-2.5 font-semibold">{a.nome}{a.ind.pend>0&&<span className="ml-2 text-[11px] font-normal text-amber-700">preliminar</span>}</td><td className="px-3">{brData(a.data)}</td>
-        <td className="px-3 font-semibold" style={{color:corPct(a.ind.conf)}}>{pct(a.ind.conf)}</td><td className="px-3">{pct(a.ind.cob)}</td><td className="px-3">{pct(a.ind.reg)}</td><td className="px-3">{a.ind.criticas}</td><td className="px-3 pr-5 text-slate-600">{a.fechadoPorNome}</td></tr>)}</tbody></table></section></>}
+    <section className="bg-white border border-slate-200 rounded-2xl overflow-x-auto"><table className="w-full text-sm min-w-[760px]"><thead><tr className="text-left text-[11px] uppercase tracking-wide text-slate-500"><th className="px-5 py-2.5">Auditoria</th><th className="px-3">Data</th><th className="px-3">Auditor</th><th className="px-3">Auditado</th><th className="px-3">Conformidade</th><th className="px-3">Cobertura</th><th className="px-3">Regularização</th><th className="px-3 pr-5">NC críticas</th></tr></thead>
+      <tbody>{l.slice().reverse().map(a=><tr key={a.id} onClick={()=>setDet(a)} className="border-t border-slate-100 cursor-pointer hover:bg-slate-50"><td className="px-5 py-2.5 font-semibold">{a.nome}{a.ind.pend>0&&<span className="ml-2 text-[11px] font-normal text-amber-700">preliminar</span>}</td><td className="px-3">{brData(a.data)}</td><td className="px-3 text-slate-600">{a.auditor||a.fechadoPorNome||"—"}</td><td className="px-3 text-slate-600">{a.auditado||"—"}</td>
+        <td className="px-3 font-semibold" style={{color:corPct(a.ind.conf)}}>{pct(a.ind.conf)}</td><td className="px-3">{pct(a.ind.cob)}</td><td className="px-3">{pct(a.ind.reg)}</td><td className="px-3 pr-5">{a.ind.criticas}</td></tr>)}</tbody></table></section></>}
     {det&&<Modal largo titulo={det.nome} onClose={()=>setDet(null)} rodape={<Btn tipo="fant" onClick={()=>setDet(null)}>Fechar</Btn>}>
-      <p className="text-sm text-slate-600">Fechado em {brData(det.data)} por {det.fechadoPorNome}. {det.ind.aplic} requisitos aplicáveis: {det.ind.ok} conformes, {det.ind.par} parciais, {det.ind.nao} não conformes, {det.ind.sem} sem avaliação.{det.obs?" "+det.obs:""}</p>
+      <p className="text-sm text-slate-600">Auditoria de {brData(det.data)}{det.auditor?` · auditor ${det.auditor}`:""}{det.auditado?` · auditado ${det.auditado}`:""}{det.avaliadas?` · ${det.avaliadas} perguntas avaliadas nela`:""}. Encerrada por {det.fechadoPorNome}. {det.ind.aplic} requisitos aplicáveis: {det.ind.ok} conformes, {det.ind.par} parciais, {det.ind.nao} não conformes, {det.ind.sem} sem avaliação.{det.obs?" "+det.obs:""}</p>
       <table className="w-full text-sm"><thead><tr className="text-left text-[11px] uppercase tracking-wide text-slate-500"><th className="py-1.5">Norma</th><th className="px-3">Aplicáveis</th><th className="px-3">Conformes</th><th className="px-3">Não conformes</th><th className="px-3">Conformidade</th><th className="px-3">Hoje</th></tr></thead>
         <tbody>{Object.entries(det.porNorma||{}).sort((a,b)=>ordemNorma(a[0])-ordemNorma(b[0])).map(([n,x])=>{ const h=indicadores(requisitos(D).filter(i=>i.normas.includes(n)));
           return <tr key={n} className="border-t border-slate-100"><td className="py-2 font-semibold">{n}</td><td className="px-3">{x.aplic}</td><td className="px-3">{x.ok}</td><td className="px-3">{x.nao}</td><td className="px-3 font-semibold" style={{color:corPct(x.conf)}}>{pct(x.conf)}</td><td className="px-3 text-slate-500">{h.aplic?pct(h.conf):"—"}</td></tr>; })}</tbody></table>
@@ -1113,7 +1150,7 @@ function AcaoDetalhe({a,D,mz,pode,db,usuario,notify,onEditar,onEficacia,onFechar
     {r&&<Linha rot="Risco"><span className="inline-flex flex-wrap items-center gap-2"><NivelChip n={nAntes}/><span className="text-slate-500">antes</span><span className="text-slate-400">→</span>{nRes?<NivelChip n={nRes}/>:<Chip cls="bg-slate-100 text-slate-500">a reavaliar</Chip>}<span className="text-slate-500">residual</span></span></Linha>}
     <Linha rot="Verificação de eficácia">{a.eficaciaResultado?<><b className={a.eficaciaResultado==="eficaz"?"text-green-700":"text-red-700"}>{a.eficaciaResultado==="eficaz"?"Eficaz":"Ineficaz"}</b> em {brData(a.eficaciaEm)}{a.eficaciaObs&&<div className="text-slate-600">{a.eficaciaObs}</div>}</>:<span className="text-slate-600">{a.eficaciaPlano||"Defina como a eficácia será verificada."}{a.status==="con"&&a.eficaciaPrevista&&<> Prevista para {brData(a.eficaciaPrevista)}.</>}</span>}</Linha>
     <div className="py-2 border-t border-slate-100"><Rotulo>Evidências</Rotulo><div className="mt-1 space-y-2"><ListaEvid lista={a.evidencias} db={db} onRemover={pode?i=>upd({evidencias:(a.evidencias||[]).filter((_,j)=>j!==i)},"Evidência removida"):null}/>
-      {pode&&<NovaEvid compacto key={a.id} db={db} usuario={usuario} onAdd={e=>upd({evidencias:[...(a.evidencias||[]),e]},"Evidência anexada")}/>}</div></div>
+      {pode&&<NovaEvid compacto docs={D.docs} key={a.id} db={db} usuario={usuario} onAdd={e=>upd({evidencias:[...(a.evidencias||[]),e]},"Evidência anexada")}/>}</div></div>
     {pode&&<div className="flex flex-wrap gap-2 pt-3 border-t border-slate-100">
       <Btn tipo="fant" peq onClick={onEditar}>Editar</Btn>
       {(a.status==="nao"||!a.status)&&<Btn tipo="sec" peq onClick={()=>upd({status:"and",iniciadaEm:hojeISO()},"Ação iniciada")}>Iniciar</Btn>}
@@ -1193,11 +1230,12 @@ function TelaDocs({D,pode,db,usuario,notify,abrir,limparAbrir,tipoFixo}){
       <span className="flex-1"/><label className="text-[13px] text-slate-600 flex items-center gap-1.5"><input type="checkbox" checked={inat} onChange={e=>setInat(e.target.checked)}/>Mostrar inativos</label></div>}
     <section className="bg-white border border-slate-200 rounded-2xl overflow-x-auto">
       {vis.length===0?<Vazio>Nenhum documento cadastrado. Comece pelo PGR e pelo PCMSO enviados pela medicina do trabalho.</Vazio>:
-      <table className="w-full text-sm min-w-[860px]"><thead><tr className="text-left text-[11px] uppercase tracking-wide text-slate-500"><th className="px-5 py-2.5">Documento</th><th className="px-3">Estabelecimento</th><th className="px-3">Versão vigente</th><th className="px-3">Validade</th><th className="px-3">Elaborado por</th><th className="px-3">Responsável</th><th className="px-3 pr-5">Situação</th></tr></thead>
+      <table className="w-full text-sm min-w-[860px]"><thead><tr className="text-left text-[11px] uppercase tracking-wide text-slate-500"><th className="px-5 py-2.5">Documento</th><th className="px-3">Versão vigente</th><th className="px-3">Validade</th><th className="px-3">Elaborado por</th><th className="px-3">Assinado por</th><th className="px-3">Responsável</th><th className="px-3">Link</th><th className="px-3 pr-5">Situação</th></tr></thead>
       <tbody>{vis.map(d=>{ const v=vigenteDe(d); const s=situacao(d); return <tr key={d.id} onClick={()=>setDet(d.id)} className="border-t border-slate-100 cursor-pointer hover:bg-slate-50">
         <td className="px-5 py-2.5"><div className="font-semibold">{d.titulo||tipoDoc(d.tipo)[1]}</div><div className="text-xs text-slate-500">{tipoDoc(d.tipo)[1]}{(d.versoes||[]).length>1&&` · ${d.versoes.length} versões`}</div></td>
-        <td className="px-3 text-slate-600">{d.estab||"—"}</td><td className="px-3 whitespace-nowrap">{v?<>{v.rev||"—"} <span className="text-slate-500">de {brData(v.data)}</span></>:<span className="text-slate-400">—</span>}</td>
-        <td className="px-3">{v&&v.validade?<PrazoTxt iso={v.validade}/>:<span className="text-slate-400">—</span>}</td><td className="px-3 text-slate-600">{d.elaboradoPor||"—"}</td><td className="px-3 text-slate-600">{d.responsavel||"—"}</td>
+        <td className="px-3 whitespace-nowrap">{v?<>{v.rev||"—"} <span className="text-slate-500">de {brData(v.data)}</span></>:<span className="text-slate-400">—</span>}</td>
+        <td className="px-3">{v&&v.validade?<PrazoTxt iso={v.validade}/>:<span className="text-slate-400">—</span>}</td><td className="px-3 text-slate-600">{d.elaboradoPor||"—"}</td><td className="px-3 text-slate-600">{(v&&v.assinadoPor)||"—"}</td><td className="px-3 text-slate-600">{d.responsavel||"—"}</td>
+        <td className="px-3">{(()=>{ const l=linkVersao(v); return l.link?<a href={l.link} target="_blank" rel="noopener" onClick={e=>e.stopPropagation()} className="text-brand underline whitespace-nowrap">Abrir</a>:l.arquivoId?<button onClick={e=>{ e.stopPropagation(); abrirArquivo(db,l.arquivoId); }} className="text-brand underline whitespace-nowrap">Abrir</button>:<span className="text-slate-400">—</span>; })()}</td>
         <td className="px-3 pr-5"><Chip cls={s[1]}>{s[0]}</Chip></td></tr>; })}</tbody></table>}</section>
     {edit&&<DocModal d0={edit} D={D} db={db} usuario={usuario} notify={notify} onClose={()=>setEdit(null)} onCriado={id=>setDet(id)}/>}
     {dDet&&<DocDetalhe d={dDet} D={D} pode={pode} db={db} usuario={usuario} notify={notify} onEditar={()=>{ setEdit(dDet); setDet(null); }} onClose={()=>setDet(null)}/>}
@@ -1206,13 +1244,12 @@ function TelaDocs({D,pode,db,usuario,notify,abrir,limparAbrir,tipoFixo}){
 function DocModal({d0,D,db,usuario,notify,onClose,onCriado}){
   const estabs=D.geral.estabelecimentos||[];
   const [f,setF]=useState({tipo:"pgr",titulo:"",estab:estabs.length===1?estabs[0].nome:"",elaboradoPor:"",responsavel:"",obs:"",...d0});
-  const salvar=async()=>{ const dados={tipo:f.tipo,titulo:(f.titulo||"").trim()||tipoDoc(f.tipo)[1]+(f.estab?" — "+f.estab:""),estab:f.estab||"",elaboradoPor:(f.elaboradoPor||"").trim(),responsavel:(f.responsavel||"").trim(),obs:f.obs||"",atualizadoEm:agoraISO(),atualizadoPor:usuario.email};
+  const salvar=async()=>{ const dados={tipo:f.tipo,titulo:(f.titulo||"").trim()||tipoDoc(f.tipo)[1],estab:f.estab||"",elaboradoPor:(f.elaboradoPor||"").trim(),responsavel:(f.responsavel||"").trim(),obs:f.obs||"",atualizadoEm:agoraISO(),atualizadoPor:usuario.email};
     if(d0.id){ await db.collection("sst_docs").doc(d0.id).set(dados,{merge:true}); notify("Documento salvo ✓"); onClose(); }
     else { const r=await db.collection("sst_docs").add({...dados,ativo:true,versoes:[],criadoEm:agoraISO(),criadoPor:usuario.email}); notify("Documento criado. Agora cadastre a versão vigente ✓"); onClose(); onCriado&&onCriado(r.id); } };
   return <Modal titulo={d0.id?"Editar documento":"Novo documento"} onClose={onClose} rodape={<><Btn tipo="fant" onClick={onClose}>Cancelar</Btn><Btn onClick={salvar}>Salvar</Btn></>}>
     <Campo rot="Tipo"><select value={f.tipo} onChange={e=>setF({...f,tipo:e.target.value})} className={inp}>{TIPOS_DOC.map(([k,n])=><option key={k} value={k}>{n}</option>)}</select></Campo>
-    <Campo rot="Nome" dica="Em branco, usa o tipo e o estabelecimento."><input value={f.titulo} onChange={e=>setF({...f,titulo:e.target.value})} className={inp}/></Campo>
-    <Campo rot="Estabelecimento"><select value={f.estab} onChange={e=>setF({...f,estab:e.target.value})} className={inp}><option value="">Todos / não se aplica</option>{estabs.map(e=><option key={e.nome}>{e.nome}</option>)}</select></Campo>
+    <Campo rot="Nome" dica="Em branco, usa o nome do tipo."><input value={f.titulo} onChange={e=>setF({...f,titulo:e.target.value})} className={inp}/></Campo>
     <div className="grid grid-cols-2 gap-3"><Campo rot="Elaborado por"><input list="dl-elab" value={f.elaboradoPor} onChange={e=>setF({...f,elaboradoPor:e.target.value})} className={inp} placeholder="Ex.: empresa de medicina do trabalho"/><datalist id="dl-elab">{[...new Set(D.docs.map(x=>x.elaboradoPor).filter(Boolean))].map(x=><option key={x} value={x}/>)}</datalist></Campo>
       <Campo rot="Responsável interno"><CampoPessoa id="dl-doc" value={f.responsavel} onChange={v=>setF({...f,responsavel:v})} pessoas={pessoasDe(D)}/></Campo></div>
     <Campo rot="Observações"><textarea rows={2} value={f.obs} onChange={e=>setF({...f,obs:e.target.value})} className={txa}/></Campo>
@@ -1225,24 +1262,35 @@ function DocDetalhe({d,D,pode,db,usuario,notify,onEditar,onClose}){
   const salvar=async()=>{ if(!f.data) return notify("Informe a data de emissão."); if(!evid.length&&!confirm("Salvar a versão sem link ou arquivo do documento?")) return;
     const e0=evid[0]||{}; const v={rev:f.rev.trim()||("Rev. "+String((d.versoes||[]).length).padStart(2,"0")),data:f.data,validade:f.validade||"",assinadoPor:f.assinadoPor.trim(),obs:f.obs.trim(),link:e0.link||"",arquivoId:e0.arquivoId||"",nomeArquivo:e0.nomeArquivo||"",anexos:evid,por:usuario.email,porNome:usuario.displayName||usuario.email,em:agoraISO()};
     await db.collection("sst_docs").doc(d.id).set({versoes:[...(d.versoes||[]),v],atualizadoEm:agoraISO(),atualizadoPor:usuario.email},{merge:true}); notify("Versão registrada ✓"); setNova(false); setEvid([]); };
+  const [ev,setEv]=useState(null);
+  const salvarEd=async()=>{ if(ev.link&&!/^https?:\/\//i.test(ev.link.trim())) return notify("O link precisa começar com http:// ou https://.");
+    await db.collection("sst_docs").doc(d.id).set({versoes:(d.versoes||[]).map(x=>x.em===ev.em?{...x,rev:ev.rev.trim()||x.rev,assinadoPor:ev.assinadoPor.trim(),link:ev.link.trim(),validade:ev.validade||""}:x),atualizadoEm:agoraISO(),atualizadoPor:usuario.email},{merge:true}); notify("Versão atualizada ✓"); setEv(null); };
   const remover=async v=>{ if(!confirm("Excluir esta versão do histórico?")) return; await db.collection("sst_docs").doc(d.id).set({versoes:(d.versoes||[]).filter(x=>x.em!==v.em)},{merge:true}); notify("Versão excluída."); };
   const ativar=async()=>{ await db.collection("sst_docs").doc(d.id).set({ativo:d.ativo===false},{merge:true}); notify(d.ativo===false?"Documento reativado.":"Documento desativado."); };
   return <Modal largo titulo={d.titulo||tipoDoc(d.tipo)[1]} onClose={onClose} rodape={<>{pode&&<><Btn tipo="fant" onClick={ativar}>{d.ativo===false?"Reativar":"Desativar"}</Btn><Btn tipo="sec" onClick={onEditar}>Editar cadastro</Btn></>}<span className="flex-1"/>{pode&&!nova&&<Btn onClick={()=>setNova(true)}>+ Nova versão</Btn>}<Btn tipo="fant" onClick={onClose}>Fechar</Btn></>}>
-    <div className="text-sm text-slate-600">{[tipoDoc(d.tipo)[1],d.estab,d.elaboradoPor&&"Elaborado por "+d.elaboradoPor,d.responsavel&&"Responsável: "+d.responsavel].filter(Boolean).join(" · ")}</div>
+    <div className="text-sm text-slate-600">{[tipoDoc(d.tipo)[1],d.elaboradoPor&&"Elaborado por "+d.elaboradoPor,d.responsavel&&"Responsável: "+d.responsavel].filter(Boolean).join(" · ")}</div>
     {nova&&<div className="rounded-xl border border-indigo-200 bg-indigo-50/40 p-3 space-y-3"><Rotulo>Nova versão</Rotulo>
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-3"><Campo rot="Revisão"><input value={f.rev} onChange={e=>setF({...f,rev:e.target.value})} className={inp} placeholder="Ex.: Rev. 03"/></Campo>
         <Campo rot="Data de emissão"><input type="date" value={f.data} onChange={e=>setData(e.target.value)} className={inp}/></Campo>
         <Campo rot="Validade" dica={meses?`Sugerida: ${meses} meses`:"Em branco = sem vencimento"}><input type="date" value={f.validade} onChange={e=>setF({...f,validade:e.target.value})} className={inp}/></Campo></div>
-      <Campo rot="Assinado por (responsável técnico)"><input value={f.assinadoPor} onChange={e=>setF({...f,assinadoPor:e.target.value})} className={inp}/></Campo>
+      <Campo rot="Assinado por (responsável pelo documento)"><input value={f.assinadoPor} onChange={e=>setF({...f,assinadoPor:e.target.value})} className={inp}/></Campo>
       <Campo rot="O que mudou nesta versão"><textarea rows={2} value={f.obs} onChange={e=>setF({...f,obs:e.target.value})} className={txa}/></Campo>
       <ListaEvid lista={evid} db={db} onRemover={i=>setEvid(evid.filter((_,j)=>j!==i))}/><NovaEvid db={db} usuario={usuario} onAdd={e=>setEvid([...evid,e])}/>
       <div className="flex justify-end gap-2">{vs.length>0&&<Btn tipo="fant" peq onClick={()=>setNova(false)}>Cancelar</Btn>}<Btn peq onClick={salvar}>Registrar versão</Btn></div></div>}
     <div><Rotulo>Versões</Rotulo>{vs.length===0?<p className="text-sm text-slate-400 mt-1">Nenhuma versão cadastrada.</p>:
       <ul className="mt-1 divide-y divide-slate-100 border border-slate-200 rounded-xl">{vs.map((v,i)=><li key={v.em||i} className="px-3 py-2.5 text-sm">
         <div className="flex flex-wrap items-center gap-2"><b>{v.rev}</b>{i===0&&<Chip cls="bg-green-100 text-green-800">vigente</Chip>}<span className="text-slate-600">emitida em {brData(v.data)}{v.validade?" · válida até "+brData(v.validade):""}</span><span className="flex-1"/>
+          {pode&&<button onClick={()=>setEv({em:v.em,rev:v.rev||"",assinadoPor:v.assinadoPor||"",link:v.link||"",validade:v.validade||""})} aria-label="Editar versão" className="text-slate-400 hover:text-brand"><IcEdit/></button>}
           {pode&&<button onClick={()=>remover(v)} aria-label="Excluir versão" className="text-slate-400 hover:text-red-600"><IcLixo/></button>}</div>
         {(v.assinadoPor||v.obs)&&<div className="text-slate-600 mt-0.5">{[v.assinadoPor&&"Assinado por "+v.assinadoPor,v.obs].filter(Boolean).join(" · ")}</div>}
         <div className="text-xs text-slate-500 mt-0.5">Registrada por {v.porNome} em {brData(v.em)}</div>
+        {v.link&&<div className="text-xs mt-0.5"><a href={v.link} target="_blank" rel="noopener" className="text-brand underline break-all">{v.link}</a></div>}
+        {ev&&ev.em===v.em&&<div className="mt-2 rounded-xl border border-indigo-200 bg-indigo-50/40 p-3 space-y-2">
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-2"><Campo rot="Revisão"><input value={ev.rev} onChange={e=>setEv({...ev,rev:e.target.value})} className={inp}/></Campo>
+            <Campo rot="Assinado por"><input value={ev.assinadoPor} onChange={e=>setEv({...ev,assinadoPor:e.target.value})} className={inp}/></Campo>
+            <Campo rot="Validade"><input type="date" value={ev.validade} onChange={e=>setEv({...ev,validade:e.target.value})} className={inp}/></Campo></div>
+          <Campo rot="Link do documento"><input value={ev.link} onChange={e=>setEv({...ev,link:e.target.value})} className={inp} placeholder="https://drive.google.com/…"/></Campo>
+          <div className="flex justify-end gap-2"><Btn tipo="fant" peq onClick={()=>setEv(null)}>Cancelar</Btn><Btn peq onClick={salvarEd}>Salvar versão</Btn></div></div>}
         {(v.anexos||[]).length>0&&<div className="mt-1.5"><ListaEvid lista={v.anexos} db={db}/></div>}</li>)}</ul>}</div>
   </Modal>;
 }
