@@ -107,6 +107,9 @@ const ITENS_NR01=BLOCOS.flatMap(([b,,l])=>l.map((t,i)=>{ const id=b+"."+(i+1); r
 // demais normas: [código, normas, texto, criticidade]
 const LIB=[
  ["N03.1",["NR-03"],"Cumprir de imediato embargos e interdições e só retomar a atividade após o levantamento formal.","critica"],
+ ["N03.2",["NR-03","NR-28"],"Ter procedimento de atendimento à fiscalização: quem recebe o Auditor-Fiscal, quem assina o termo, como paralisar a área e avisar os trabalhadores.","media"],
+ ["N03.3",["NR-03"],"Manter o salário dos trabalhadores afetados durante a paralisação, como se estivessem trabalhando.","alta"],
+ ["N03.4",["NR-03"],"Após as correções, pedir formalmente o levantamento, com as evidências das medidas do relatório técnico.","alta"],
  ["N04.1",["NR-04"],"Verificar o dimensionamento do SESMT pelo grau de risco e número de empregados de cada estabelecimento.","media"],
  ["N05.1",["NR-05"],"Documentar o processo eleitoral da CIPA (edital, inscrições, eleição, apuração e posse).","media"],
  ["N05.2",["NR-05"],"Ter calendário anual das reuniões ordinárias da CIPA.","baixa"],
@@ -622,7 +625,10 @@ function TelaChecklist({D,pode,db,usuario,notify,ir,abrir,limparAbrir,normaFixa}
 }
 function ItemModal({i0,D,pode,db,usuario,notify,ir,onClose}){
   const [f,setF]=useState({status:i0.status||"",responsavel:i0.responsavel||"",prazo:i0.prazo||"",obs:i0.obs||"",texto:i0.texto||"",evidencias:i0.evidencias||[],criticidade:i0.crit||"media",justificativa:i0.justificativa||"",norma:(i0.normas||["NR-01"])[0]});
-  const acoes=D.acoes.filter(a=>a.nr01===i0.id&&a.status!=="can");
+  const ligada=a=>a.nr01===i0.id||(a.requisitos||[]).includes(i0.id);
+  const acoes=D.acoes.filter(a=>ligada(a)&&a.status!=="can");
+  const abertasOutras=D.acoes.filter(a=>!ligada(a)&&(acaoAberta(a)||a.status==="con"));
+  const [destino,setDestino]=useState("nova");
   const salvar=async()=>{ if(i0.custom&&!f.texto.trim()) return notify("Descreva o requisito.");
     if(f.status==="ok"&&!f.evidencias.length) return notify("Para marcar como conforme, adicione ao menos uma evidência.");
     if(f.status==="na"&&!f.justificativa.trim()) return notify("Justifique por que o requisito não se aplica.");
@@ -636,7 +642,11 @@ function ItemModal({i0,D,pode,db,usuario,notify,ir,onClose}){
     if(i0.custom){ dados.custom=true; dados.texto=f.texto.trim(); if(/^[A-I]$/.test(i0.bloco)){ dados.bloco=i0.bloco; dados.normas=["NR-01"]; } else { dados.normas=[f.norma]; dados.bloco=f.norma; } }
     await db.collection("sst_nr01").doc(i0.id).set(dados,{merge:true});
     let msg="Requisito salvo ✓";
-    if((f.status==="nao"||f.status==="par")&&!D.acoes.some(a=>a.nr01===i0.id&&a.status!=="can"&&a.status!=="efi")){
+    if((f.status==="nao"||f.status==="par")&&!D.acoes.some(a=>ligada(a)&&a.status!=="can"&&a.status!=="efi")&&destino!=="nova"){
+      const a=D.acoes.find(x=>x.id===destino);
+      if(a){ await db.collection("sst_acoes").doc(a.id).set({requisitos:[...new Set([...(a.requisitos||[]),i0.id])],historico:[...(a.historico||[]),{em:agoraISO(),por:usuario.displayName||usuario.email,txt:"Vinculada também à não conformidade "+i0.id}],atualizadoEm:agoraISO(),atualizadoPor:usuario.email},{merge:true}); msg="Requisito salvo e vinculado à ação "+a.titulo.slice(0,40)+" ✓"; }
+    }
+    else if((f.status==="nao"||f.status==="par")&&!D.acoes.some(a=>ligada(a)&&a.status!=="can"&&a.status!=="efi")){
       await db.collection("sst_acoes").add({titulo:"Regularizar "+i0.id+": "+(f.texto||i0.texto).slice(0,90),oque:f.obs||"",origem:"nr01",nr01:i0.id,riscoId:"",medida:"",setor:"",responsavel:f.responsavel.trim(),prazo:f.prazo||"",custo:null,
         eficaciaPlano:"Reavaliar o requisito no checklist e confirmar a situação conforme.",status:"nao",evidencias:[],historico:[{em:agoraISO(),por:usuario.displayName||usuario.email,txt:"Ação criada a partir da não conformidade "+i0.id}],criadoEm:agoraISO(),criadoPor:usuario.email});
       msg="Requisito salvo e ação criada no plano ✓"; }
@@ -654,7 +664,9 @@ function ItemModal({i0,D,pode,db,usuario,notify,ir,onClose}){
       <Campo rot="Criticidade"><select disabled={dis} value={f.criticidade} onChange={e=>setF({...f,criticidade:e.target.value})} className={inp}>{Object.entries(CRIT).map(([k,[n]])=><option key={k} value={k}>{n}</option>)}</select></Campo>
       <Campo rot="Responsável"><CampoPessoa id="dl-item" value={f.responsavel} onChange={v=>setF({...f,responsavel:v})} pessoas={pessoasDe(D)}/></Campo></div>
     {f.status==="na"&&<Campo rot="Justificativa (obrigatória)"><textarea rows={2} disabled={dis} value={f.justificativa} onChange={e=>setF({...f,justificativa:e.target.value})} className={txa} placeholder="Por que não se aplica e com qual fundamento"/></Campo>}
-    {(f.status==="nao"||f.status==="par")&&<Campo rot="Prazo de regularização" dica={acoes.length?"":"Ao salvar, o sistema cria uma ação no plano de ação para esta não conformidade."}><input type="date" disabled={dis} value={f.prazo} onChange={e=>setF({...f,prazo:e.target.value})} className={inp+" max-w-[200px]"}/></Campo>}
+    {(f.status==="nao"||f.status==="par")&&<div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+      <Campo rot="Prazo de regularização"><input type="date" disabled={dis} value={f.prazo} onChange={e=>setF({...f,prazo:e.target.value})} className={inp}/></Campo>
+      {pode&&!acoes.some(a=>a.status!=="efi")&&<Campo rot="Ação no plano" dica="Várias não conformidades podem ser resolvidas pela mesma ação."><select value={destino} onChange={e=>setDestino(e.target.value)} className={inp}><option value="nova">Criar uma nova ação</option>{abertasOutras.map(a=><option key={a.id} value={a.id}>Usar: {a.titulo.slice(0,60)}</option>)}</select></Campo>}</div>}
     <Campo rot="Observações"><textarea rows={2} disabled={dis} value={f.obs} onChange={e=>setF({...f,obs:e.target.value})} className={txa} placeholder="O que falta, como foi verificado…"/></Campo>
     <div><Rotulo>Evidências</Rotulo><div className="mt-1 space-y-2"><ListaEvid lista={f.evidencias} db={db} onRemover={pode?i=>setF({...f,evidencias:f.evidencias.filter((_,j)=>j!==i)}):null}/>
       {pode&&<NovaEvid db={db} usuario={usuario} onAdd={e=>setF(x=>({...x,evidencias:[...x.evidencias,e]}))}/>}</div></div>
@@ -897,6 +909,7 @@ function AcaoDetalhe({a,D,mz,pode,db,usuario,notify,onEditar,onEficacia,onFechar
   return <aside className="flex-[1_1_340px] bg-white border border-slate-200 rounded-2xl p-5 lg:sticky lg:top-4">
     <div className="flex items-start gap-2"><h2 className="flex-1 font-bold text-[15px]">{a.titulo}</h2><Chip cls={ST_ACAO[s][1]}>{ST_ACAO[s][0]}</Chip><button onClick={onFechar} aria-label="Fechar detalhe" className="text-slate-400 hover:text-slate-700"><IcX/></button></div>
     {r&&<Linha rot="Risco de origem">{r.perigo}{(r.setor||r.ghe)&&<span className="text-slate-500"> — {[r.setor,r.ghe].filter(Boolean).join(" · ")}</span>}</Linha>}
+    {(a.requisitos||[]).length>0&&<Linha rot="Também resolve">{a.requisitos.join(", ")}</Linha>}
     {a.nr01&&<Linha rot="Requisito do checklist"><span>{a.nr01} · {((requisitos(D).find(i=>i.id===a.nr01))||{texto:""}).texto}</span></Linha>}
     {a.oque&&<Linha rot="O que será feito"><span className="whitespace-pre-line">{a.oque}</span></Linha>}
     <Linha rot="Responsável · prazo">{a.responsavel||"—"} · {a.prazo?brData(a.prazo):"sem prazo"}{s==="atr"&&<span className="text-red-700"> ({-diasAte(a.prazo)} dias de atraso)</span>}</Linha>
