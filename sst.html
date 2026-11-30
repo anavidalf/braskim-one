@@ -67,15 +67,21 @@ const OBR_SUGERIDAS=[
 // Cada requisito é avaliado uma vez só (coleção sst_nr01, id = código do requisito) e pode citar várias normas:
 // aparece no filtro de cada uma delas, mas conta uma vez nos indicadores.
 // Lista base de apoio à auditoria interna, escrita com as palavras do sistema: não é o texto oficial das normas e deve ser validada com a medicina do trabalho.
-const NORMAS=[["NR-01","Disposições gerais e GRO"],["NR-04","SESMT"],["NR-05","CIPA"],["NR-06","EPI"],["NR-07","PCMSO"],["NR-08","Edificações"],["NR-09","Exposições ocupacionais"],
-  ["NR-10","Eletricidade"],["NR-11","Movimentação e armazenagem"],["NR-12","Máquinas e equipamentos"],["NR-13","Caldeiras e vasos de pressão"],["NR-15","Insalubridade"],["NR-16","Periculosidade"],
-  ["NR-17","Ergonomia"],["NR-20","Inflamáveis e combustíveis"],["NR-23","Incêndios"],["NR-24","Condições sanitárias"],["NR-25","Resíduos industriais"],["NR-26","Sinalização e produtos químicos"],
-  ["NR-33","Espaços confinados"],["NR-35","Trabalho em altura"],["Lei 14.457","Prevenção ao assédio"]];
+// as 36 NRs vigentes (NR-02 e NR-27 foram revogadas) e a Lei 14.457/2022
+const NORMAS=[["NR-01","Disposições gerais e GRO"],["NR-03","Embargo e interdição"],["NR-04","SESMT"],["NR-05","CIPA"],["NR-06","EPI"],["NR-07","PCMSO"],["NR-08","Edificações"],["NR-09","Exposições ocupacionais"],
+  ["NR-10","Eletricidade"],["NR-11","Movimentação e armazenagem"],["NR-12","Máquinas e equipamentos"],["NR-13","Caldeiras, vasos de pressão e tubulações"],["NR-14","Fornos"],["NR-15","Insalubridade"],["NR-16","Periculosidade"],
+  ["NR-17","Ergonomia"],["NR-18","Construção civil"],["NR-19","Explosivos"],["NR-20","Inflamáveis e combustíveis"],["NR-21","Trabalho a céu aberto"],["NR-22","Mineração"],["NR-23","Incêndios"],["NR-24","Condições sanitárias"],
+  ["NR-25","Resíduos industriais"],["NR-26","Sinalização e produtos químicos"],["NR-28","Fiscalização e penalidades"],["NR-29","Trabalho portuário"],["NR-30","Trabalho aquaviário"],["NR-31","Agricultura, pecuária e silvicultura"],
+  ["NR-32","Serviços de saúde"],["NR-33","Espaços confinados"],["NR-34","Construção e reparação naval"],["NR-35","Trabalho em altura"],["NR-36","Abate e processamento de carnes"],["NR-37","Plataformas de petróleo"],
+  ["NR-38","Limpeza urbana e manejo de resíduos sólidos"],["Lei 14.457","Prevenção ao assédio"]];
 const nomeNorma=n=>(NORMAS.find(x=>x[0]===n)||[n,""])[1];
 // sugestão de aplicabilidade para uma indústria química do porte da Braskim (só sugestão: quem decide é a matriz)
 const SUGESTAO={"NR-04":["disp","Grau de risco 3 com menos de 101 empregados: sem SESMT próprio pelo quadro da NR-04 (confirmar)."],
   "NR-13":["aval","Confirmar se há vasos de pressão (ex.: reservatório do compressor) ou caldeira."],"NR-15":["aval","Depende do laudo de insalubridade."],"NR-16":["aval","Depende do laudo de periculosidade."],
-  "NR-20":["aval","Confirmar quantidades de inflamáveis e combustíveis armazenados."],"NR-25":["aval","Confirmar geração de resíduos industriais."],"NR-33":["aval","Confirmar se há tanques ou silos com entrada de pessoas."],"NR-35":["aval","Confirmar se há trabalho acima de 2 m (ex.: mezanino, telhado, tanques)."]};
+  "NR-20":["aval","Confirmar quantidades de inflamáveis e combustíveis armazenados."],"NR-25":["aval","Confirmar geração de resíduos industriais."],"NR-33":["aval","Confirmar se há tanques ou silos com entrada de pessoas."],"NR-35":["aval","Confirmar se há trabalho acima de 2 m (ex.: mezanino, telhado, tanques)."],
+  "NR-14":["aval","Confirmar se há fornos ou estufas no processo."],"NR-18":["aval","Vale durante obras de construção, reforma ou ampliação na planta, inclusive feitas por terceiros."],
+  "NR-21":["aval","Confirmar se há trabalho a céu aberto (ex.: carga e descarga no pátio)."],
+  ...Object.fromEntries(["NR-19","NR-22","NR-29","NR-30","NR-31","NR-32","NR-34","NR-36","NR-37","NR-38"].map(n=>[n,["nao","Norma setorial de atividade que a Braskim não exerce (confirmar)."]]))};
 const sugestaoDe=n=>SUGESTAO[n]||["apl","Provavelmente aplicável a uma indústria química (confirmar)."];
 const APLIC={apl:["Aplicável","bg-green-100 text-green-800"],nao:["Não aplicável","bg-slate-100 text-slate-600"],disp:["Dispensada por lei","bg-slate-100 text-slate-600"],aval:["A avaliar","bg-amber-100 text-amber-800"]};
 const CRIT={critica:["Crítica","bg-red-100 text-red-800"],alta:["Alta","bg-orange-100 text-orange-800"],media:["Média","bg-amber-50 text-amber-800"],baixa:["Baixa","bg-slate-100 text-slate-600"]};
@@ -100,6 +106,7 @@ const CRIT_PAD={"C.1":"alta","D.6":"alta","D.8":"alta","F.1":"alta","F.2":"alta"
 const ITENS_NR01=BLOCOS.flatMap(([b,,l])=>l.map((t,i)=>{ const id=b+"."+(i+1); return {id,bloco:b,normas:["NR-01",...(REFS[id]||[])],texto:t,critPad:CRIT_PAD[id]||"media"}; }));
 // demais normas: [código, normas, texto, criticidade]
 const LIB=[
+ ["N03.1",["NR-03"],"Cumprir de imediato embargos e interdições e só retomar a atividade após o levantamento formal.","critica"],
  ["N04.1",["NR-04"],"Verificar o dimensionamento do SESMT pelo grau de risco e número de empregados de cada estabelecimento.","media"],
  ["N05.1",["NR-05"],"Documentar o processo eleitoral da CIPA (edital, inscrições, eleição, apuração e posse).","media"],
  ["N05.2",["NR-05"],"Ter calendário anual das reuniões ordinárias da CIPA.","baixa"],
@@ -149,15 +156,21 @@ const LIB=[
  ["N13.2",["NR-13"],"Manter prontuário, placa de identificação e categoria de cada vaso.","media"],
  ["N13.3",["NR-13"],"Fazer as inspeções de segurança periódicas por profissional habilitado.","critica"],
  ["N13.4",["NR-13"],"Manter válvula de segurança e manômetro calibrados e testados.","alta"],
+ ["N14.1",["NR-14"],"Manter fornos com isolamento térmico, proteções e controle dos gases.","alta"],
  ["N15.1",["NR-15","NR-16"],"Ter laudo de insalubridade e periculosidade atualizado e pagar os adicionais conforme o laudo.","media"],
  ["N17.1",["NR-17"],"Adequar mobiliário e postos de trabalho (altura, alcance, assento).","media"],
  ["N17.2",["NR-17"],"Organizar pausas e rodízio nas atividades repetitivas.","media"],
  ["N17.3",["NR-17"],"Manter iluminação adequada às tarefas.","baixa"],
  ["N17.4",["NR-17"],"Manter conforto térmico e acústico nos ambientes de atenção (ex.: escritório).","baixa"],
+ ["N18.1",["NR-18"],"Antes de obras na planta, exigir da contratada o PGR da obra e as medidas de proteção.","alta"],
+ ["N18.2",["NR-18"],"Isolar e sinalizar a área de obra, separada da produção.","media"],
+ ["N19.1",["NR-19"],"Armazenar e manusear explosivos conforme a norma e as licenças exigidas.","critica"],
  ["N20.1",["NR-20"],"Inventariar inflamáveis e combustíveis e classificar a instalação.","alta"],
  ["N20.2",["NR-20","NR-01"],"Capacitar os trabalhadores envolvidos conforme a classe da instalação.","alta"],
  ["N20.3",["NR-20"],"Armazenar inflamáveis com contenção, ventilação e sinalização.","critica"],
  ["N20.4",["NR-20","NR-23"],"Ter plano de resposta a emergências com inflamáveis.","alta"],
+ ["N21.1",["NR-21"],"Proteger quem trabalha a céu aberto contra sol, chuva e calor (abrigo, água, proteção).","media"],
+ ["N22.1",["NR-22"],"Cumprir o gerenciamento de riscos específico da mineração.","alta"],
  ["N23.1",["NR-23"],"Manter o AVCB ou CLCB do Corpo de Bombeiros válido.","critica"],
  ["N23.2",["NR-23"],"Testar iluminação de emergência e alarme, com registro.","media"],
  ["N23.3",["NR-23"],"Inspecionar hidrantes e mangueiras, quando exigidos.","media"],
@@ -172,6 +185,12 @@ const LIB=[
  ["N26.4",["NR-26"],"Usar cores de segurança e sinalizar tubulações e áreas.","baixa"],
  ["N26.5",["NR-26"],"Armazenar respeitando incompatibilidades químicas, com contenção de vazamentos.","critica"],
  ["N26.6",["NR-26"],"Testar chuveiro de emergência e lava-olhos periodicamente.","alta"],
+ ["N28.1",["NR-28"],"Atender as notificações da fiscalização nos prazos concedidos, com registro.","alta"],
+ ["N29.1",["NR-29"],"Cumprir as regras de segurança e o plano de emergência do trabalho portuário.","alta"],
+ ["N30.1",["NR-30"],"Cumprir as condições de segurança e saúde a bordo das embarcações.","alta"],
+ ["N31.1",["NR-31"],"Cumprir o gerenciamento de riscos do trabalho rural.","alta"],
+ ["N32.1",["NR-32"],"Considerar riscos biológicos e vacinação dos trabalhadores de serviços de saúde.","alta"],
+ ["N32.2",["NR-32"],"Descartar perfurocortantes em recipientes adequados.","alta"],
  ["N33.1",["NR-33"],"Identificar e sinalizar os espaços confinados.","alta"],
  ["N33.2",["NR-33"],"Emitir a permissão de entrada e trabalho (PET) antes de cada entrada.","critica"],
  ["N33.3",["NR-33","NR-01"],"Capacitar trabalhadores, vigias e supervisores de entrada.","alta"],
@@ -179,7 +198,11 @@ const LIB=[
  ["N35.1",["NR-35"],"Fazer análise de risco e permissão de trabalho para atividades acima de 2 m.","critica"],
  ["N35.2",["NR-35","NR-01"],"Capacitar os trabalhadores em altura, com reciclagem e aptidão no ASO.","alta"],
  ["N35.3",["NR-35"],"Inspecionar sistemas de proteção contra quedas e ancoragens.","alta"],
+ ["N34.1",["NR-34"],"Cumprir as medidas de segurança da construção e reparação naval.","alta"],
  ["N35.4",["NR-35"],"Ter plano de resgate para trabalho em altura.","alta"],
+ ["N36.1",["NR-36"],"Organizar pausas e conforto térmico no abate e processamento de carnes.","alta"],
+ ["N37.1",["NR-37"],"Cumprir as condições de segurança, saúde e habitabilidade nas plataformas.","alta"],
+ ["N38.1",["NR-38"],"Cumprir as medidas de proteção na coleta e no manejo de resíduos sólidos urbanos.","alta"],
 ].map(([id,normas,texto,critPad])=>({id,bloco:normas[0],normas,texto,critPad}));
 const ITENS_BASE=[...ITENS_NR01,...LIB];
 const PERIOD_PAD={"NR-15":12,"NR-16":12}; // meses entre reavaliações; o resto, trimestral
@@ -563,7 +586,7 @@ function TelaChecklist({D,pode,db,usuario,notify,ir,abrir,limparAbrir,normaFixa}
   return <div>
     <Titulo t={titulo} sub={sub}><Btn tipo="sec" onClick={exportar}>Exportar relatório</Btn>{pode&&!normaFixa&&<Btn tipo="sec" onClick={()=>setCiclo(true)}>Fechar ciclo de auditoria</Btn>}{pode&&<Btn onClick={novoItem}>+ Incluir requisito</Btn>}</Titulo>
     <div className="grid grid-cols-2 lg:grid-cols-4 gap-3.5 mb-3">
-      <Kpi rot="Conformidade" v={pct(ind.conf)} sub={`${ind.ok} conformes de ${ind.aplic} aplicáveis`} cor={corPct(ind.conf)}/>
+      <Kpi rot="Conformidade" v={pct(ind.conf)} sub={`${ind.ok} ${ind.ok===1?"conforme":"conformes"} de ${ind.aplic} aplicáveis`} cor={corPct(ind.conf)}/>
       <Kpi rot="Cobertura da auditoria" v={pct(ind.cob)} sub={`${ind.sem} sem avaliação`}/>
       <Kpi rot="Regularização" v={pct(ind.reg)} sub={ind.ncs?`${ind.ncs} ${ind.ncs===1?"não conformidade registrada":"não conformidades registradas"}`:"nenhuma não conformidade registrada"}/>
       <Kpi rot="Não conformidades críticas" v={ind.criticas} sub={`${ind.nao} não conformes · ${ind.par} parciais`} cor={ind.criticas?"#991b1b":"#166534"}/></div>
@@ -672,10 +695,14 @@ function TelaAplic({D,pode,db,usuario,notify,ir}){
   const marcarSug=async()=>{ if(!confirm(`Marcar como aplicáveis: ${provaveis.join(", ")}?`)) return; const novo={...cfg};
     provaveis.forEach(n=>{ novo[n]={st:"apl",just:"Confirmado a partir da sugestão inicial.",por:usuario.email,porNome:usuario.displayName||usuario.email,em:agoraISO()}; });
     await db.collection("sst_config").doc("geral").set({aplic:novo},{merge:true}); notify("Normas marcadas como aplicáveis ✓"); };
+  const naoSug=NORMAS.map(n=>n[0]).filter(n=>n!=="NR-01"&&!cfg[n]&&sugestaoDe(n)[0]==="nao");
+  const marcarNao=async()=>{ if(!confirm(`Marcar como não aplicáveis: ${naoSug.join(", ")}? A sugestão vira a justificativa.`)) return; const novo={...cfg};
+    naoSug.forEach(n=>{ novo[n]={st:"nao",just:"Norma setorial de atividade que a Braskim não exerce.",por:usuario.email,porNome:usuario.displayName||usuario.email,em:agoraISO()}; });
+    await db.collection("sst_config").doc("geral").set({aplic:novo},{merge:true}); notify("Normas setoriais marcadas como não aplicáveis ✓"); };
   const pend=NORMAS.filter(([n])=>aplicDe(D,n).st==="aval").length;
   return <div>
     <Titulo t="Matriz de aplicabilidade" sub="Quais normas a Braskim precisa cumprir. Os requisitos de normas não aplicáveis ou dispensadas saem da conta; os de normas a avaliar ficam pendentes, sem contar como conformes nem como fora.">
-      {pode&&provaveis.length>0&&<Btn tipo="sec" onClick={marcarSug}>Confirmar as {provaveis.length} sugeridas como aplicáveis</Btn>}</Titulo>
+      {pode&&provaveis.length>0&&<Btn tipo="sec" onClick={marcarSug}>Confirmar as {provaveis.length} sugeridas como aplicáveis</Btn>}{pode&&naoSug.length>0&&<Btn tipo="sec" onClick={marcarNao}>Confirmar as {naoSug.length} setoriais como não aplicáveis</Btn>}</Titulo>
     {pend>0&&<div className="mb-4 rounded-xl bg-amber-50 border border-amber-200 px-4 py-2.5 text-sm text-amber-900">{pend} norma{pend>1?"s":""} a avaliar. Nenhuma norma é marcada como não aplicável sem decisão e justificativa.</div>}
     <section className="bg-white border border-slate-200 rounded-2xl overflow-x-auto"><table className="w-full text-sm min-w-[980px]">
       <thead><tr className="text-left text-[11px] uppercase tracking-wide text-slate-500"><th className="px-5 py-2.5">Norma</th><th className="px-3">Requisitos</th><th className="px-3">Situação</th><th className="px-3">Justificativa / sugestão</th><th className="px-3">Reavaliar a cada</th><th className="px-3 pr-5">Conformidade</th></tr></thead>
@@ -687,7 +714,7 @@ function TelaAplic({D,pode,db,usuario,notify,ir}){
           <td className="px-3 text-[13px] max-w-[380px]">{n==="NR-01"?<span className="text-slate-500">Sempre aplicável.</span>:a.just?<span className="text-slate-700">{a.just}<div className="text-[11px] text-slate-400">{a.porNome} · {brData(a.em)}</div></span>:<span className="text-slate-500 italic">Sugestão: {APLIC[sug[0]][0].toLowerCase()}. {sug[1]}</span>}</td>
           <td className="px-3 text-slate-600 whitespace-nowrap">{periodoDe(D,n)===1?"1 mês":periodoDe(D,n)+" meses"}</td>
           <td className="px-3 pr-5">{a.st==="apl"&&x.aplic?<span className="font-semibold" style={{color:corPct(x.conf)}}>{pct(x.conf)}</span>:<span className="text-slate-400">—</span>}</td></tr>; })}</tbody></table></section>
-    <p className="text-xs text-slate-500 mt-3">As sugestões consideram uma indústria química de grau de risco 3 com cerca de 45 empregados. Confirme cada decisão com a medicina do trabalho.</p>
+    <p className="text-xs text-slate-500 mt-3">A lista traz as 36 NRs vigentes; a NR-02 e a NR-27 foram revogadas. As sugestões consideram uma indústria química de grau de risco 3 com cerca de 45 empregados. Confirme cada decisão com a medicina do trabalho.</p>
     {edit&&<AplicModal n={edit} D={D} db={db} usuario={usuario} notify={notify} onClose={()=>setEdit(null)}/>}
   </div>;
 }
