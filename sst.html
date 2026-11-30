@@ -38,7 +38,7 @@ import {createRoot} from "react-dom/client";
 // BRASKIM ONE — SAÚDE E SEGURANÇA DO TRABALHO (SST)
 // App próprio do Braskim One (/sst). Mesmo projeto Firebase do portal e do RH.
 // Acesso: administradora ou quem tem o módulo "sst" nos Perfis de Acesso ("ver" = consulta; "editar" = registra).
-// Coleções: sst_config (geral) · sst_ghe · sst_riscos · sst_acoes · sst_docs · sst_nr01 · sst_obrigacoes · sst_arquivos
+// Coleções: sst_config (geral, aplic) · sst_ghe · sst_riscos · sst_acoes · sst_docs · sst_nr01 (avaliação de cada requisito, todas as normas) · sst_obrigacoes · sst_auditorias · sst_arquivos
 // Lê do RH: config/departamentos (setores) e acessos (pessoas que usam o sistema).
 // Fase 1: painel, alertas, calendário, NR-01, inventário de riscos (psicossociais e ergonomia como filtros), plano de ação, documentos.
 // =====================================================================
@@ -52,18 +52,36 @@ const CAT_RISCO={fis:["Físico","#16a34a"],qui:["Químico","#dc2626"],bio:["Biol
 const MATRIZ_PAD={prob:["Rara","Improvável","Possível","Provável","Quase certa"],sev:["Insignificante","Leve","Moderada","Grave","Gravíssima"],lim:{mod:5,alto:10,crit:17}};
 const NIVEL={baixo:["Baixo","bg-green-100 text-green-800","#bbf7d0"],mod:["Moderado","bg-amber-100 text-amber-800","#fde68a"],alto:["Alto","bg-orange-100 text-orange-800","#fdba74"],crit:["Crítico","bg-red-100 text-red-800","#fca5a5"]};
 const MEDIDAS=[["eli","Eliminação"],["sub","Substituição"],["epc","EPC (proteção coletiva)"],["adm","Administrativa"],["org","Organizacional"],["epi","EPI"]];
-const ORIGENS=[["inv","Inventário"],["psi","Psicossocial"],["erg","Ergonomia"],["nr01","NR-01"],["aci","Acidente"],["insp","Inspeção"],["cipa","CIPA"],["out","Outra"]];
+const ORIGENS=[["inv","Inventário"],["psi","Psicossocial"],["erg","Ergonomia"],["nr01","Checklist"],["aci","Acidente"],["insp","Inspeção"],["cipa","CIPA"],["out","Outra"]];
 const ST_ACAO={nao:["Não iniciada","bg-slate-100 text-slate-600"],and:["Em andamento","bg-amber-100 text-amber-800"],con:["Aguardando eficácia","bg-blue-100 text-blue-800"],efi:["Eficaz","bg-green-100 text-green-800"],can:["Cancelada","bg-slate-100 text-slate-400"],atr:["Atrasada","bg-red-100 text-red-800"]};
 const TIPOS_DOC=[["pgr","PGR",24],["pcmso","PCMSO",12],["rel_pcmso","Relatório analítico do PCMSO",12],["aep","AEP — avaliação ergonômica preliminar",24],["aet","AET — análise ergonômica do trabalho",0],["ltcat","LTCAT",0],["insal","Laudo de insalubridade",0],["peric","Laudo de periculosidade",0],["emerg","Plano de emergência",12],["avamb","Avaliação ambiental (ruído, químicos…)",12],["os","Ordens de serviço de SST",0],["outro","Outro",0]];
 const CAT_OBR={doc:["Documentos","#4f46e5","bg-indigo-100 text-indigo-800"],sau:["Saúde","#16a34a","bg-green-100 text-green-800"],tre:["Treinamentos","#d97706","bg-amber-100 text-amber-800"],eme:["Emergências","#dc2626","bg-red-100 text-red-800"],cip:["CIPA","#64748b","bg-slate-200 text-slate-700"],acao:["Ações","#1a2e8a","bg-blue-100 text-blue-800"],out:["Outras","#7c3aed","bg-violet-100 text-violet-800"]};
-const AVISOS=[["doc","Documentos e laudos",60],["sau","Saúde (ASO e exames)",30],["tre","Treinamentos",30],["cip","CIPA",15],["eme","Emergências e inspeções",7],["acao","Ações e prazos do checklist",7],["out","Outras obrigações",15]];
+const AVISOS=[["doc","Documentos e laudos",60],["sau","Saúde (ASO e exames)",30],["tre","Treinamentos",30],["cip","CIPA",15],["eme","Emergências e inspeções",7],["acao","Ações e prazos do checklist",7],["aud","Reavaliação do checklist",15],["out","Outras obrigações",15]];
 const OBR_SUGERIDAS=[
   ["Reunião ordinária da CIPA","NR-05","cip",1],["Eleição e posse da CIPA","NR-05","cip",12],["Treinamento dos membros da CIPA","NR-05","tre",12],
   ["Capacitação sobre prevenção ao assédio","NR-05 / Lei 14.457/2022","tre",12],["SIPAT","NR-05","cip",12],
   ["Inspeção mensal dos extintores","NR-23","eme",1],["Recarga dos extintores","NR-23","eme",12],["Simulado de abandono de área","Plano de emergência","eme",12],
   ["Consulta aos trabalhadores sobre os riscos","NR-01","out",12],["Avaliação dos riscos psicossociais","NR-01","out",12]];
 
-// ---------- checklist NR-01 (lista base; itens podem ser marcados "não se aplica" e novos itens podem ser incluídos) ----------
+// ---------- BIBLIOTECA ÚNICA DE REQUISITOS ----------
+// Cada requisito é avaliado uma vez só (coleção sst_nr01, id = código do requisito) e pode citar várias normas:
+// aparece no filtro de cada uma delas, mas conta uma vez nos indicadores.
+// Lista base de apoio à auditoria interna, escrita com as palavras do sistema: não é o texto oficial das normas e deve ser validada com a medicina do trabalho.
+const NORMAS=[["NR-01","Disposições gerais e GRO"],["NR-04","SESMT"],["NR-05","CIPA"],["NR-06","EPI"],["NR-07","PCMSO"],["NR-08","Edificações"],["NR-09","Exposições ocupacionais"],
+  ["NR-10","Eletricidade"],["NR-11","Movimentação e armazenagem"],["NR-12","Máquinas e equipamentos"],["NR-13","Caldeiras e vasos de pressão"],["NR-15","Insalubridade"],["NR-16","Periculosidade"],
+  ["NR-17","Ergonomia"],["NR-20","Inflamáveis e combustíveis"],["NR-23","Incêndios"],["NR-24","Condições sanitárias"],["NR-25","Resíduos industriais"],["NR-26","Sinalização e produtos químicos"],
+  ["NR-33","Espaços confinados"],["NR-35","Trabalho em altura"],["Lei 14.457","Prevenção ao assédio"]];
+const nomeNorma=n=>(NORMAS.find(x=>x[0]===n)||[n,""])[1];
+// sugestão de aplicabilidade para uma indústria química do porte da Braskim (só sugestão: quem decide é a matriz)
+const SUGESTAO={"NR-04":["disp","Grau de risco 3 com menos de 101 empregados: sem SESMT próprio pelo quadro da NR-04 (confirmar)."],
+  "NR-13":["aval","Confirmar se há vasos de pressão (ex.: reservatório do compressor) ou caldeira."],"NR-15":["aval","Depende do laudo de insalubridade."],"NR-16":["aval","Depende do laudo de periculosidade."],
+  "NR-20":["aval","Confirmar quantidades de inflamáveis e combustíveis armazenados."],"NR-25":["aval","Confirmar geração de resíduos industriais."],"NR-33":["aval","Confirmar se há tanques ou silos com entrada de pessoas."],"NR-35":["aval","Confirmar se há trabalho acima de 2 m (ex.: mezanino, telhado, tanques)."]};
+const sugestaoDe=n=>SUGESTAO[n]||["apl","Provavelmente aplicável a uma indústria química (confirmar)."];
+const APLIC={apl:["Aplicável","bg-green-100 text-green-800"],nao:["Não aplicável","bg-slate-100 text-slate-600"],disp:["Dispensada por lei","bg-slate-100 text-slate-600"],aval:["A avaliar","bg-amber-100 text-amber-800"]};
+const CRIT={critica:["Crítica","bg-red-100 text-red-800"],alta:["Alta","bg-orange-100 text-orange-800"],media:["Média","bg-amber-50 text-amber-800"],baixa:["Baixa","bg-slate-100 text-slate-600"]};
+const ST_ITEM={ok:["Conforme","bg-green-100 text-green-800"],par:["Parcialmente conforme","bg-amber-100 text-amber-800"],nao:["Não conforme","bg-red-100 text-red-800"],na:["Não se aplica","bg-slate-100 text-slate-500"]};
+
+// NR-01: lista em 9 blocos (os códigos A.1… são os mesmos já usados, então as avaliações feitas continuam valendo)
 const BLOCOS=[
  ["A","Responsabilidades do empregador",["Cumprir e fazer cumprir as normas de segurança e saúde no trabalho.","Informar aos trabalhadores os riscos, os meios de prevenção e os resultados de exames e avaliações.","Elaborar ordens de serviço de SST e dar ciência aos trabalhadores.","Permitir que representantes dos trabalhadores acompanhem a fiscalização.","Garantir a interrupção da atividade diante de risco grave e iminente (direito de recusa).","Priorizar medidas coletivas e administrativas antes de recorrer a EPI.","Manter documentos de SST guardados e disponíveis à fiscalização.","Enviar os eventos de SST do eSocial (S-2210, S-2220, S-2240) nos prazos."]],
  ["B","Gerenciamento de Riscos Ocupacionais — GRO",["Implementar o gerenciamento de riscos em cada estabelecimento.","Evitar os riscos que podem ser evitados.","Identificar os perigos e as possíveis lesões ou agravos à saúde.","Avaliar os riscos e indicar o nível de risco.","Classificar os riscos por probabilidade e gravidade para definir as medidas.","Implementar medidas de prevenção seguindo a hierarquia de controle.","Avaliar fatores físicos, químicos, biológicos, ergonômicos, psicossociais e de acidentes.","Considerar as condições de trabalho conforme a NR-17.","Consultar e envolver os trabalhadores no gerenciamento dos riscos.","Comunicar os riscos identificados e as medidas preventivas."]],
@@ -75,8 +93,96 @@ const BLOCOS=[
  ["H","Assédio e violência (CIPA)",["Incluir regras de conduta sobre assédio e violência nas normas internas e divulgá-las.","Ter procedimento de recebimento e acompanhamento de denúncias, com sigilo.","Realizar capacitação anual sobre assédio e violência.","Ter a CIPA constituída, eleita e registrada (NR-05).","Treinar os membros da CIPA e registrar as reuniões ordinárias."]],
  ["I","Terceirizados",["Informar à contratada os riscos do local de trabalho.","Receber da contratada o inventário de riscos dos serviços prestados.","Coordenar as medidas de prevenção entre as empresas.","Fazer a integração de segurança dos terceiros antes do início."]],
 ];
-const ITENS_BASE=BLOCOS.flatMap(([b,,l])=>l.map((t,i)=>({id:b+"."+(i+1),bloco:b,texto:t})));
-const ST_ITEM={ok:["Atendido","bg-green-100 text-green-800"],par:["Parcial","bg-amber-100 text-amber-800"],nao:["Não atendido","bg-red-100 text-red-800"],na:["Não se aplica","bg-slate-100 text-slate-500"]};
+// itens da NR-01 que também respondem por outra norma (um registro só)
+const REFS={"A.8":["NR-07"],"D.5":["NR-07"],"D.6":["NR-07"],"D.7":["NR-09"],"D.8":["NR-06"],"E.5":["NR-17"],"E.6":["NR-17"],"E.7":["NR-17"],
+  "F.1":["NR-23"],"F.2":["NR-23","NR-26"],"F.3":["NR-23"],"F.4":["NR-23"],"F.5":["NR-23","NR-26"],"G.6":["NR-26"],"H.1":["NR-05","Lei 14.457"],"H.2":["NR-05","Lei 14.457"],"H.3":["NR-05","Lei 14.457"],"H.4":["NR-05"],"H.5":["NR-05"]};
+const CRIT_PAD={"C.1":"alta","D.6":"alta","D.8":"alta","F.1":"alta","F.2":"alta","H.2":"alta","A.5":"alta"};
+const ITENS_NR01=BLOCOS.flatMap(([b,,l])=>l.map((t,i)=>{ const id=b+"."+(i+1); return {id,bloco:b,normas:["NR-01",...(REFS[id]||[])],texto:t,critPad:CRIT_PAD[id]||"media"}; }));
+// demais normas: [código, normas, texto, criticidade]
+const LIB=[
+ ["N04.1",["NR-04"],"Verificar o dimensionamento do SESMT pelo grau de risco e número de empregados de cada estabelecimento.","media"],
+ ["N05.1",["NR-05"],"Documentar o processo eleitoral da CIPA (edital, inscrições, eleição, apuração e posse).","media"],
+ ["N05.2",["NR-05"],"Ter calendário anual das reuniões ordinárias da CIPA.","baixa"],
+ ["N05.3",["NR-05"],"CIPA participando da identificação dos riscos e acompanhando o plano de ação.","media"],
+ ["N06.1",["NR-06"],"Selecionar o EPI conforme o risco, de acordo com o PGR.","alta"],
+ ["N06.2",["NR-06"],"Usar somente EPI com Certificado de Aprovação (CA) válido.","alta"],
+ ["N06.3",["NR-06"],"Fornecer o EPI gratuitamente e registrar cada entrega (ficha, livro ou sistema).","alta"],
+ ["N06.4",["NR-06","NR-01"],"Orientar e treinar sobre uso, guarda e conservação do EPI, com registro.","media"],
+ ["N06.5",["NR-06"],"Substituir de imediato o EPI danificado ou extraviado.","media"],
+ ["N06.6",["NR-06"],"Exigir o uso do EPI e registrar as orientações dadas.","media"],
+ ["N06.7",["NR-06"],"Higienizar e manter os EPIs que precisam (protetor auricular, respiradores).","media"],
+ ["N07.1",["NR-07"],"Ter médico responsável pelo PCMSO indicado.","media"],
+ ["N07.2",["NR-07"],"Realizar exames admissional, periódico, de retorno, de mudança de risco e demissional nos prazos.","alta"],
+ ["N07.3",["NR-07"],"Emitir o ASO, entregar ao trabalhador e arquivar a cópia.","media"],
+ ["N07.4",["NR-07"],"Fazer os exames complementares conforme os riscos do PGR (ex.: audiometria para ruído).","alta"],
+ ["N07.5",["NR-07"],"Elaborar e discutir o relatório analítico anual do PCMSO.","media"],
+ ["N07.6",["NR-07"],"Manter material de primeiros socorros e pessoa treinada para usá-lo.","media"],
+ ["N08.1",["NR-08"],"Manter pisos, escadas, rampas e passagens sem buracos, saliências ou obstruções.","media"],
+ ["N08.2",["NR-08"],"Ter guarda-corpos e corrimãos onde houver risco de queda.","alta"],
+ ["N09.1",["NR-09"],"Adotar medidas de controle quando a exposição atingir o nível de ação.","alta"],
+ ["N10.1",["NR-10"],"Manter o prontuário das instalações elétricas quando a carga instalada o exigir.","alta"],
+ ["N10.2",["NR-10"],"Manter os diagramas unifilares atualizados.","media"],
+ ["N10.3",["NR-10"],"Autorizar formalmente quem intervém em instalações elétricas (qualificado, habilitado ou capacitado).","critica"],
+ ["N10.4",["NR-10","NR-01"],"Treinar os autorizados no curso básico de NR-10 e manter a reciclagem em dia.","alta"],
+ ["N10.5",["NR-10"],"Desenergizar e bloquear (cadeado e etiqueta) antes de intervenções elétricas.","critica"],
+ ["N10.6",["NR-10"],"Manter quadros elétricos fechados, identificados e sinalizados.","alta"],
+ ["N10.7",["NR-10"],"Inspecionar aterramento e SPDA na periodicidade técnica, com laudo.","media"],
+ ["N10.8",["NR-10"],"Fornecer EPC e EPI para eletricidade (vestimenta, luvas isolantes).","alta"],
+ ["N11.1",["NR-11","NR-01"],"Capacitar e identificar os operadores de empilhadeira e equipamentos de transporte.","critica"],
+ ["N11.2",["NR-11"],"Inspecionar e manter os equipamentos de transporte, com sinal sonoro e freios funcionando.","alta"],
+ ["N11.3",["NR-11"],"Indicar e respeitar a capacidade de carga dos equipamentos.","alta"],
+ ["N11.4",["NR-11"],"Armazenar com estabilidade, sem obstruir passagens, extintores e saídas.","alta"],
+ ["N11.5",["NR-11"],"Manter estantes e porta-paletes íntegros e com a capacidade identificada.","media"],
+ ["N11.6",["NR-11","NR-17"],"Orientar sobre levantamento e transporte manual de cargas e respeitar os limites.","media"],
+ ["N11.7",["NR-11"],"Demarcar a circulação de pedestres e de veículos.","media"],
+ ["N12.1",["NR-12"],"Manter o inventário de máquinas e equipamentos atualizado.","media"],
+ ["N12.2",["NR-12"],"Fazer a apreciação de riscos das máquinas.","alta"],
+ ["N12.3",["NR-12"],"Proteger as zonas de perigo com proteções fixas ou móveis com intertravamento.","critica"],
+ ["N12.4",["NR-12"],"Ter parada de emergência acessível e funcionando.","critica"],
+ ["N12.5",["NR-12"],"Ter comandos de partida que impeçam acionamento acidental.","alta"],
+ ["N12.6",["NR-12"],"Manter a parte elétrica das máquinas adequada (aterramento, proteções).","alta"],
+ ["N12.7",["NR-12"],"Fazer manutenção e ajustes com a máquina parada e bloqueada, com registro.","alta"],
+ ["N12.8",["NR-12","NR-01"],"Capacitar os operadores nas máquinas que operam, com registro.","alta"],
+ ["N12.9",["NR-12"],"Ter manual de instruções disponível para cada máquina.","media"],
+ ["N12.10",["NR-12"],"Sinalizar os riscos nas máquinas.","media"],
+ ["N13.1",["NR-13"],"Inventariar caldeiras e vasos de pressão (ex.: reservatório do compressor).","alta"],
+ ["N13.2",["NR-13"],"Manter prontuário, placa de identificação e categoria de cada vaso.","media"],
+ ["N13.3",["NR-13"],"Fazer as inspeções de segurança periódicas por profissional habilitado.","critica"],
+ ["N13.4",["NR-13"],"Manter válvula de segurança e manômetro calibrados e testados.","alta"],
+ ["N15.1",["NR-15","NR-16"],"Ter laudo de insalubridade e periculosidade atualizado e pagar os adicionais conforme o laudo.","media"],
+ ["N17.1",["NR-17"],"Adequar mobiliário e postos de trabalho (altura, alcance, assento).","media"],
+ ["N17.2",["NR-17"],"Organizar pausas e rodízio nas atividades repetitivas.","media"],
+ ["N17.3",["NR-17"],"Manter iluminação adequada às tarefas.","baixa"],
+ ["N17.4",["NR-17"],"Manter conforto térmico e acústico nos ambientes de atenção (ex.: escritório).","baixa"],
+ ["N20.1",["NR-20"],"Inventariar inflamáveis e combustíveis e classificar a instalação.","alta"],
+ ["N20.2",["NR-20","NR-01"],"Capacitar os trabalhadores envolvidos conforme a classe da instalação.","alta"],
+ ["N20.3",["NR-20"],"Armazenar inflamáveis com contenção, ventilação e sinalização.","critica"],
+ ["N20.4",["NR-20","NR-23"],"Ter plano de resposta a emergências com inflamáveis.","alta"],
+ ["N23.1",["NR-23"],"Manter o AVCB ou CLCB do Corpo de Bombeiros válido.","critica"],
+ ["N23.2",["NR-23"],"Testar iluminação de emergência e alarme, com registro.","media"],
+ ["N23.3",["NR-23"],"Inspecionar hidrantes e mangueiras, quando exigidos.","media"],
+ ["N24.1",["NR-24"],"Manter instalações sanitárias separadas por sexo, em número adequado e limpas.","media"],
+ ["N24.2",["NR-24"],"Ter vestiário com armários individuais onde há troca de roupa.","baixa"],
+ ["N24.3",["NR-24"],"Disponibilizar água potável e fresca.","media"],
+ ["N24.4",["NR-24"],"Ter local adequado para as refeições.","baixa"],
+ ["N25.1",["NR-25"],"Segregar, armazenar e destinar corretamente os resíduos industriais.","media"],
+ ["N26.1",["NR-26"],"Manter o inventário de produtos químicos usados e armazenados.","alta"],
+ ["N26.2",["NR-26"],"Rotular todas as embalagens conforme o GHS, inclusive frascos fracionados.","alta"],
+ ["N26.3",["NR-26","NR-01"],"Treinar os trabalhadores para ler rótulos e FDS.","media"],
+ ["N26.4",["NR-26"],"Usar cores de segurança e sinalizar tubulações e áreas.","baixa"],
+ ["N26.5",["NR-26"],"Armazenar respeitando incompatibilidades químicas, com contenção de vazamentos.","critica"],
+ ["N26.6",["NR-26"],"Testar chuveiro de emergência e lava-olhos periodicamente.","alta"],
+ ["N33.1",["NR-33"],"Identificar e sinalizar os espaços confinados.","alta"],
+ ["N33.2",["NR-33"],"Emitir a permissão de entrada e trabalho (PET) antes de cada entrada.","critica"],
+ ["N33.3",["NR-33","NR-01"],"Capacitar trabalhadores, vigias e supervisores de entrada.","alta"],
+ ["N33.4",["NR-33"],"Monitorar a atmosfera com equipamento calibrado.","critica"],
+ ["N35.1",["NR-35"],"Fazer análise de risco e permissão de trabalho para atividades acima de 2 m.","critica"],
+ ["N35.2",["NR-35","NR-01"],"Capacitar os trabalhadores em altura, com reciclagem e aptidão no ASO.","alta"],
+ ["N35.3",["NR-35"],"Inspecionar sistemas de proteção contra quedas e ancoragens.","alta"],
+ ["N35.4",["NR-35"],"Ter plano de resgate para trabalho em altura.","alta"],
+].map(([id,normas,texto,critPad])=>({id,bloco:normas[0],normas,texto,critPad}));
+const ITENS_BASE=[...ITENS_NR01,...LIB];
+const PERIOD_PAD={"NR-15":12,"NR-16":12}; // meses entre reavaliações; o resto, trimestral
 
 // ---------- utilidades ----------
 const carregarScript=src=>new Promise((res,rej)=>{const s=document.createElement("script");s.src=src;s.onload=res;s.onerror=rej;document.head.appendChild(s);});
@@ -187,11 +293,11 @@ function NovaEvid({db,usuario,onAdd,compacto}){
 
 // ---------- dados do Firestore ----------
 function useDados(db){
-  const [d,setD]=useState({carregando:true,geral:{},ghe:[],riscos:[],acoes:[],docs:[],nr01:[],obrigacoes:[],departamentos:[],acessos:[],erro:""});
+  const [d,setD]=useState({carregando:true,geral:{},ghe:[],riscos:[],acoes:[],docs:[],nr01:[],obrigacoes:[],auditorias:[],departamentos:[],acessos:[],erro:""});
   useEffect(()=>{ if(!db) return; const set=(k,v)=>setD(x=>({...x,[k]:v,carregando:false}));
     const err=k=>e=>setD(x=>({...x,carregando:false,erro:`Sem permissão para ler ${k} (${String(e.code||e.message||e).slice(0,40)}). Confira as regras do Firestore.`}));
     const lista=c=>db.collection(c).onSnapshot(s=>set(c.replace("sst_",""),s.docs.map(x=>({id:x.id,...x.data()}))),err(c));
-    const u=[lista("sst_ghe"),lista("sst_riscos"),lista("sst_acoes"),lista("sst_docs"),lista("sst_nr01"),lista("sst_obrigacoes"),
+    const u=[lista("sst_ghe"),lista("sst_riscos"),lista("sst_acoes"),lista("sst_docs"),lista("sst_nr01"),lista("sst_obrigacoes"),lista("sst_auditorias"),
       db.collection("sst_config").doc("geral").onSnapshot(x=>set("geral",x.exists?x.data():{}),err("sst_config")),
       db.collection("config").doc("departamentos").onSnapshot(x=>set("departamentos",((x.exists&&x.data().lista)||[]).map(nomeDep).filter(Boolean)),()=>{}),
       db.collection("acessos").onSnapshot(s=>set("acessos",s.docs.map(x=>({id:x.id,...x.data()}))),()=>{})];
@@ -213,46 +319,45 @@ function montarAlertas(D){
     push({id:"obr_"+o.id,titulo:o.titulo+(o.proxima?"":" — definir a próxima data"),origem:"Calendário · "+(o.base||CAT_OBR[cat][0]),resp:o.responsavel,data:o.proxima||"",cat,tela:"cal",abrir:{tipo:"obr",id:o.id},acao:o.proxima?"Registrar realização":"Definir data"}); });
   D.acoes.filter(acaoAberta).forEach(a=>push({id:"aca_"+a.id,titulo:a.titulo+(a.prazo?"":" — sem prazo"),origem:"Plano de ação · "+((ORIGENS.find(o=>o[0]===a.origem)||["","Outra"])[1]),resp:a.responsavel,data:a.prazo||"",cat:"acao",tela:"acoes",abrir:{tipo:"acao",id:a.id},acao:"Abrir ação"}));
   D.acoes.filter(a=>a.status==="con").forEach(a=>push({id:"efi_"+a.id,titulo:"Verificar eficácia: "+a.titulo,origem:"Plano de ação · concluída",resp:a.responsavel,data:a.eficaciaPrevista||"",cat:"acao",tela:"acoes",abrir:{tipo:"acao",id:a.id},acao:"Verificar eficácia"}));
-  const itens=itensNr01(D);
-  itens.filter(i=>i.status==="nao"||i.status==="par").forEach(i=>push({id:"nr_"+i.id,titulo:i.id+" "+i.texto,origem:"GRO / PGR — NR-01 · "+ST_ITEM[i.status][0].toLowerCase(),resp:i.responsavel,data:i.prazo||"",cat:"acao",tela:"nr01",abrir:{tipo:"item",id:i.id},acao:"Anexar evidência"}));
+  const itens=requisitos(D).filter(i=>i.escopo==="apl");
+  itens.filter(i=>i.status==="nao"&&i.crit==="critica").forEach(i=>L.push({id:"crit_"+i.id,titulo:"Não conformidade crítica — "+i.id+" "+i.texto,origem:"Checklist · "+i.normas.join(", "),resp:i.responsavel,data:i.prazo||"",dias:i.prazo?diasAte(i.prazo):null,cat:"acao",tela:"check",abrir:{tipo:"item",id:i.id},acao:"Abrir requisito",crit:true}));
+  itens.filter(i=>(i.status==="nao"&&i.crit!=="critica")||i.status==="par").forEach(i=>push({id:"nr_"+i.id,titulo:i.id+" "+i.texto,origem:"Checklist · "+i.normas.join(", ")+" · "+ST_ITEM[i.status][0].toLowerCase(),resp:i.responsavel,data:i.prazo||"",cat:"acao",tela:"check",abrir:{tipo:"item",id:i.id},acao:"Abrir requisito"}));
   const semAval=itens.filter(i=>!i.status).length;
-  if(semAval) push({id:"nr_semaval",titulo:`${semAval} ${semAval===1?"item":"itens"} do checklist NR-01 ainda sem avaliação`,origem:"GRO / PGR — NR-01",resp:"",cat:"acao",tela:"nr01",acao:"Avaliar itens"});
+  if(semAval) push({id:"nr_semaval",titulo:`${semAval} ${semAval===1?"requisito aplicável":"requisitos aplicáveis"} ainda sem avaliação`,origem:"Checklist de conformidade",resp:"",cat:"acao",tela:"check",abrir:{tipo:"sit",id:"sem"},acao:"Avaliar"});
+  const pendN=NORMAS.filter(([n])=>aplicDe(D,n).st==="aval").length;
+  if(pendN) push({id:"aplic_pend",titulo:`${pendN} ${pendN===1?"norma":"normas"} com aplicabilidade a avaliar`,origem:"Matriz de aplicabilidade",resp:"",cat:"acao",tela:"aplic",acao:"Abrir matriz"});
+  const reav={}; itens.filter(i=>i.proxAval).forEach(i=>{ const n=i.normas[0]; if(!reav[n]||i.proxAval<reav[n].data) reav[n]={data:i.proxAval,q:0}; });
+  Object.keys(reav).forEach(n=>{ const q=itens.filter(i=>i.normas[0]===n&&i.proxAval&&diasAte(i.proxAval)<=antecedencia(D,"aud")).length; if(q) push({id:"reav_"+n,titulo:`${n}: ${q} ${q===1?"requisito":"requisitos"} para reavaliar`,origem:"Checklist · próxima verificação",resp:"",data:reav[n].data,cat:"aud",tela:"check",abrir:{tipo:"norma",id:n},acao:"Reavaliar"}); });
   const comAcao=new Set(D.acoes.filter(a=>a.status!=="can").map(a=>a.riscoId).filter(Boolean));
   D.riscos.filter(r=>r.ativo!==false).forEach(r=>{ const n=nivelDe(r.prob,r.sev,mz); if((n==="alto"||n==="crit")&&!comAcao.has(r.id))
     push({id:"ris_"+r.id,titulo:`Risco ${NIVEL[n][0].toLowerCase()} sem ação: ${r.perigo}`,origem:"Inventário · "+(r.setor||"")+(r.ghe?" · "+r.ghe:""),resp:"",cat:"acao",tela:"inv",abrir:{tipo:"risco",id:r.id},acao:"Criar ação"}); });
-  const grupo=x=>x.dias==null?"sem":x.dias<0?"venc":x.dias<=30?"d30":x.dias<=90?"d90":"mais";
-  return L.map(x=>({...x,grupo:grupo(x)})).sort((a,b)=>(a.dias==null)-(b.dias==null)||(a.dias||0)-(b.dias||0));
+  const grupo=x=>x.crit?"crit":x.dias==null?"sem":x.dias<0?"venc":x.dias<=30?"d30":x.dias<=90?"d90":"mais";
+  return L.map(x=>({...x,grupo:grupo(x)})).sort((a,b)=>(b.crit?1:0)-(a.crit?1:0)||(a.dias==null)-(b.dias==null)||(a.dias||0)-(b.dias||0));
 }
-const GRUPOS=[["venc","Vencidos","#dc2626"],["d30","Próximos 30 dias","#d97706"],["d90","De 31 a 90 dias","#4f46e5"],["mais","Mais de 90 dias","#64748b"],["sem","Pendências sem prazo","#94a3b8"]];
-// itens do checklist: base + incluídos, com o registro salvo de cada um
-function itensNr01(D){ const reg={}; D.nr01.forEach(r=>{ reg[r.id]=r; });
-  const extras=D.nr01.filter(r=>r.custom).map(r=>({id:r.id,bloco:r.bloco,texto:r.texto,custom:true}));
-  return [...ITENS_BASE,...extras].map(i=>({...i,...(reg[i.id]||{}),id:i.id,bloco:i.bloco,texto:(reg[i.id]&&reg[i.id].texto)||i.texto})); }
-const ordemItem=(a,b)=>a.bloco.localeCompare(b.bloco)||(Number(a.id.split(".")[1])||0)-(Number(b.id.split(".")[1])||0);
+const GRUPOS=[["crit","Não conformidades críticas","#7f1d1d"],["venc","Vencidos","#dc2626"],["d30","Próximos 30 dias","#d97706"],["d90","De 31 a 90 dias","#4f46e5"],["mais","Mais de 90 dias","#64748b"],["sem","Pendências sem prazo","#94a3b8"]];
 
 // =====================================================================
 // PAINEL
 // =====================================================================
 function TelaPainel({D,ir,alertas}){
-  const itens=itensNr01(D); const aplic=itens.filter(i=>i.status!=="na"); const ok=aplic.filter(i=>i.status==="ok").length;
-  const pct=aplic.length?Math.round(ok/aplic.length*100):0; const mz=matrizDe(D);
+  const lista=requisitos(D); const ind=indicadores(lista); const mz=matrizDe(D);
   const altos=D.riscos.filter(r=>r.ativo!==false&&["alto","crit"].includes(nivelDe(r.prob,r.sev,mz))).length;
   const abertas=D.acoes.filter(acaoAberta), atras=abertas.filter(a=>statusAcao(a)==="atr").length;
   const venc60=alertas.filter(a=>a.dias!=null&&a.dias<=60).length;
-  const corPct=pct>=80?"#166534":pct>=50?"#92400e":"#991b1b";
+  const normas=normasComItens(lista).filter(n=>aplicDe(D,n).st==="apl").map(n=>[n,indicadores(lista.filter(i=>i.normas.includes(n)))]).filter(([,x])=>x.aplic);
   return <div>
     <Titulo t="Painel SST" sub="Visão geral da conformidade e do que vence."/>
+    {ind.criticas>0&&<button onClick={()=>ir("alertas")} className="w-full text-left mb-4 rounded-xl bg-red-50 border border-red-200 px-4 py-3 text-sm text-red-900"><b>{ind.criticas} não conformidade{ind.criticas>1?"s":""} crítica{ind.criticas>1?"s":""}.</b> Trate antes de olhar o percentual: uma única condição perigosa vale mais que o indicador geral.</button>}
     <div className="grid grid-cols-2 lg:grid-cols-4 gap-3.5 mb-4">
-      <Kpi rot="Conformidade NR-01" v={pct+"%"} sub={`${ok} de ${aplic.length} itens com evidência`} cor={corPct}/>
+      <Kpi rot="Conformidade" v={pct(ind.conf)} sub={`cobertura ${pct(ind.cob)}${ind.pend?" · preliminar":""}`} cor={corPct(ind.conf)}/>
       <Kpi rot="Riscos altos e críticos" v={altos} sub="no inventário" cor={altos?"#991b1b":"#166534"}/>
       <Kpi rot="Ações preventivas" v={abertas.length} sub={atras?`${atras} atrasada${atras>1?"s":""}`:"nenhuma atrasada"}/>
       <Kpi rot="Vencimentos em 60 dias" v={venc60} sub="inclui os já vencidos" cor={venc60?"#92400e":"#0f172a"}/></div>
     <div className="flex flex-wrap gap-4 items-start">
-      <Card className="flex-[1_1_380px]" titulo="Conformidade NR-01 por bloco" acao={<span className="text-xs text-slate-500">só conta item com evidência</span>}>
-        {BLOCOS.map(([b,nome])=>{ const l=itens.filter(i=>i.bloco===b&&i.status!=="na"); const o=l.filter(i=>i.status==="ok").length; const p=l.length?o/l.length*100:0;
-          return <button key={b} onClick={()=>ir("nr01",{tipo:"bloco",id:b})} className="block w-full text-left py-2 hover:bg-slate-50 rounded-lg px-1">
-            <div className="flex justify-between text-[13px]"><span>{b}. {nome}</span><span className="font-semibold">{o}/{l.length}</span></div>
-            <div className="mt-1 h-2 rounded-full bg-slate-200"><div className="h-2 rounded-full" style={{width:p+"%",background:p>=80?"#16a34a":p>=50?"#d97706":"#dc2626"}}/></div></button>; })}</Card>
+      <Card className="flex-[1_1_380px]" titulo="Conformidade por norma" acao={<Btn tipo="sec" peq onClick={()=>ir("aplic")}>Matriz</Btn>} sub="Só normas aplicáveis. Parcial não pontua.">
+        {normas.length===0?<Vazio>Defina na Matriz de aplicabilidade quais normas valem para a Braskim.</Vazio>:normas.map(([n,x])=><button key={n} onClick={()=>ir("check",{tipo:"norma",id:n})} className="block w-full text-left py-2 hover:bg-slate-50 rounded-lg px-1">
+            <div className="flex justify-between text-[13px]"><span>{n} — {nomeNorma(n)}</span><span className="font-semibold">{x.ok}/{x.aplic}{x.criticas?<span className="ml-1.5 text-red-700">· {x.criticas} crítica{x.criticas>1?"s":""}</span>:""}</span></div>
+            <div className="mt-1 h-2 rounded-full bg-slate-200"><div className="h-2 rounded-full" style={{width:x.conf+"%",background:x.conf>=80?"#16a34a":x.conf>=50?"#d97706":"#dc2626"}}/></div></button>)}</Card>
       <Card className="flex-[999_1_480px] min-w-0" titulo="Próximos vencimentos" acao={<Btn tipo="sec" peq onClick={()=>ir("alertas")}>Ver todos os alertas</Btn>}>
         {alertas.filter(a=>a.dias!=null).slice(0,8).length===0?<Vazio>Nada vencendo. Cadastre documentos e obrigações para acompanhar os prazos.</Vazio>:
         <table className="w-full text-sm"><thead><tr className="text-left text-[11px] uppercase tracking-wide text-slate-500"><th className="py-1.5">Item</th><th className="px-3">Responsável</th><th className="px-3">Vence em</th><th/></tr></thead>
@@ -312,7 +417,7 @@ function eventosCal(D){
   D.obrigacoes.filter(o=>o.ativo!==false&&o.proxima).forEach(o=>E.push({data:o.proxima,titulo:o.titulo,cat:CAT_OBR[o.cat]?o.cat:"out",tela:"cal",abrir:{tipo:"obr",id:o.id},resp:o.responsavel}));
   D.docs.filter(d=>d.ativo!==false).forEach(d=>{ const v=vigenteDe(d); if(v&&v.validade) E.push({data:v.validade,titulo:"Vence: "+(d.titulo||tipoDoc(d.tipo)[1]),cat:"doc",tela:"docs",abrir:{tipo:"doc",id:d.id},resp:d.responsavel}); });
   D.acoes.filter(a=>acaoAberta(a)&&a.prazo).forEach(a=>E.push({data:a.prazo,titulo:"Ação: "+a.titulo,cat:"acao",tela:"acoes",abrir:{tipo:"acao",id:a.id},resp:a.responsavel}));
-  itensNr01(D).filter(i=>(i.status==="nao"||i.status==="par")&&i.prazo).forEach(i=>E.push({data:i.prazo,titulo:"NR-01 "+i.id,cat:"acao",tela:"nr01",abrir:{tipo:"item",id:i.id},resp:i.responsavel}));
+  requisitos(D).filter(i=>i.escopo==="apl"&&(i.status==="nao"||i.status==="par")&&i.prazo).forEach(i=>E.push({data:i.prazo,titulo:"Requisito "+i.id,cat:"acao",tela:"check",abrir:{tipo:"item",id:i.id},resp:i.responsavel}));
   return E.sort((a,b)=>a.data.localeCompare(b.data));
 }
 function TelaCalendario({D,ir,pode,db,usuario,notify,abrir,limparAbrir}){
@@ -400,58 +505,231 @@ function RealizarModal({o,db,usuario,notify,pode,onClose}){
 }
 
 // =====================================================================
-// GRO / PGR — NR-01 (checklist com evidências)
+// CHECKLIST DE CONFORMIDADE (uma biblioteca, vários filtros: geral, por NR e GRO/PGR — NR-01)
 // =====================================================================
-function TelaNr01({D,pode,db,usuario,notify,abrir,limparAbrir}){
-  const [bloco,setBloco]=useState(""), [sit,setSit]=useState(""), [item,setItem]=useState(null);
-  const itens=itensNr01(D).sort(ordemItem);
-  useEffect(()=>{ if(!abrir) return; if(abrir.tipo==="bloco") setBloco(abrir.id); if(abrir.tipo==="item"){ const i=itens.find(x=>x.id===abrir.id); if(i){ setBloco(i.bloco); setItem(i); } } limparAbrir(); },[abrir]);
-  const aplic=itens.filter(i=>i.status!=="na"), ok=aplic.filter(i=>i.status==="ok").length;
-  const vis=itens.filter(i=>(!bloco||i.bloco===bloco)&&(!sit||(sit==="sem"?!i.status:i.status===sit)));
-  const conta=b=>{ const l=itens.filter(i=>i.bloco===b&&i.status!=="na"); return `${l.filter(i=>i.status==="ok").length}/${l.length}`; };
+const aplicDe=(D,n)=>n==="NR-01"?{st:"apl"}:(((D.geral.aplic||{})[n])||{st:"aval"});
+const periodoDe=(D,n)=>{ const v=lerNum(aplicDe(D,n).meses); return v!=null&&v>0?v:(PERIOD_PAD[n]||3); };
+const ORDEM_BASE=Object.fromEntries(ITENS_BASE.map((x,i)=>[x.id,i]));
+const ordemNorma=n=>{ const i=NORMAS.findIndex(x=>x[0]===n); return i<0?99:i; };
+function requisitos(D){
+  const reg={}; D.nr01.forEach(r=>{ reg[r.id]=r; });
+  const extras=D.nr01.filter(r=>r.custom).map(r=>({id:r.id,bloco:r.bloco||((r.normas||["NR-01"])[0]),normas:(r.normas&&r.normas.length)?r.normas:["NR-01"],texto:r.texto,critPad:"media",custom:true}));
+  return [...ITENS_BASE,...extras].map(b=>{ const r=reg[b.id]||{}; const normas=b.normas;
+    const sts=normas.map(n=>aplicDe(D,n).st); const escopo=sts.includes("apl")?"apl":sts.includes("aval")?"aval":"fora";
+    const crit=r.criticidade||b.critPad||"media"; const base=r.avaliadoEm||(r.status?String(r.atualizadoEm||"").slice(0,10):"");
+    const per=Math.min(...normas.filter(n=>aplicDe(D,n).st==="apl").map(n=>periodoDe(D,n)).concat([99]));
+    const prox=r.status&&r.status!=="na"&&base&&per<99?addMeses(base,per):"";
+    return {...r,...b,id:b.id,normas,texto:(b.custom?r.texto:b.texto)||b.texto,escopo,crit,proxAval:prox}; })
+   .sort((a,b)=>{ const ia=ORDEM_BASE[a.id], ib=ORDEM_BASE[b.id]; if(ia!=null&&ib!=null) return ia-ib;
+     return ordemNorma(a.normas[0])-ordemNorma(b.normas[0])||(ia!=null?-1:ib!=null?1:0)||a.id.localeCompare(b.id,"pt-BR",{numeric:true}); });
+}
+const itensNr01=requisitos; // nome antigo, usado em alertas e calendário
+function indicadores(lista){
+  const ap=lista.filter(i=>i.escopo==="apl"&&i.status!=="na"); const c=k=>ap.filter(i=>i.status===k).length;
+  const ok=c("ok"), par=c("par"), nao=c("nao"), sem=ap.filter(i=>!i.status).length; const ncs=lista.filter(i=>i.escopo==="apl"&&(i.ncDesde||i.status==="nao"||i.status==="par"));
+  return {aplic:ap.length,ok,par,nao,sem,na:lista.filter(i=>i.escopo==="apl"&&i.status==="na").length,pend:lista.filter(i=>i.escopo==="aval").length,
+    conf:ap.length?ok/ap.length*100:0,cob:ap.length?(ok+par+nao)/ap.length*100:0,reg:ncs.length?ncs.filter(i=>i.status==="ok").length/ncs.length*100:null,ncs:ncs.length,
+    criticas:ap.filter(i=>i.status==="nao"&&i.crit==="critica").length};
+}
+const pct=v=>v==null?"—":(Math.round(v*10)/10).toLocaleString("pt-BR")+"%";
+const corPct=v=>v>=80?"#166534":v>=50?"#92400e":"#991b1b";
+const normasComItens=lista=>NORMAS.map(n=>n[0]).filter(n=>lista.some(i=>i.normas.includes(n)));
+
+function TelaChecklist({D,pode,db,usuario,notify,ir,abrir,limparAbrir,normaFixa}){
+  const todos=requisitos(D);
+  const [norma,setNorma]=useState(normaFixa||""), [bloco,setBloco]=useState(""), [sit,setSit]=useState(""), [crit,setCrit]=useState(""), [fora,setFora]=useState(false), [item,setItem]=useState(null), [ciclo,setCiclo]=useState(false), [busca,setBusca]=useState("");
+  useEffect(()=>{ setNorma(normaFixa||""); setBloco(""); },[normaFixa]);
+  useEffect(()=>{ if(!abrir) return; if(abrir.tipo==="bloco") setBloco(abrir.id); if(abrir.tipo==="norma") setNorma(abrir.id); if(abrir.tipo==="sit") setSit(abrir.id);
+    if(abrir.tipo==="item"){ const i=todos.find(x=>x.id===abrir.id); if(i){ if(!normaFixa) setNorma(""); setItem(i); } } limparAbrir(); },[abrir]);
+  const daNorma=norma?todos.filter(i=>i.normas.includes(norma)):todos;
+  const ind=indicadores(daNorma);
+  const vis=daNorma.filter(i=>(fora||i.escopo!=="fora")&&(!bloco||i.bloco===bloco)&&(!crit||i.crit===crit)&&(!busca||norm(i.id+" "+i.texto).includes(norm(busca)))&&
+    (!sit||(sit==="sem"?(!i.status&&i.escopo==="apl"):sit==="reav"?(i.proxAval&&diasAte(i.proxAval)<=0):sit==="pend"?i.escopo==="aval":i.status===sit)));
+  const nr01=norma==="NR-01";
+  const grupos=nr01?BLOCOS.map(([b,n])=>[b,b+". "+n]).filter(([b])=>vis.some(i=>i.bloco===b)).concat(vis.some(i=>!/^[A-I]$/.test(i.bloco))?[["_out","Outros requisitos que citam a NR-01"]]:[])
+    :norma?[["_all",norma+" — "+nomeNorma(norma)]]:normasComItens(vis.map(i=>({...i,normas:[i.normas[0]]}))).map(n=>[n,n+" — "+nomeNorma(n)]);
+  const doGrupo=g=>nr01?(g==="_out"?vis.filter(i=>!/^[A-I]$/.test(i.bloco)):vis.filter(i=>i.bloco===g)):norma?vis:vis.filter(i=>i.normas[0]===g);
   const exportar=()=>{ const w=window.open("","_blank"); if(!w) return notify("Libere as janelas pop-up para exportar.");
-    const linhas=itens.map(i=>`<tr><td>${i.id}</td><td>${escH(i.texto)}</td><td>${i.status?ST_ITEM[i.status][0]:"Sem avaliação"}</td><td>${(i.evidencias||[]).map(e=>escH(e.descricao||e.nomeArquivo)+" ("+brData(e.data)+")"+(e.link?` — <a href="${escH(e.link)}">${escH(e.link)}</a>`:"")).join("<br>")||"—"}</td><td>${escH(i.responsavel||"")}</td></tr>`).join("");
-    w.document.write(`<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><title>Checklist NR-01 — Braskim</title><style>body{font:12px system-ui,sans-serif;margin:24px;color:#0f172a}h1{font-size:18px;margin:0}p{color:#475569}table{width:100%;border-collapse:collapse;margin-top:12px}th,td{border:1px solid #cbd5e1;padding:5px 6px;text-align:left;vertical-align:top}th{background:#f1f5f9}a{color:#1a2e8a;word-break:break-all}</style></head><body><h1>Checklist NR-01 — evidências</h1><p>Braskim · emitido em ${brData(hojeISO())} por ${escH(usuario.displayName||usuario.email)} · ${ok} de ${aplic.length} itens aplicáveis com evidência. Diagnóstico interno, não é certificado de conformidade.</p><table><thead><tr><th>Item</th><th>Exigência</th><th>Situação</th><th>Evidências</th><th>Responsável</th></tr></thead><tbody>${linhas}</tbody></table><script>setTimeout(()=>print(),300)<\/script></body></html>`); w.document.close(); };
-  const novoItem=()=>{ const b=bloco||"B"; const n=Math.max(0,...itens.filter(i=>i.bloco===b).map(i=>Number(i.id.split(".")[1])||0))+1; setItem({id:b+"."+n,bloco:b,texto:"",custom:true,novo:true}); };
+    const linhas=vis.map(i=>`<tr><td>${i.id}</td><td>${escH(i.normas.join(", "))}</td><td>${escH(i.texto)}</td><td>${CRIT[i.crit][0]}</td><td>${i.escopo==="apl"?(i.status?ST_ITEM[i.status][0]:"Sem avaliação"):APLIC[i.escopo==="aval"?"aval":"nao"][0]}${i.status==="na"&&i.justificativa?"<br><i>"+escH(i.justificativa)+"</i>":""}</td><td>${(i.evidencias||[]).map(e=>escH(e.descricao||e.nomeArquivo)+" ("+brData(e.data)+")"+(e.link?` — <a href="${escH(e.link)}">${escH(e.link)}</a>`:"")).join("<br>")||"—"}</td><td>${escH(i.responsavel||"")}</td><td>${brData(i.avaliadoEm)}</td></tr>`).join("");
+    w.document.write(`<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><title>Relatório de conformidade SST — Braskim</title><style>body{font:12px system-ui,sans-serif;margin:24px;color:#0f172a}h1{font-size:18px;margin:0}p{color:#475569}table{width:100%;border-collapse:collapse;margin-top:12px}th,td{border:1px solid #cbd5e1;padding:5px 6px;text-align:left;vertical-align:top}th{background:#f1f5f9}a{color:#1a2e8a;word-break:break-all}.k{display:flex;gap:24px;margin-top:10px}.k b{font-size:18px;display:block}</style></head><body>
+      <h1>Relatório de conformidade SST${norma?" — "+escH(norma):""}</h1><p>Braskim · emitido em ${brData(hojeISO())} por ${escH(usuario.displayName||usuario.email)}. Diagnóstico interno de auditoria, não é certificado de conformidade legal.</p>
+      <div class="k"><div><b>${pct(ind.conf)}</b>Conformidade</div><div><b>${pct(ind.cob)}</b>Cobertura</div><div><b>${pct(ind.reg)}</b>Regularização</div><div><b>${ind.aplic}</b>Requisitos aplicáveis</div><div><b>${ind.criticas}</b>Não conformidades críticas</div></div>
+      <table><thead><tr><th>Código</th><th>Normas</th><th>Requisito</th><th>Criticidade</th><th>Situação</th><th>Evidências</th><th>Responsável</th><th>Avaliado em</th></tr></thead><tbody>${linhas}</tbody></table><script>setTimeout(()=>print(),300)<\/script></body></html>`); w.document.close(); };
+  const novoItem=()=>{ const n=norma||"NR-01"; if(n==="NR-01"){ const b=bloco||"B"; const k=Math.max(0,...todos.filter(i=>i.bloco===b).map(i=>Number(i.id.split(".")[1])||0))+1; setItem({id:b+"."+k,bloco:b,normas:["NR-01"],texto:"",custom:true,novo:true,crit:"media",escopo:"apl"}); }
+    else { const pre="X"+n.replace(/\D/g,"").padStart(2,"0"); const k=Math.max(0,...todos.filter(i=>i.id.startsWith(pre+".")).map(i=>Number(i.id.split(".")[1])||0))+1; setItem({id:pre+"."+k,bloco:n,normas:[n],texto:"",custom:true,novo:true,crit:"media",escopo:aplicDe(D,n).st==="apl"?"apl":"aval"}); } };
+  const titulo=normaFixa==="NR-01"?"GRO / PGR — NR-01":"Checklist de conformidade";
+  const sub=normaFixa==="NR-01"?"Requisitos da NR-01 com a evidência de cada um. Itens que também respondem por outra norma são o mesmo registro do Checklist de conformidade.":"Todos os requisitos de SST numa lista só. Cada requisito é avaliado uma vez, mesmo citando várias normas. É um diagnóstico interno, não um certificado.";
+  const normasF=normasComItens(todos).filter(n=>todos.some(i=>i.normas.includes(n)&&i.escopo!=="fora")||n===norma);
   return <div>
-    <Titulo t="GRO / PGR — NR-01" sub="Checklist da norma com a evidência de cada item. Só conta como atendido o item com evidência. É um diagnóstico interno, não um certificado.">
-      <Btn tipo="sec" onClick={exportar}>Exportar para fiscalização</Btn>{pode&&<Btn onClick={novoItem}>+ Incluir item</Btn>}</Titulo>
-    <div className="flex flex-wrap items-center gap-2 mb-4"><Filtro on={!bloco} onClick={()=>setBloco("")}>Todos · {ok}/{aplic.length}</Filtro>
-      {BLOCOS.map(([b,n])=><Filtro key={b} on={bloco===b} onClick={()=>setBloco(b)}><span title={n}>{b} · {conta(b)}</span></Filtro>)}<span className="flex-1"/>
-      <Sel rot="Situação" value={sit} onChange={setSit}><option value="">Todas as situações</option>{Object.entries(ST_ITEM).map(([k,[n]])=><option key={k} value={k}>{n}</option>)}<option value="sem">Sem avaliação</option></Sel></div>
-    {BLOCOS.filter(([b])=>vis.some(i=>i.bloco===b)).map(([b,nome])=>{ const l=vis.filter(i=>i.bloco===b);
-      return <section key={b} className="bg-white border border-slate-200 rounded-2xl mb-4 overflow-hidden">
-        <div className="px-5 py-3.5 border-b border-slate-100 flex items-baseline gap-3"><h2 className="font-bold">{b}. {nome}</h2><span className="text-xs text-slate-500">{conta(b)} atendidos</span></div>
-        <div className="overflow-x-auto"><table className="w-full text-sm min-w-[820px]"><thead><tr className="text-left text-[11px] uppercase tracking-wide text-slate-500"><th className="px-5 py-2 w-14">Item</th><th className="py-2">Exigência</th><th className="px-3">Situação</th><th className="px-3">Evidência</th><th className="px-3">Responsável</th><th className="px-3 pr-5">Prazo</th></tr></thead>
-        <tbody>{l.map(i=>{ const ev=i.evidencias||[]; return <tr key={i.id} onClick={()=>setItem(i)} className="border-t border-slate-100 cursor-pointer hover:bg-slate-50">
-          <td className="px-5 py-2.5 font-semibold text-slate-500 align-top">{i.id}</td><td className="py-2.5 align-top">{i.texto}{i.custom&&<span className="ml-1.5 text-[11px] text-slate-400">incluído</span>}</td>
-          <td className="px-3 align-top">{i.status?<Chip cls={ST_ITEM[i.status][1]}>{ST_ITEM[i.status][0]}</Chip>:<Chip cls="bg-slate-100 text-slate-500">Sem avaliação</Chip>}</td>
-          <td className="px-3 align-top text-slate-600 max-w-[240px]">{ev.length?<span className="line-clamp-2">{ev[ev.length-1].descricao||ev[ev.length-1].nomeArquivo}{ev.length>1&&<span className="text-slate-400"> +{ev.length-1}</span>}</span>:<span className="text-slate-400">sem evidência</span>}</td>
-          <td className="px-3 align-top text-slate-600">{i.responsavel||"—"}</td><td className="px-3 pr-5 align-top">{i.status==="ok"||i.status==="na"?<span className="text-slate-400">—</span>:<PrazoTxt iso={i.prazo}/>}</td></tr>; })}</tbody></table></div></section>; })}
-    <p className="text-xs text-slate-500">A evidência pode ser um link do app Procedimentos ou do Google Drive (PGR, PCMSO, ordem de serviço), um registro deste módulo ou um arquivo enviado. A lista base pode ser ajustada com a medicina do trabalho: marque "Não se aplica" ou inclua itens.</p>
-    {item&&<ItemModal i0={item} D={D} pode={pode} db={db} usuario={usuario} notify={notify} onClose={()=>setItem(null)}/>}
+    <Titulo t={titulo} sub={sub}><Btn tipo="sec" onClick={exportar}>Exportar relatório</Btn>{pode&&!normaFixa&&<Btn tipo="sec" onClick={()=>setCiclo(true)}>Fechar ciclo de auditoria</Btn>}{pode&&<Btn onClick={novoItem}>+ Incluir requisito</Btn>}</Titulo>
+    <div className="grid grid-cols-2 lg:grid-cols-4 gap-3.5 mb-3">
+      <Kpi rot="Conformidade" v={pct(ind.conf)} sub={`${ind.ok} conformes de ${ind.aplic} aplicáveis`} cor={corPct(ind.conf)}/>
+      <Kpi rot="Cobertura da auditoria" v={pct(ind.cob)} sub={`${ind.sem} sem avaliação`}/>
+      <Kpi rot="Regularização" v={pct(ind.reg)} sub={ind.ncs?`${ind.ncs} ${ind.ncs===1?"não conformidade registrada":"não conformidades registradas"}`:"nenhuma não conformidade registrada"}/>
+      <Kpi rot="Não conformidades críticas" v={ind.criticas} sub={`${ind.nao} não conformes · ${ind.par} parciais`} cor={ind.criticas?"#991b1b":"#166534"}/></div>
+    {ind.pend>0&&<div className="mb-4 rounded-xl bg-amber-50 border border-amber-200 px-4 py-2.5 text-sm text-amber-900 flex flex-wrap items-center gap-2">
+      <span className="flex-1">Indicador preliminar: {ind.pend} requisito{ind.pend>1?"s":""} de normas com aplicabilidade "a avaliar" fica{ind.pend>1?"m":""} fora da conta até a decisão na matriz.</span><Btn tipo="sec" peq onClick={()=>ir("aplic")}>Abrir matriz</Btn></div>}
+    {!normaFixa&&<div className="flex flex-wrap items-center gap-2 mb-2"><Filtro on={!norma} onClick={()=>setNorma("")}>Todas as normas</Filtro>
+      {normasF.map(n=>{ const x=indicadores(todos.filter(i=>i.normas.includes(n))); return <Filtro key={n} on={norma===n} onClick={()=>setNorma(n)}><span title={nomeNorma(n)}>{n}{x.aplic?` · ${Math.round(x.conf)}%`:""}</span></Filtro>; })}</div>}
+    {nr01&&<div className="flex flex-wrap items-center gap-2 mb-2"><Filtro on={!bloco} onClick={()=>setBloco("")}>Todos os blocos</Filtro>
+      {BLOCOS.map(([b,n])=>{ const l=todos.filter(i=>i.bloco===b&&i.status!=="na"); return <Filtro key={b} on={bloco===b} onClick={()=>setBloco(b)}><span title={n}>{b} · {l.filter(i=>i.status==="ok").length}/{l.length}</span></Filtro>; })}</div>}
+    <div className="flex flex-wrap items-center gap-2 mb-4"><input aria-label="Buscar requisito" value={busca} onChange={e=>setBusca(e.target.value)} placeholder="Buscar requisito…" className="h-8 px-3 rounded-lg border border-slate-200 text-[13px] w-52"/>
+      <Sel rot="Situação" value={sit} onChange={setSit}><option value="">Todas as situações</option>{Object.entries(ST_ITEM).map(([k,[n]])=><option key={k} value={k}>{n}</option>)}<option value="sem">Sem avaliação</option><option value="reav">Reavaliação vencida</option><option value="pend">Aplicabilidade a avaliar</option></Sel>
+      <Sel rot="Criticidade" value={crit} onChange={setCrit}><option value="">Toda criticidade</option>{Object.entries(CRIT).map(([k,[n]])=><option key={k} value={k}>{n}</option>)}</Sel>
+      <span className="flex-1"/><label className="text-[13px] text-slate-600 flex items-center gap-1.5"><input type="checkbox" checked={fora} onChange={e=>setFora(e.target.checked)}/>Mostrar normas não aplicáveis</label></div>
+    {vis.length===0&&<Card><Vazio>Nenhum requisito com esses filtros.</Vazio></Card>}
+    {grupos.map(([g,nome])=>{ const l=doGrupo(g); if(!l.length) return null; const x=indicadores(l);
+      return <section key={g} className="bg-white border border-slate-200 rounded-2xl mb-4 overflow-hidden">
+        <div className="px-5 py-3.5 border-b border-slate-100 flex flex-wrap items-baseline gap-3"><h2 className="font-bold">{nome}</h2><span className="text-xs text-slate-500">{x.ok}/{x.aplic} conformes{x.aplic?` · ${pct(x.conf)}`:""}</span>
+          {!nr01&&g!=="_all"&&g!=="_out"&&aplicDe(D,g).st!=="apl"&&<Chip cls={APLIC[aplicDe(D,g).st][1]}>{APLIC[aplicDe(D,g).st][0]}</Chip>}</div>
+        <div className="overflow-x-auto"><table className="w-full text-sm min-w-[900px]"><thead><tr className="text-left text-[11px] uppercase tracking-wide text-slate-500"><th className="px-5 py-2 w-20">Código</th><th className="py-2">Requisito</th><th className="px-3">Criticidade</th><th className="px-3">Situação</th><th className="px-3">Evidência</th><th className="px-3">Responsável</th><th className="px-3 pr-5">Prazo / próxima</th></tr></thead>
+        <tbody>{l.map(i=>{ const ev=i.evidencias||[]; const outras=i.normas.filter(n=>n!==(norma||i.normas[0])); const d=i.proxAval?diasAte(i.proxAval):null;
+          return <tr key={i.id} onClick={()=>setItem(i)} className={"border-t border-slate-100 cursor-pointer hover:bg-slate-50 "+(i.escopo!=="apl"?"opacity-60":"")}>
+          <td className="px-5 py-2.5 font-semibold text-slate-500 align-top whitespace-nowrap">{i.id}</td>
+          <td className="py-2.5 align-top">{i.texto}{i.custom&&<span className="ml-1.5 text-[11px] text-slate-400">incluído</span>}{outras.length>0&&<div className="mt-1 flex flex-wrap gap-1">{outras.map(n=><span key={n} className="text-[11px] px-1.5 py-px rounded bg-slate-100 text-slate-600" title="Mesmo registro nesta norma">{n}</span>)}</div>}</td>
+          <td className="px-3 align-top"><Chip cls={CRIT[i.crit][1]}>{CRIT[i.crit][0]}</Chip></td>
+          <td className="px-3 align-top">{i.escopo==="aval"&&!i.status?<Chip cls={APLIC.aval[1]}>Aplicabilidade a avaliar</Chip>:i.status?<Chip cls={ST_ITEM[i.status][1]}>{ST_ITEM[i.status][0]}</Chip>:<Chip cls="bg-slate-100 text-slate-500">Sem avaliação</Chip>}</td>
+          <td className="px-3 align-top text-slate-600 max-w-[220px]">{ev.length?<span className="line-clamp-2">{ev[ev.length-1].descricao||ev[ev.length-1].nomeArquivo}{ev.length>1&&<span className="text-slate-400"> +{ev.length-1}</span>}</span>  :<span className="text-slate-400 whitespace-nowrap">sem evidência</span>}</td>
+          <td className="px-3 align-top text-slate-600">{i.responsavel||"—"}</td>
+          <td className="px-3 pr-5 align-top text-[13px]">{(i.status==="nao"||i.status==="par")&&i.prazo?<PrazoTxt iso={i.prazo}/>:i.proxAval?<span className={d<=0?"text-amber-700 font-semibold":"text-slate-500"} title="Próxima verificação">{d<=0?"reavaliar":brData(i.proxAval)}</span>:<span className="text-slate-400">—</span>}</td></tr>; })}</tbody></table></div></section>; })}
+    <p className="text-xs text-slate-500">A evidência pode ser um link do app Procedimentos ou do Google Drive, um registro deste módulo ou um arquivo. Anexo não é prova automática: quem avalia confirma a situação. A lista base deve ser validada com a medicina do trabalho.</p>
+    {item&&<ItemModal i0={item} D={D} pode={pode} db={db} usuario={usuario} notify={notify} ir={ir} onClose={()=>setItem(null)}/>}
+    {ciclo&&<CicloModal D={D} db={db} usuario={usuario} notify={notify} onClose={()=>setCiclo(false)} onFeito={()=>ir("aud")}/>}
   </div>;
 }
-function ItemModal({i0,D,pode,db,usuario,notify,onClose}){
-  const [f,setF]=useState({status:i0.status||"",responsavel:i0.responsavel||"",prazo:i0.prazo||"",obs:i0.obs||"",texto:i0.texto||"",evidencias:i0.evidencias||[]});
-  const salvar=async()=>{ if(i0.custom&&!f.texto.trim()) return notify("Descreva a exigência.");
-    if(f.status==="ok"&&!f.evidencias.length) return notify("Para marcar como atendido, adicione ao menos uma evidência.");
-    const dados={status:f.status,responsavel:f.responsavel.trim(),prazo:f.prazo,obs:f.obs,evidencias:f.evidencias,atualizadoEm:agoraISO(),atualizadoPor:usuario.email,atualizadoPorNome:usuario.displayName||usuario.email};
-    if(i0.custom) Object.assign(dados,{custom:true,bloco:i0.bloco,texto:f.texto.trim()});
-    await db.collection("sst_nr01").doc(i0.id).set(dados,{merge:true}); notify("Item salvo ✓"); onClose(); };
-  const excluir=async()=>{ if(!confirm("Excluir este item incluído?")) return; await db.collection("sst_nr01").doc(i0.id).delete(); notify("Item excluído."); onClose(); };
-  const bl=BLOCOS.find(b=>b[0]===i0.bloco);
-  return <Modal largo titulo={"Item "+i0.id+" · "+(bl?bl[1]:"")} onClose={onClose} rodape={pode?<>{i0.custom&&!i0.novo&&<Btn tipo="perigo" onClick={excluir}>Excluir item</Btn>}<span className="flex-1"/><Btn tipo="fant" onClick={onClose}>Cancelar</Btn><Btn onClick={salvar}>Salvar</Btn></>:<Btn tipo="fant" onClick={onClose}>Fechar</Btn>}>
-    {i0.custom&&pode?<Campo rot="Exigência"><textarea rows={2} value={f.texto} onChange={e=>setF({...f,texto:e.target.value})} className={txa}/></Campo>:<p className="text-[15px] font-medium">{i0.texto}</p>}
+function ItemModal({i0,D,pode,db,usuario,notify,ir,onClose}){
+  const [f,setF]=useState({status:i0.status||"",responsavel:i0.responsavel||"",prazo:i0.prazo||"",obs:i0.obs||"",texto:i0.texto||"",evidencias:i0.evidencias||[],criticidade:i0.crit||"media",justificativa:i0.justificativa||"",norma:(i0.normas||["NR-01"])[0]});
+  const acoes=D.acoes.filter(a=>a.nr01===i0.id&&a.status!=="can");
+  const salvar=async()=>{ if(i0.custom&&!f.texto.trim()) return notify("Descreva o requisito.");
+    if(f.status==="ok"&&!f.evidencias.length) return notify("Para marcar como conforme, adicione ao menos uma evidência.");
+    if(f.status==="na"&&!f.justificativa.trim()) return notify("Justifique por que o requisito não se aplica.");
+    const hoje=hojeISO(), mudou=f.status!==(i0.status||"");
+    const dados={status:f.status,responsavel:f.responsavel.trim(),prazo:f.prazo,obs:f.obs,evidencias:f.evidencias,criticidade:f.criticidade,justificativa:f.status==="na"?f.justificativa.trim():"",
+      atualizadoEm:agoraISO(),atualizadoPor:usuario.email,atualizadoPorNome:usuario.displayName||usuario.email};
+    if(f.status){ Object.assign(dados,{avaliadoEm:hoje,avaliadoPor:usuario.email,avaliadoPorNome:usuario.displayName||usuario.email}); }
+    if((f.status==="nao"||f.status==="par")&&!i0.ncDesde) dados.ncDesde=hoje;
+    if(f.status==="ok"&&i0.ncDesde&&i0.status!=="ok") dados.regularizadoEm=hoje;
+    if(mudou) dados.historico=[...(i0.historico||[]),{em:agoraISO(),por:usuario.displayName||usuario.email,de:i0.status||"",para:f.status}];
+    if(i0.custom){ dados.custom=true; dados.texto=f.texto.trim(); if(/^[A-I]$/.test(i0.bloco)){ dados.bloco=i0.bloco; dados.normas=["NR-01"]; } else { dados.normas=[f.norma]; dados.bloco=f.norma; } }
+    await db.collection("sst_nr01").doc(i0.id).set(dados,{merge:true});
+    let msg="Requisito salvo ✓";
+    if((f.status==="nao"||f.status==="par")&&!D.acoes.some(a=>a.nr01===i0.id&&a.status!=="can"&&a.status!=="efi")){
+      await db.collection("sst_acoes").add({titulo:"Regularizar "+i0.id+": "+(f.texto||i0.texto).slice(0,90),oque:f.obs||"",origem:"nr01",nr01:i0.id,riscoId:"",medida:"",setor:"",responsavel:f.responsavel.trim(),prazo:f.prazo||"",custo:null,
+        eficaciaPlano:"Reavaliar o requisito no checklist e confirmar a situação conforme.",status:"nao",evidencias:[],historico:[{em:agoraISO(),por:usuario.displayName||usuario.email,txt:"Ação criada a partir da não conformidade "+i0.id}],criadoEm:agoraISO(),criadoPor:usuario.email});
+      msg="Requisito salvo e ação criada no plano ✓"; }
+    notify(msg); onClose(); };
+  const excluir=async()=>{ if(!confirm("Excluir este requisito incluído?")) return; await db.collection("sst_nr01").doc(i0.id).delete(); notify("Requisito excluído."); onClose(); };
+  const bl=BLOCOS.find(b=>b[0]===i0.bloco); const dis=!pode;
+  return <Modal largo titulo={i0.id+" · "+(bl?"NR-01 — "+bl[1]:(i0.normas||[]).join(", "))} onClose={onClose} rodape={pode?<>{i0.custom&&!i0.novo&&<Btn tipo="perigo" onClick={excluir}>Excluir requisito</Btn>}<span className="flex-1"/><Btn tipo="fant" onClick={onClose}>Cancelar</Btn><Btn onClick={salvar}>Salvar avaliação</Btn></>:<Btn tipo="fant" onClick={onClose}>Fechar</Btn>}>
+    {i0.custom&&pode?<><Campo rot="Requisito"><textarea rows={2} value={f.texto} onChange={e=>setF({...f,texto:e.target.value})} className={txa}/></Campo>
+      {!/^[A-I]$/.test(i0.bloco)&&<Campo rot="Norma"><select value={f.norma} onChange={e=>setF({...f,norma:e.target.value})} className={inp}>{NORMAS.map(([n,t])=><option key={n} value={n}>{n} — {t}</option>)}</select></Campo>}</>
+      :<p className="text-[15px] font-medium">{i0.texto}</p>}
+    <div className="flex flex-wrap items-center gap-1.5 text-xs text-slate-600">Normas: {i0.normas.map(n=><span key={n} className="px-1.5 py-px rounded bg-slate-100">{n}</span>)}{i0.normas.length>1&&<span className="text-slate-400">· um registro só para todas</span>}
+      {i0.escopo!=="apl"&&<Chip cls={APLIC.aval[1]}>{i0.escopo==="aval"?"Aplicabilidade a avaliar":"Norma fora do escopo"}</Chip>}</div>
     <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-      <Campo rot="Situação"><select disabled={!pode} value={f.status} onChange={e=>setF({...f,status:e.target.value})} className={inp}><option value="">Sem avaliação</option>{Object.entries(ST_ITEM).map(([k,[n]])=><option key={k} value={k}>{n}</option>)}</select></Campo>
-      <Campo rot="Responsável"><CampoPessoa id="dl-item" value={f.responsavel} onChange={v=>setF({...f,responsavel:v})} pessoas={pessoasDe(D)}/></Campo>
-      <Campo rot="Prazo para atender"><input type="date" disabled={!pode} value={f.prazo} onChange={e=>setF({...f,prazo:e.target.value})} className={inp}/></Campo></div>
-    <Campo rot="Observações"><textarea rows={2} disabled={!pode} value={f.obs} onChange={e=>setF({...f,obs:e.target.value})} className={txa} placeholder="O que falta, como foi atendido…"/></Campo>
+      <Campo rot="Situação"><select disabled={dis} value={f.status} onChange={e=>setF({...f,status:e.target.value})} className={inp}><option value="">Sem avaliação</option>{Object.entries(ST_ITEM).map(([k,[n]])=><option key={k} value={k}>{n}</option>)}</select></Campo>
+      <Campo rot="Criticidade"><select disabled={dis} value={f.criticidade} onChange={e=>setF({...f,criticidade:e.target.value})} className={inp}>{Object.entries(CRIT).map(([k,[n]])=><option key={k} value={k}>{n}</option>)}</select></Campo>
+      <Campo rot="Responsável"><CampoPessoa id="dl-item" value={f.responsavel} onChange={v=>setF({...f,responsavel:v})} pessoas={pessoasDe(D)}/></Campo></div>
+    {f.status==="na"&&<Campo rot="Justificativa (obrigatória)"><textarea rows={2} disabled={dis} value={f.justificativa} onChange={e=>setF({...f,justificativa:e.target.value})} className={txa} placeholder="Por que não se aplica e com qual fundamento"/></Campo>}
+    {(f.status==="nao"||f.status==="par")&&<Campo rot="Prazo de regularização" dica={acoes.length?"":"Ao salvar, o sistema cria uma ação no plano de ação para esta não conformidade."}><input type="date" disabled={dis} value={f.prazo} onChange={e=>setF({...f,prazo:e.target.value})} className={inp+" max-w-[200px]"}/></Campo>}
+    <Campo rot="Observações"><textarea rows={2} disabled={dis} value={f.obs} onChange={e=>setF({...f,obs:e.target.value})} className={txa} placeholder="O que falta, como foi verificado…"/></Campo>
     <div><Rotulo>Evidências</Rotulo><div className="mt-1 space-y-2"><ListaEvid lista={f.evidencias} db={db} onRemover={pode?i=>setF({...f,evidencias:f.evidencias.filter((_,j)=>j!==i)}):null}/>
-      {pode&&<NovaEvid db={db} usuario={usuario} onAdd={e=>setF(x=>({...x,evidencias:[...x.evidencias,e],status:x.status||"ok"}))}/>}</div></div>
-    {i0.atualizadoEm&&<p className="text-[11px] text-slate-400">Atualizado em {brData(i0.atualizadoEm)} por {i0.atualizadoPorNome||i0.atualizadoPor}</p>}
+      {pode&&<NovaEvid db={db} usuario={usuario} onAdd={e=>setF(x=>({...x,evidencias:[...x.evidencias,e]}))}/>}</div></div>
+    {acoes.length>0&&<div><Rotulo>Ações vinculadas</Rotulo><ul className="mt-1 space-y-1">{acoes.map(a=><li key={a.id}><button onClick={()=>{ onClose(); ir("acoes",{tipo:"acao",id:a.id}); }} className="text-sm text-brand underline text-left">{a.titulo}</button> <Chip cls={ST_ACAO[statusAcao(a)][1]}>{ST_ACAO[statusAcao(a)][0]}</Chip></li>)}</ul></div>}
+    <div className="text-[11px] text-slate-400 space-y-0.5">{i0.avaliadoEm&&<p>Avaliado em {brData(i0.avaliadoEm)} por {i0.avaliadoPorNome||i0.avaliadoPor}{i0.proxAval?` · próxima verificação ${brData(i0.proxAval)}`:""}</p>}
+      {(i0.historico||[]).length>0&&<details><summary className="cursor-pointer">Histórico</summary><ul className="mt-1">{i0.historico.slice().reverse().map((h,k)=><li key={k}>{brData(h.em)} · {h.por} · {h.de?ST_ITEM[h.de][0]:"sem avaliação"} → {h.para?ST_ITEM[h.para][0]:"sem avaliação"}</li>)}</ul></details>}</div>
   </Modal>;
+}
+
+// ---------- fechar ciclo de auditoria (fotografia guardada) ----------
+function CicloModal({D,db,usuario,notify,onClose,onFeito}){
+  const h=hojeISO(); const tri=Math.floor((Number(h.slice(5,7))-1)/3)+1;
+  const [nome,setNome]=useState(`Auditoria ${tri}º trimestre ${h.slice(0,4)}`), [obs,setObs]=useState(""), [ocup,setOcup]=useState(false);
+  const lista=requisitos(D); const ind=indicadores(lista);
+  const salvar=async()=>{ if(!nome.trim()) return notify("Dê um nome ao ciclo."); setOcup(true);
+    const porNorma={}; normasComItens(lista).forEach(n=>{ const x=indicadores(lista.filter(i=>i.normas.includes(n))); if(x.aplic) porNorma[n]={aplic:x.aplic,ok:x.ok,par:x.par,nao:x.nao,sem:x.sem,conf:Math.round(x.conf*10)/10}; });
+    const itens={}; lista.forEach(i=>{ itens[i.id]={st:i.status||"",esc:i.escopo,ev:(i.evidencias||[]).length,crit:i.crit}; });
+    await db.collection("sst_auditorias").add({nome:nome.trim(),obs:obs.trim(),data:h,ind:{...ind,conf:Math.round(ind.conf*10)/10,cob:Math.round(ind.cob*10)/10,reg:ind.reg==null?null:Math.round(ind.reg*10)/10},porNorma,itens,
+      aplic:Object.fromEntries(NORMAS.map(([n])=>[n,aplicDe(D,n).st])),fechadoPor:usuario.email,fechadoPorNome:usuario.displayName||usuario.email,em:agoraISO()});
+    notify("Ciclo de auditoria guardado ✓"); setOcup(false); onClose(); onFeito&&onFeito(); };
+  return <Modal titulo="Fechar ciclo de auditoria" onClose={onClose} rodape={<><Btn tipo="fant" onClick={onClose}>Cancelar</Btn><Btn onClick={salvar} disabled={ocup}>Guardar ciclo</Btn></>}>
+    <p className="text-sm text-slate-600">Guarda uma fotografia de todas as avaliações e indicadores de hoje no Histórico de auditorias. O checklist continua igual para o próximo ciclo, com as respostas e evidências atuais para revalidar.</p>
+    <div className="grid grid-cols-3 gap-2 text-center"><div className="rounded-xl bg-slate-50 p-2"><div className="text-lg font-bold">{pct(ind.conf)}</div><div className="text-[11px] text-slate-500">conformidade</div></div>
+      <div className="rounded-xl bg-slate-50 p-2"><div className="text-lg font-bold">{pct(ind.cob)}</div><div className="text-[11px] text-slate-500">cobertura</div></div><div className="rounded-xl bg-slate-50 p-2"><div className="text-lg font-bold">{ind.criticas}</div><div className="text-[11px] text-slate-500">NC críticas</div></div></div>
+    {ind.pend>0&&<p className="text-xs text-amber-800">Atenção: {ind.pend} requisitos ainda estão com aplicabilidade a avaliar. O ciclo será guardado como preliminar.</p>}
+    <Campo rot="Nome do ciclo"><input value={nome} onChange={e=>setNome(e.target.value)} className={inp}/></Campo>
+    <Campo rot="Observações"><textarea rows={2} value={obs} onChange={e=>setObs(e.target.value)} className={txa}/></Campo>
+  </Modal>;
+}
+
+// =====================================================================
+// MATRIZ DE APLICABILIDADE
+// =====================================================================
+function TelaAplic({D,pode,db,usuario,notify,ir}){
+  const lista=requisitos(D); const [edit,setEdit]=useState(null);
+  const cfg=D.geral.aplic||{};
+  const provaveis=NORMAS.map(n=>n[0]).filter(n=>n!=="NR-01"&&!cfg[n]&&sugestaoDe(n)[0]==="apl");
+  const marcarSug=async()=>{ if(!confirm(`Marcar como aplicáveis: ${provaveis.join(", ")}?`)) return; const novo={...cfg};
+    provaveis.forEach(n=>{ novo[n]={st:"apl",just:"Confirmado a partir da sugestão inicial.",por:usuario.email,porNome:usuario.displayName||usuario.email,em:agoraISO()}; });
+    await db.collection("sst_config").doc("geral").set({aplic:novo},{merge:true}); notify("Normas marcadas como aplicáveis ✓"); };
+  const pend=NORMAS.filter(([n])=>aplicDe(D,n).st==="aval").length;
+  return <div>
+    <Titulo t="Matriz de aplicabilidade" sub="Quais normas a Braskim precisa cumprir. Os requisitos de normas não aplicáveis ou dispensadas saem da conta; os de normas a avaliar ficam pendentes, sem contar como conformes nem como fora.">
+      {pode&&provaveis.length>0&&<Btn tipo="sec" onClick={marcarSug}>Confirmar as {provaveis.length} sugeridas como aplicáveis</Btn>}</Titulo>
+    {pend>0&&<div className="mb-4 rounded-xl bg-amber-50 border border-amber-200 px-4 py-2.5 text-sm text-amber-900">{pend} norma{pend>1?"s":""} a avaliar. Nenhuma norma é marcada como não aplicável sem decisão e justificativa.</div>}
+    <section className="bg-white border border-slate-200 rounded-2xl overflow-x-auto"><table className="w-full text-sm min-w-[980px]">
+      <thead><tr className="text-left text-[11px] uppercase tracking-wide text-slate-500"><th className="px-5 py-2.5">Norma</th><th className="px-3">Requisitos</th><th className="px-3">Situação</th><th className="px-3">Justificativa / sugestão</th><th className="px-3">Reavaliar a cada</th><th className="px-3 pr-5">Conformidade</th></tr></thead>
+      <tbody>{NORMAS.map(([n,t])=>{ const a=aplicDe(D,n); const l=lista.filter(i=>i.normas.includes(n)); const x=indicadores(l); const sug=sugestaoDe(n);
+        return <tr key={n} onClick={()=>pode&&n!=="NR-01"&&setEdit(n)} className={"border-t border-slate-100 "+(pode&&n!=="NR-01"?"cursor-pointer hover:bg-slate-50":"")}>
+          <td className="px-5 py-2.5"><div className="font-semibold">{n}</div><div className="text-xs text-slate-500">{t}</div></td>
+          <td className="px-3"><button onClick={e=>{ e.stopPropagation(); ir("check",{tipo:"norma",id:n}); }} className="text-brand underline">{l.length}</button></td>
+          <td className="px-3"><Chip cls={APLIC[a.st][1]}>{APLIC[a.st][0]}</Chip></td>
+          <td className="px-3 text-[13px] max-w-[380px]">{n==="NR-01"?<span className="text-slate-500">Sempre aplicável.</span>:a.just?<span className="text-slate-700">{a.just}<div className="text-[11px] text-slate-400">{a.porNome} · {brData(a.em)}</div></span>:<span className="text-slate-500 italic">Sugestão: {APLIC[sug[0]][0].toLowerCase()}. {sug[1]}</span>}</td>
+          <td className="px-3 text-slate-600 whitespace-nowrap">{periodoDe(D,n)===1?"1 mês":periodoDe(D,n)+" meses"}</td>
+          <td className="px-3 pr-5">{a.st==="apl"&&x.aplic?<span className="font-semibold" style={{color:corPct(x.conf)}}>{pct(x.conf)}</span>:<span className="text-slate-400">—</span>}</td></tr>; })}</tbody></table></section>
+    <p className="text-xs text-slate-500 mt-3">As sugestões consideram uma indústria química de grau de risco 3 com cerca de 45 empregados. Confirme cada decisão com a medicina do trabalho.</p>
+    {edit&&<AplicModal n={edit} D={D} db={db} usuario={usuario} notify={notify} onClose={()=>setEdit(null)}/>}
+  </div>;
+}
+function AplicModal({n,D,db,usuario,notify,onClose}){
+  const a=aplicDe(D,n); const sug=sugestaoDe(n);
+  const [f,setF]=useState({st:a.st||"aval",just:a.just||"",meses:String(periodoDe(D,n))});
+  const salvar=async()=>{ if((f.st==="nao"||f.st==="disp")&&!f.just.trim()) return notify("Justifique e informe o fundamento.");
+    const meses=lerNum(f.meses); if(meses==null||meses<1) return notify("Periodicidade inválida.");
+    const novo={...(D.geral.aplic||{}),[n]:{st:f.st,just:f.just.trim(),meses,por:usuario.email,porNome:usuario.displayName||usuario.email,em:agoraISO(),historico:[...((a.historico)||[]),...(a.st!==f.st&&a.em?[{st:a.st,just:a.just||"",em:a.em,por:a.porNome||""}]:[])]}};
+    await db.collection("sst_config").doc("geral").set({aplic:novo},{merge:true}); notify(n+" atualizada ✓"); onClose(); };
+  return <Modal titulo={n+" — "+nomeNorma(n)} onClose={onClose} rodape={<><Btn tipo="fant" onClick={onClose}>Cancelar</Btn><Btn onClick={salvar}>Salvar</Btn></>}>
+    <p className="text-sm text-slate-500 italic">Sugestão: {APLIC[sug[0]][0].toLowerCase()}. {sug[1]}</p>
+    <div role="radiogroup" aria-label="Aplicabilidade" className="grid grid-cols-2 gap-2">{Object.entries(APLIC).map(([k,[nm]])=><button key={k} role="radio" aria-checked={f.st===k} onClick={()=>setF({...f,st:k})} className={"h-10 rounded-xl border text-sm font-semibold "+(f.st===k?"bg-navy text-white border-navy":"border-slate-300 bg-white")}>{nm}</button>)}</div>
+    <Campo rot={"Justificativa e fundamento"+((f.st==="nao"||f.st==="disp")?" (obrigatória)":"")}><textarea rows={3} value={f.just} onChange={e=>setF({...f,just:e.target.value})} className={txa} placeholder="Ex.: não há vasos de pressão na planta, conforme inventário de equipamentos de 11/2026"/></Campo>
+    <Campo rot="Reavaliar os requisitos a cada (meses)"><input value={f.meses} onChange={e=>setF({...f,meses:e.target.value})} inputMode="numeric" className={inp+" max-w-[120px]"}/></Campo>
+    {(a.historico||[]).length>0&&<div className="text-[11px] text-slate-400">Decisões anteriores: {a.historico.map((h,i)=><span key={i}>{APLIC[h.st]?APLIC[h.st][0]:h.st} ({brData(h.em)}){i<a.historico.length-1?"; ":""}</span>)}</div>}
+  </Modal>;
+}
+
+// =====================================================================
+// HISTÓRICO DE AUDITORIAS
+// =====================================================================
+function TelaAuditorias({D,pode,ir,db,notify}){
+  const l=D.auditorias.slice().sort((a,b)=>String(a.em).localeCompare(String(b.em))); const [det,setDet]=useState(null);
+  const atual=indicadores(requisitos(D));
+  return <div>
+    <Titulo t="Histórico de auditorias" sub="Fotografias guardadas a cada ciclo de auditoria. Mostram a evolução da conformidade e ficam preservadas.">{pode&&<Btn onClick={()=>ir("check")}>Ir ao checklist</Btn>}</Titulo>
+    {l.length===0?<Card><Vazio>Nenhum ciclo fechado ainda. No Checklist de conformidade, use "Fechar ciclo de auditoria" ao final de cada trimestre.</Vazio></Card>:<>
+    <Card titulo="Evolução da conformidade" className="mb-4">
+      <div className="flex items-end gap-3 h-48 pt-4">{[...l.map(a=>({nome:a.nome,v:a.ind.conf,c:a.ind.cob,data:a.data})),{nome:"Hoje",v:atual.conf,c:atual.cob,hoje:true}].map((x,i)=><div key={i} className="flex-1 min-w-0 flex flex-col items-center gap-1 h-full justify-end">
+        <span className="text-xs font-semibold" style={{color:corPct(x.v)}}>{pct(x.v)}</span><div className={"w-full max-w-[56px] rounded-t-md "+(x.hoje?"bg-indigo-200":"bg-brand")} style={{height:Math.max(2,x.v)+"%"}} title={`Cobertura ${pct(x.c)}`}/>
+        <span className="text-[11px] text-slate-500 text-center leading-tight line-clamp-2">{x.nome}</span></div>)}</div></Card>
+    <section className="bg-white border border-slate-200 rounded-2xl overflow-x-auto"><table className="w-full text-sm min-w-[760px]"><thead><tr className="text-left text-[11px] uppercase tracking-wide text-slate-500"><th className="px-5 py-2.5">Ciclo</th><th className="px-3">Fechado em</th><th className="px-3">Conformidade</th><th className="px-3">Cobertura</th><th className="px-3">Regularização</th><th className="px-3">NC críticas</th><th className="px-3 pr-5">Por</th></tr></thead>
+      <tbody>{l.slice().reverse().map(a=><tr key={a.id} onClick={()=>setDet(a)} className="border-t border-slate-100 cursor-pointer hover:bg-slate-50"><td className="px-5 py-2.5 font-semibold">{a.nome}{a.ind.pend>0&&<span className="ml-2 text-[11px] font-normal text-amber-700">preliminar</span>}</td><td className="px-3">{brData(a.data)}</td>
+        <td className="px-3 font-semibold" style={{color:corPct(a.ind.conf)}}>{pct(a.ind.conf)}</td><td className="px-3">{pct(a.ind.cob)}</td><td className="px-3">{pct(a.ind.reg)}</td><td className="px-3">{a.ind.criticas}</td><td className="px-3 pr-5 text-slate-600">{a.fechadoPorNome}</td></tr>)}</tbody></table></section></>}
+    {det&&<Modal largo titulo={det.nome} onClose={()=>setDet(null)} rodape={<Btn tipo="fant" onClick={()=>setDet(null)}>Fechar</Btn>}>
+      <p className="text-sm text-slate-600">Fechado em {brData(det.data)} por {det.fechadoPorNome}. {det.ind.aplic} requisitos aplicáveis: {det.ind.ok} conformes, {det.ind.par} parciais, {det.ind.nao} não conformes, {det.ind.sem} sem avaliação.{det.obs?" "+det.obs:""}</p>
+      <table className="w-full text-sm"><thead><tr className="text-left text-[11px] uppercase tracking-wide text-slate-500"><th className="py-1.5">Norma</th><th className="px-3">Aplicáveis</th><th className="px-3">Conformes</th><th className="px-3">Não conformes</th><th className="px-3">Conformidade</th><th className="px-3">Hoje</th></tr></thead>
+        <tbody>{Object.entries(det.porNorma||{}).sort((a,b)=>ordemNorma(a[0])-ordemNorma(b[0])).map(([n,x])=>{ const h=indicadores(requisitos(D).filter(i=>i.normas.includes(n)));
+          return <tr key={n} className="border-t border-slate-100"><td className="py-2 font-semibold">{n}</td><td className="px-3">{x.aplic}</td><td className="px-3">{x.ok}</td><td className="px-3">{x.nao}</td><td className="px-3 font-semibold" style={{color:corPct(x.conf)}}>{pct(x.conf)}</td><td className="px-3 text-slate-500">{h.aplic?pct(h.conf):"—"}</td></tr>; })}</tbody></table>
+    </Modal>}
+  </div>;
 }
 
 // =====================================================================
@@ -592,7 +870,7 @@ function AcaoDetalhe({a,D,mz,pode,db,usuario,notify,onEditar,onEficacia,onFechar
   return <aside className="flex-[1_1_340px] bg-white border border-slate-200 rounded-2xl p-5 lg:sticky lg:top-4">
     <div className="flex items-start gap-2"><h2 className="flex-1 font-bold text-[15px]">{a.titulo}</h2><Chip cls={ST_ACAO[s][1]}>{ST_ACAO[s][0]}</Chip><button onClick={onFechar} aria-label="Fechar detalhe" className="text-slate-400 hover:text-slate-700"><IcX/></button></div>
     {r&&<Linha rot="Risco de origem">{r.perigo}{(r.setor||r.ghe)&&<span className="text-slate-500"> — {[r.setor,r.ghe].filter(Boolean).join(" · ")}</span>}</Linha>}
-    {a.nr01&&<Linha rot="Item NR-01">{a.nr01}</Linha>}
+    {a.nr01&&<Linha rot="Requisito do checklist"><span>{a.nr01} · {((requisitos(D).find(i=>i.id===a.nr01))||{texto:""}).texto}</span></Linha>}
     {a.oque&&<Linha rot="O que será feito"><span className="whitespace-pre-line">{a.oque}</span></Linha>}
     <Linha rot="Responsável · prazo">{a.responsavel||"—"} · {a.prazo?brData(a.prazo):"sem prazo"}{s==="atr"&&<span className="text-red-700"> ({-diasAte(a.prazo)} dias de atraso)</span>}</Linha>
     {a.custo!=null&&a.custo!==""&&<Linha rot="Custo previsto">{fmtReal(a.custo)}</Linha>}
@@ -626,7 +904,7 @@ function AcaoModal({a0,D,db,usuario,notify,onClose,onCriada}){
       <Campo rot="Tipo de medida" dica="Prefira eliminar ou proteger coletivamente; EPI por último."><select value={f.medida} onChange={e=>setF({...f,medida:e.target.value})} className={inp}><option value="">Escolha…</option>{MEDIDAS.map(([k,n])=><option key={k} value={k}>{n}</option>)}</select></Campo></div>
     <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
       <Campo rot="Risco do inventário (opcional)"><select value={f.riscoId} onChange={e=>setF({...f,riscoId:e.target.value})} className={inp}><option value="">—</option>{riscos.map(r=><option key={r.id} value={r.id}>{r.perigo}{r.setor?" · "+r.setor:""}</option>)}</select></Campo>
-      <Campo rot="Item da NR-01 (opcional)"><select value={f.nr01} onChange={e=>setF({...f,nr01:e.target.value})} className={inp}><option value="">—</option>{itensNr01(D).sort(ordemItem).map(i=><option key={i.id} value={i.id}>{i.id} · {i.texto.slice(0,70)}</option>)}</select></Campo></div>
+      <Campo rot="Requisito do checklist (opcional)"><select value={f.nr01} onChange={e=>setF({...f,nr01:e.target.value})} className={inp}><option value="">—</option>{requisitos(D).filter(i=>i.escopo!=="fora"||i.id===f.nr01).map(i=><option key={i.id} value={i.id}>{i.id} · {i.texto.slice(0,70)}</option>)}</select></Campo></div>
     <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
       <Campo rot="Responsável"><CampoPessoa id="dl-acao" value={f.responsavel} onChange={v=>setF({...f,responsavel:v})} pessoas={pessoasDe(D)}/></Campo>
       <Campo rot="Prazo"><input type="date" value={f.prazo} onChange={e=>setF({...f,prazo:e.target.value})} className={inp}/></Campo>
@@ -795,7 +1073,7 @@ const MENU=[
   ["saude","Saúde ocupacional",[["pcmso","PCMSO"],[null,"ASO e exames"],[null,"Afastamentos e restrições"]]],
   ["seg","Segurança do trabalho",[[null,"EPI e EPC"],[null,"Acidentes, incidentes e CAT"],[null,"Inspeções"],[null,"Permissões de trabalho"],[null,"Emergências"]]],
   ["pessoas","Pessoas e prevenção",[[null,"Treinamentos obrigatórios"],[null,"CIPA e assédio"],[null,"Canal de denúncias"],[null,"Terceiros"]]],
-  ["legal","Conformidade legal",[["docs","Documentos e laudos"],[null,"Requisitos legais (NRs)"],[null,"eSocial SST e PPP"],[null,"Relatórios e indicadores"]]],
+  ["legal","Conformidade legal",[["check","Checklist de conformidade"],["aplic","Matriz de aplicabilidade"],["aud","Histórico de auditorias"],["docs","Documentos e laudos"],[null,"eSocial SST e PPP"],[null,"Relatórios e indicadores"]]],
 ];
 const TELAS=MENU.flatMap(g=>g[2]).map(x=>x[0]).filter(Boolean).concat(["config"]);
 function SST({db,usuario,nivel}){
@@ -807,7 +1085,7 @@ function SST({db,usuario,nivel}){
   const notify=t=>{ setMsg(t); clearTimeout(window.__sstT); window.__sstT=setTimeout(()=>setMsg(""),3500); };
   const pode=nivel==="editar";
   const alertas=useMemo(()=>D.carregando?[]:montarAlertas(D),[D]);
-  const nAlert=alertas.filter(a=>a.dias!=null&&a.dias<0).length;
+  const nAlert=alertas.filter(a=>a.crit||(a.dias!=null&&a.dias<0)).length;
   const props={D,pode,db,usuario,notify,ir,abrir,limparAbrir:()=>setAbrir(null),alertas};
   return <div className="min-h-screen flex flex-col">
     <header className="bg-navy text-white h-14 px-4 md:px-6 flex items-center gap-3 shrink-0">
@@ -831,7 +1109,10 @@ function SST({db,usuario,nivel}){
           {tela==="painel"&&<TelaPainel {...props}/>}
           {tela==="alertas"&&<TelaAlertas {...props}/>}
           {tela==="cal"&&<TelaCalendario {...props}/>}
-          {tela==="nr01"&&<TelaNr01 {...props}/>}
+          {tela==="nr01"&&<TelaChecklist {...props} normaFixa="NR-01"/>}
+          {tela==="check"&&<TelaChecklist {...props}/>}
+          {tela==="aplic"&&<TelaAplic {...props}/>}
+          {tela==="aud"&&<TelaAuditorias {...props}/>}
           {tela==="inv"&&<TelaInventario {...props}/>}
           {tela==="psi"&&<TelaInventario {...props} cat="psi"/>}
           {tela==="erg"&&<TelaInventario {...props} cat="erg"/>}
