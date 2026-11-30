@@ -1,0 +1,876 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Braskim One · Saúde e Segurança do Trabalho</title>
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<link rel="alternate icon" href="/favicon.ico">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=DM+Sans:opsz,wght@9..40,400;9..40,500;9..40,600;9..40,700&display=swap" rel="stylesheet">
+<script src="https://cdn.tailwindcss.com"></script>
+<script>
+  tailwind.config={theme:{extend:{
+    colors:{navy:'#0f172a',brand:'#1a2e8a'},
+    fontFamily:{sans:['"DM Sans"','system-ui','sans-serif']}
+  }}}
+</script>
+<style>body{font-family:"DM Sans",system-ui,sans-serif}</style>
+</head>
+<body class="bg-slate-100 text-navy">
+<div id="root"></div>
+
+<script type="importmap">
+{ "imports": {
+  "react":"https://esm.sh/react@18.2.0",
+  "react-dom/client":"https://esm.sh/react-dom@18.2.0/client"
+}}
+</script>
+<script src="https://cdn.jsdelivr.net/npm/@babel/standalone@7.24.7/babel.min.js"></script>
+
+<script type="text/babel" data-type="module" data-presets="react">
+import React,{useState,useEffect,useMemo} from "react";
+import {createRoot} from "react-dom/client";
+
+
+// =====================================================================
+// BRASKIM ONE — SAÚDE E SEGURANÇA DO TRABALHO (SST)
+// App próprio do Braskim One (/sst). Mesmo projeto Firebase do portal e do RH.
+// Acesso: administradora ou quem tem o módulo "sst" nos Perfis de Acesso ("ver" = consulta; "editar" = registra).
+// Coleções: sst_config (geral) · sst_ghe · sst_riscos · sst_acoes · sst_docs · sst_nr01 · sst_obrigacoes · sst_arquivos
+// Lê do RH: config/departamentos (setores) e acessos (pessoas que usam o sistema).
+// Fase 1: painel, alertas, calendário, NR-01, inventário de riscos (psicossociais e ergonomia como filtros), plano de ação, documentos.
+// =====================================================================
+const FIREBASE_CFG={apiKey:"AIzaSyB0Y1wn5kWzGiWc"+"xDowbTIuztCERx6me2M",authDomain:"braskim---one.firebaseapp.com",projectId:"braskim---one",storageBucket:"braskim---one.firebasestorage.app",messagingSenderId:"1064753515954",appId:"1:1064753515954:web:b4d2a2fd48c3e8482da8ab"};
+const ADMIN_EMAIL="ana.vidal@braskim.com.br";
+const SDK="https://www.gstatic.com/firebasejs/10.12.2/";
+const MAX_ARQ=700*1024; // arquivos guardados no próprio Firestore (sem Storage): até 700 KB; maiores vão por link
+
+// ---------- catálogos ----------
+const CAT_RISCO={fis:["Físico","#16a34a"],qui:["Químico","#dc2626"],bio:["Biológico","#92400e"],erg:["Ergonômico","#ca8a04"],aci:["Acidente","#2563eb"],psi:["Psicossocial","#7c3aed"]};
+const MATRIZ_PAD={prob:["Rara","Improvável","Possível","Provável","Quase certa"],sev:["Insignificante","Leve","Moderada","Grave","Gravíssima"],lim:{mod:5,alto:10,crit:17}};
+const NIVEL={baixo:["Baixo","bg-green-100 text-green-800","#bbf7d0"],mod:["Moderado","bg-amber-100 text-amber-800","#fde68a"],alto:["Alto","bg-orange-100 text-orange-800","#fdba74"],crit:["Crítico","bg-red-100 text-red-800","#fca5a5"]};
+const MEDIDAS=[["eli","Eliminação"],["sub","Substituição"],["epc","EPC (proteção coletiva)"],["adm","Administrativa"],["org","Organizacional"],["epi","EPI"]];
+const ORIGENS=[["inv","Inventário"],["psi","Psicossocial"],["erg","Ergonomia"],["nr01","NR-01"],["aci","Acidente"],["insp","Inspeção"],["cipa","CIPA"],["out","Outra"]];
+const ST_ACAO={nao:["Não iniciada","bg-slate-100 text-slate-600"],and:["Em andamento","bg-amber-100 text-amber-800"],con:["Aguardando eficácia","bg-blue-100 text-blue-800"],efi:["Eficaz","bg-green-100 text-green-800"],can:["Cancelada","bg-slate-100 text-slate-400"],atr:["Atrasada","bg-red-100 text-red-800"]};
+const TIPOS_DOC=[["pgr","PGR",24],["pcmso","PCMSO",12],["rel_pcmso","Relatório analítico do PCMSO",12],["aep","AEP — avaliação ergonômica preliminar",24],["aet","AET — análise ergonômica do trabalho",0],["ltcat","LTCAT",0],["insal","Laudo de insalubridade",0],["peric","Laudo de periculosidade",0],["emerg","Plano de emergência",12],["avamb","Avaliação ambiental (ruído, químicos…)",12],["os","Ordens de serviço de SST",0],["outro","Outro",0]];
+const CAT_OBR={doc:["Documentos","#4f46e5","bg-indigo-100 text-indigo-800"],sau:["Saúde","#16a34a","bg-green-100 text-green-800"],tre:["Treinamentos","#d97706","bg-amber-100 text-amber-800"],eme:["Emergências","#dc2626","bg-red-100 text-red-800"],cip:["CIPA","#64748b","bg-slate-200 text-slate-700"],acao:["Ações","#1a2e8a","bg-blue-100 text-blue-800"],out:["Outras","#7c3aed","bg-violet-100 text-violet-800"]};
+const AVISOS=[["doc","Documentos e laudos",60],["sau","Saúde (ASO e exames)",30],["tre","Treinamentos",30],["cip","CIPA",15],["eme","Emergências e inspeções",7],["acao","Ações e prazos do checklist",7],["out","Outras obrigações",15]];
+const OBR_SUGERIDAS=[
+  ["Reunião ordinária da CIPA","NR-05","cip",1],["Eleição e posse da CIPA","NR-05","cip",12],["Treinamento dos membros da CIPA","NR-05","tre",12],
+  ["Capacitação sobre prevenção ao assédio","NR-05 / Lei 14.457/2022","tre",12],["SIPAT","NR-05","cip",12],
+  ["Inspeção mensal dos extintores","NR-23","eme",1],["Recarga dos extintores","NR-23","eme",12],["Simulado de abandono de área","Plano de emergência","eme",12],
+  ["Consulta aos trabalhadores sobre os riscos","NR-01","out",12],["Avaliação dos riscos psicossociais","NR-01","out",12]];
+
+// ---------- checklist NR-01 (lista base; itens podem ser marcados "não se aplica" e novos itens podem ser incluídos) ----------
+const BLOCOS=[
+ ["A","Responsabilidades do empregador",["Cumprir e fazer cumprir as normas de segurança e saúde no trabalho.","Informar aos trabalhadores os riscos, os meios de prevenção e os resultados de exames e avaliações.","Elaborar ordens de serviço de SST e dar ciência aos trabalhadores.","Permitir que representantes dos trabalhadores acompanhem a fiscalização.","Garantir a interrupção da atividade diante de risco grave e iminente (direito de recusa).","Priorizar medidas coletivas e administrativas antes de recorrer a EPI.","Manter documentos de SST guardados e disponíveis à fiscalização.","Enviar os eventos de SST do eSocial (S-2210, S-2220, S-2240) nos prazos."]],
+ ["B","Gerenciamento de Riscos Ocupacionais — GRO",["Implementar o gerenciamento de riscos em cada estabelecimento.","Evitar os riscos que podem ser evitados.","Identificar os perigos e as possíveis lesões ou agravos à saúde.","Avaliar os riscos e indicar o nível de risco.","Classificar os riscos por probabilidade e gravidade para definir as medidas.","Implementar medidas de prevenção seguindo a hierarquia de controle.","Avaliar fatores físicos, químicos, biológicos, ergonômicos, psicossociais e de acidentes.","Considerar as condições de trabalho conforme a NR-17.","Consultar e envolver os trabalhadores no gerenciamento dos riscos.","Comunicar os riscos identificados e as medidas preventivas."]],
+ ["C","PGR",["Ter o PGR com inventário de riscos e plano de ação.","Inventário com processos, ambientes, atividades, perigos, fontes, expostos e classificação.","Plano de ação com medidas, cronograma, responsáveis e forma de acompanhamento.","PGR datado e assinado pelo responsável da organização.","Revisar a avaliação de riscos no prazo e sempre que houver mudanças, acidentes ou medidas ineficazes.","Manter o histórico das atualizações do inventário de riscos.","Deixar o PGR disponível aos trabalhadores, seus representantes e à fiscalização."]],
+ ["D","Prevenção e monitoramento",["Implantar as medidas de prevenção conforme o cronograma.","Acompanhar o desempenho e a eficácia das medidas.","Rever as medidas quando forem ineficazes.","Analisar e registrar acidentes e doenças relacionadas ao trabalho.","Ter o PCMSO articulado com o PGR (NR-07).","Manter exames e ASO em dia conforme o PCMSO.","Fazer avaliações ambientais quantitativas quando necessárias.","Fornecer EPI adequado, com CA, entrega registrada e orientação de uso (NR-06)."]],
+ ["E","Psicossociais e ergonomia",["Identificar os fatores de risco psicossociais relacionados ao trabalho.","Avaliar e classificar os riscos psicossociais no inventário.","Ter plano de ação para os riscos psicossociais.","Ouvir os trabalhadores (questionário ou escuta) preservando o anonimato.","Fazer a avaliação ergonômica preliminar (AEP) das situações de trabalho.","Fazer a AET quando a AEP indicar necessidade.","Incluir as medidas ergonômicas no plano de ação.","Acompanhar indicadores ligados (afastamentos, absenteísmo, queixas)."]],
+ ["F","Emergências",["Ter procedimentos de resposta a emergências conforme os riscos.","Manter recursos de combate e primeiros socorros (extintores, kit, lava-olhos).","Ter equipe de emergência designada e treinada.","Realizar e registrar simulados periódicos.","Manter rotas de fuga, saídas e sinalização."]],
+ ["G","Capacitação e documentação",["Realizar os treinamentos obrigatórios das NRs aplicáveis.","Dar treinamento inicial antes do início das atividades.","Manter reciclagens e treinamentos periódicos em dia.","Emitir certificados com conteúdo, carga horária, data e instrutor.","Guardar os registros de capacitação disponíveis à fiscalização.","Manter as FDS dos produtos químicos acessíveis e os trabalhadores orientados."]],
+ ["H","Assédio e violência (CIPA)",["Incluir regras de conduta sobre assédio e violência nas normas internas e divulgá-las.","Ter procedimento de recebimento e acompanhamento de denúncias, com sigilo.","Realizar capacitação anual sobre assédio e violência.","Ter a CIPA constituída, eleita e registrada (NR-05).","Treinar os membros da CIPA e registrar as reuniões ordinárias."]],
+ ["I","Terceirizados",["Informar à contratada os riscos do local de trabalho.","Receber da contratada o inventário de riscos dos serviços prestados.","Coordenar as medidas de prevenção entre as empresas.","Fazer a integração de segurança dos terceiros antes do início."]],
+];
+const ITENS_BASE=BLOCOS.flatMap(([b,,l])=>l.map((t,i)=>({id:b+"."+(i+1),bloco:b,texto:t})));
+const ST_ITEM={ok:["Atendido","bg-green-100 text-green-800"],par:["Parcial","bg-amber-100 text-amber-800"],nao:["Não atendido","bg-red-100 text-red-800"],na:["Não se aplica","bg-slate-100 text-slate-500"]};
+
+// ---------- utilidades ----------
+const carregarScript=src=>new Promise((res,rej)=>{const s=document.createElement("script");s.src=src;s.onload=res;s.onerror=rej;document.head.appendChild(s);});
+const agoraISO=()=>new Date().toISOString();
+const hojeISO=()=>{ const d=new Date(); return new Date(d.getTime()-d.getTimezoneOffset()*60000).toISOString().slice(0,10); };
+const brData=s=>s?String(s).slice(0,10).split("-").reverse().join("/"):"—";
+const diasAte=iso=>iso?Math.round((Date.parse(String(iso).slice(0,10)+"T12:00:00")-Date.parse(hojeISO()+"T12:00:00"))/864e5):null;
+const addMeses=(iso,n)=>{ if(!iso||!n) return ""; const [y,m,d]=String(iso).slice(0,10).split("-").map(Number); const dt=new Date(Date.UTC(y,m-1+Number(n),1)); const ult=new Date(Date.UTC(dt.getUTCFullYear(),dt.getUTCMonth()+1,0)).getUTCDate(); dt.setUTCDate(Math.min(d,ult)); return dt.toISOString().slice(0,10); };
+const lerNum=v=>{ if(v===""||v==null) return null; if(typeof v==="number") return isFinite(v)?v:null; let t=String(v).trim().replace(/\s|R\$/g,""); if(!t) return null; if(t.includes(",")) t=t.replace(/\./g,"").replace(",","."); const n=Number(t); return isFinite(n)?n:null; };
+const fmtReal=v=>v==null?"—":"R$ "+Number(v).toLocaleString("pt-BR",{minimumFractionDigits:0,maximumFractionDigits:2});
+const nomeDep=d=>typeof d==="string"?d:((d&&(d.nome||d.id))||"");
+const prazoTxt=d=>d==null?"":d<0?`venceu há ${-d} dia${d===-1?"":"s"}`:d===0?"vence hoje":`em ${d} dia${d===1?"":"s"}`;
+const norm=s=>String(s||"").normalize("NFD").replace(/[̀-ͯ]/g,"").toLowerCase();
+const matrizDe=D=>{ const m=(D.geral&&D.geral.matriz)||{}; return {prob:(m.prob&&m.prob.length===5)?m.prob:MATRIZ_PAD.prob,sev:(m.sev&&m.sev.length===5)?m.sev:MATRIZ_PAD.sev,lim:{...MATRIZ_PAD.lim,...(m.lim||{})}}; };
+const nivelDe=(p,s,mz)=>{ p=Number(p)||0; s=Number(s)||0; if(!p||!s) return null; const v=p*s; return v>=mz.lim.crit?"crit":v>=mz.lim.alto?"alto":v>=mz.lim.mod?"mod":"baixo"; };
+const statusAcao=a=>(a.status==="nao"||a.status==="and"||!a.status)&&a.prazo&&diasAte(a.prazo)<0?"atr":(a.status||"nao");
+const acaoAberta=a=>["nao","and",undefined,""].includes(a.status);
+const vigenteDe=doc=>{ const v=(doc.versoes||[]).slice().sort((a,b)=>String(b.data||"").localeCompare(String(a.data||""))); return v[0]||null; };
+const tipoDoc=k=>(TIPOS_DOC.find(t=>t[0]===k)||TIPOS_DOC[TIPOS_DOC.length-1]);
+const baixarCSV=(nome,linhas)=>{ const csv="﻿"+linhas.map(l=>l.map(c=>'"'+String(c==null?"":c).replace(/"/g,'""')+'"').join(";")).join("\n"); const a=document.createElement("a"); a.href=URL.createObjectURL(new Blob([csv],{type:"text/csv;charset=utf-8"})); a.download=nome; a.click(); setTimeout(()=>URL.revokeObjectURL(a.href),2000); };
+const escH=s=>String(s==null?"":s).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+
+// ---------- ícones ----------
+const Svg=({children,size=20,sw=1.8,className})=><svg aria-hidden="true" className={className} width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={sw} strokeLinecap="round" strokeLinejoin="round">{children}</svg>;
+const IcLogo=({s=28})=><svg aria-hidden="true" width={s} height={s} viewBox="0 0 64 64"><rect x="5" y="5" width="34" height="34" rx="10" fill="none" stroke="#ffffff" strokeWidth="5"/><rect x="25" y="25" width="34" height="34" rx="10" fill="none" stroke="#7b8ff0" strokeWidth="5"/></svg>;
+const IcEdit=()=><Svg size={16}><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"/></Svg>;
+const IcLixo=()=><Svg size={16}><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/></Svg>;
+const IcX=()=><Svg size={18} sw={2}><path d="M6 6l12 12M18 6L6 18"/></Svg>;
+const IcClip=()=><Svg size={15}><path d="M21 11.5l-8.6 8.6a5 5 0 0 1-7.1-7.1l8.6-8.6a3.3 3.3 0 0 1 4.7 4.7l-8.6 8.6a1.7 1.7 0 0 1-2.4-2.4l7.9-7.9"/></Svg>;
+const ICG={
+  visao:<><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></>,
+  riscos:<><path d="M12 3l8 3v6c0 4.5-3.4 8.2-8 9-4.6-.8-8-4.5-8-9V6z"/><path d="M12 8v4"/><path d="M12 15.5h.01"/></>,
+  saude:<><path d="M12 20s-7.5-4.6-7.5-10A4.3 4.3 0 0 1 12 7a4.3 4.3 0 0 1 7.5 3c0 5.4-7.5 10-7.5 10z"/><path d="M7 12h3l1.5-2.5L13.5 14l1.5-2H17"/></>,
+  seg:<><path d="M4 17h16"/><path d="M5 17v-3a7 7 0 0 1 14 0v3"/><path d="M10 7.5V11"/><path d="M14 7.5V11"/><path d="M3 17v1.5h18V17"/></>,
+  pessoas:<><circle cx="9" cy="8" r="3.2"/><path d="M3 20c0-3.3 2.7-6 6-6s6 2.7 6 6"/><circle cx="17" cy="9" r="2.6"/><path d="M16 14.2c2.8.3 5 2.6 5 5.8"/></>,
+  legal:<><path d="M12 4v16"/><path d="M7 20h10"/><path d="M5 7h14"/><path d="M5 7l-3 6a3 3 0 0 0 6 0z"/><path d="M19 7l-3 6a3 3 0 0 0 6 0z"/></>,
+  config:<><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></>,
+};
+
+// ---------- peças de interface ----------
+const Chip=({cls,children,title})=><span title={title} className={"inline-block text-xs font-semibold px-2.5 py-0.5 rounded-full whitespace-nowrap "+cls}>{children}</span>;
+const Card=({titulo,acao,children,className,sub})=><section className={"bg-white border border-slate-200 rounded-2xl p-5 "+(className||"")}>
+  {(titulo||acao)&&<div className="flex flex-wrap items-center justify-between gap-2 mb-3"><div>{titulo&&<h2 className="text-base font-bold">{titulo}</h2>}{sub&&<p className="text-xs text-slate-500 mt-0.5">{sub}</p>}</div>{acao}</div>}{children}</section>;
+const Titulo=({t,sub,children})=><div className="flex flex-wrap items-end justify-between gap-4 mb-6"><div><h1 className="text-[26px] font-bold tracking-tight">{t}</h1>{sub&&<p className="mt-1 text-sm text-slate-600 max-w-3xl">{sub}</p>}</div>{children&&<div className="flex flex-wrap items-center gap-2">{children}</div>}</div>;
+const Btn=({children,onClick,disabled,tipo,title,type,peq})=><button type={type||"button"} title={title} disabled={disabled} onClick={onClick} className={(peq?"h-8 px-3 text-xs ":"h-10 px-4 text-sm ")+"rounded-xl font-semibold whitespace-nowrap disabled:opacity-40 "+(tipo==="sec"?"border border-indigo-200 bg-white text-brand hover:bg-indigo-50":tipo==="perigo"?"text-red-600 hover:bg-red-50":tipo==="fant"?"text-slate-600 hover:bg-slate-100":"bg-brand text-white hover:bg-navy")}>{children}</button>;
+const inp="w-full h-10 px-3 rounded-lg border border-slate-300 bg-white text-sm focus:outline-none focus:ring-2 focus:ring-brand/30 focus:border-brand";
+const txa="w-full px-3 py-2 rounded-lg border border-slate-300 bg-white text-sm focus:outline-none focus:ring-2 focus:ring-brand/30 focus:border-brand";
+const Campo=({rot,children,dica,className})=><label className={"block "+(className||"")}><span className="block text-xs font-semibold text-slate-600 mb-1">{rot}</span>{children}{dica&&<span className="block text-[11px] text-slate-400 mt-1">{dica}</span>}</label>;
+function Modal({titulo,onClose,children,rodape,largo}){
+  useEffect(()=>{ const f=e=>{ if(e.key==="Escape") onClose(); }; window.addEventListener("keydown",f); return ()=>window.removeEventListener("keydown",f); },[]);
+  return <div className="fixed inset-0 z-50 flex items-center justify-center p-4" role="dialog" aria-modal="true" aria-label={titulo}>
+    <div className="absolute inset-0 bg-navy/40" onClick={onClose}/>
+    <div className={"relative bg-white rounded-2xl shadow-2xl w-full max-h-[92vh] flex flex-col "+(largo?"max-w-3xl":"max-w-lg")}>
+      <div className="px-5 py-4 border-b border-slate-100 flex items-center gap-2"><h2 className="flex-1 text-lg font-bold">{titulo}</h2><button onClick={onClose} aria-label="Fechar" className="w-9 h-9 rounded-full flex items-center justify-center text-slate-500 hover:bg-slate-100"><IcX/></button></div>
+      <div className="px-5 py-4 overflow-y-auto space-y-3">{children}</div>
+      {rodape&&<div className="px-5 py-3 border-t border-slate-100 flex flex-wrap justify-end gap-2">{rodape}</div>}
+    </div></div>;
+}
+const Vazio=({children})=><p className="py-8 text-center text-sm text-slate-500">{children}</p>;
+const Filtro=({on,onClick,children})=><button onClick={onClick} aria-pressed={on} className={"h-8 px-3 rounded-full text-[13px] border whitespace-nowrap "+(on?"bg-navy text-white border-navy":"bg-white text-slate-700 border-slate-200 hover:bg-slate-50")}>{children}</button>;
+const Sel=({value,onChange,children,rot,className})=><select aria-label={rot} value={value} onChange={e=>onChange(e.target.value)} className={"h-8 px-2 rounded-lg border border-slate-200 bg-white text-[13px] "+(className||"")}>{children}</select>;
+const Kpi=({rot,v,sub,cor})=><div className="bg-white border border-slate-200 rounded-2xl p-4"><div className="text-xs font-semibold text-slate-600 uppercase">{rot}</div><div className="mt-1 text-[28px] font-bold leading-tight" style={{color:cor||"#0f172a"}}>{v}</div><div className="text-xs text-slate-500">{sub}</div></div>;
+const NivelChip=({n})=>n?<Chip cls={NIVEL[n][1]}>{NIVEL[n][0]}</Chip>:<Chip cls="bg-slate-100 text-slate-500">Sem avaliação</Chip>;
+const Rotulo=({children})=><div className="text-[11px] font-semibold uppercase tracking-wide text-slate-500">{children}</div>;
+const PrazoTxt=({iso,aberto=true})=>{ if(!iso) return <span className="text-slate-400">—</span>; const d=diasAte(iso); const c=!aberto?"text-slate-600":d<0?"text-red-700 font-semibold":d<=30?"text-amber-700":"text-slate-600"; return <span className={c+" whitespace-nowrap"} title={aberto?prazoTxt(d):""}>{brData(iso)}</span>; };
+// campo de pessoa: texto livre com sugestões das pessoas cadastradas (aceita "Manutenção", "Medicina do trabalho"…)
+const CampoPessoa=({value,onChange,pessoas,id})=><><input list={id} value={value||""} onChange={e=>onChange(e.target.value)} className={inp} placeholder="Nome ou área"/><datalist id={id}>{pessoas.map(p=><option key={p} value={p}/>)}</datalist></>;
+
+// ---------- evidências (link e/ou arquivo pequeno) ----------
+async function abrirArquivo(db,id){ try{ const s=await db.collection("sst_arquivos").doc(id).get(); if(!s.exists) return alert("Arquivo não encontrado.");
+  const {dados,tipo}=s.data(); const bin=atob(String(dados).split(",").pop()); const u8=new Uint8Array(bin.length); for(let i=0;i<bin.length;i++) u8[i]=bin.charCodeAt(i);
+  const url=URL.createObjectURL(new Blob([u8],{type:tipo||"application/octet-stream"})); window.open(url,"_blank"); setTimeout(()=>URL.revokeObjectURL(url),60000); }catch(e){ alert("Não foi possível abrir o arquivo."); } }
+const lerArquivo=f=>new Promise((res,rej)=>{ const r=new FileReader(); r.onload=()=>res(r.result); r.onerror=rej; r.readAsDataURL(f); });
+function ListaEvid({lista,db,onRemover}){
+  if(!lista||!lista.length) return <p className="text-sm text-slate-400">Nenhuma evidência.</p>;
+  return <ul className="divide-y divide-slate-100 border border-slate-200 rounded-xl">{lista.map((e,i)=><li key={i} className="px-3 py-2 flex items-start gap-2 text-sm">
+    <span className="mt-0.5 text-slate-400"><IcClip/></span>
+    <div className="flex-1 min-w-0"><div className="font-medium break-words">{e.descricao||e.nomeArquivo||"Evidência"}</div>
+      <div className="text-xs text-slate-500">{brData(e.data)}{e.porNome?" · "+e.porNome:""}
+        {e.link&&<> · <a href={e.link} target="_blank" rel="noopener" className="text-brand underline">abrir link</a></>}
+        {e.arquivoId&&<> · <button onClick={()=>abrirArquivo(db,e.arquivoId)} className="text-brand underline">{e.nomeArquivo||"abrir arquivo"}</button></>}</div></div>
+    {onRemover&&<button onClick={()=>onRemover(i)} aria-label="Remover evidência" className="text-slate-400 hover:text-red-600 p-1"><IcLixo/></button>}</li>)}</ul>;
+}
+function NovaEvid({db,usuario,onAdd,compacto}){
+  const [aberto,setAberto]=useState(!compacto);
+  const [f,setF]=useState({descricao:"",link:"",data:hojeISO()}), [arq,setArq]=useState(null), [ocup,setOcup]=useState(false), [erro,setErro]=useState("");
+  const add=async()=>{ setErro(""); if(!f.descricao.trim()&&!arq) return setErro("Descreva a evidência.");
+    if(!f.link.trim()&&!arq) return setErro("Informe um link (ex.: Google Drive) ou anexe um arquivo.");
+    if(f.link.trim()&&!/^https?:\/\//i.test(f.link.trim())) return setErro("O link precisa começar com http:// ou https://.");
+    setOcup(true);
+    try{ let arquivoId="", nomeArquivo="";
+      if(arq){ if(arq.size>MAX_ARQ) throw new Error("grande"); const dados=await lerArquivo(arq); const r=db.collection("sst_arquivos").doc(); await r.set({nome:arq.name,tipo:arq.type,tamanho:arq.size,dados,criadoEm:agoraISO(),criadoPor:usuario.email}); arquivoId=r.id; nomeArquivo=arq.name; }
+      onAdd({descricao:f.descricao.trim()||nomeArquivo,link:f.link.trim(),data:f.data||hojeISO(),arquivoId,nomeArquivo,por:usuario.email,porNome:usuario.displayName||usuario.email,em:agoraISO()});
+      setF({descricao:"",link:"",data:hojeISO()}); setArq(null);
+    }catch(e){ setErro(e.message==="grande"?"Arquivo acima de 700 KB: salve no Google Drive e cole o link.":"Não foi possível salvar a evidência."); }
+    setOcup(false); };
+  if(!aberto) return <Btn tipo="sec" peq onClick={()=>setAberto(true)}>+ Adicionar evidência</Btn>;
+  return <div className="rounded-xl bg-slate-50 border border-slate-200 p-3 space-y-2">
+    <div className="text-xs font-semibold text-slate-600">Adicionar evidência</div>
+    <input value={f.descricao} onChange={e=>setF({...f,descricao:e.target.value})} placeholder="O que comprova (ex.: ata de reunião, foto, PGR assinado)" className={inp}/>
+    <div className="flex flex-wrap gap-2"><input value={f.link} onChange={e=>setF({...f,link:e.target.value})} placeholder="Link (Google Drive, Procedimentos…)" className={inp+" flex-[2_1_220px]"}/>
+      <input type="date" aria-label="Data da evidência" value={f.data} onChange={e=>setF({...f,data:e.target.value})} className={inp+" flex-[1_1_140px]"}/></div>
+    <div className="flex flex-wrap items-center gap-2"><label className="text-xs text-slate-600 flex items-center gap-2"><span className="h-8 px-3 inline-flex items-center rounded-lg border border-slate-300 bg-white cursor-pointer hover:bg-slate-50">Escolher arquivo</span>
+      <input type="file" className="sr-only" accept=".pdf,.png,.jpg,.jpeg,.webp,.doc,.docx,.xls,.xlsx" onChange={e=>setArq(e.target.files[0]||null)}/>{arq?arq.name:"até 700 KB"}</label>
+      <span className="flex-1"/><Btn peq onClick={add} disabled={ocup}>{ocup?"Salvando…":"Adicionar"}</Btn></div>
+    {erro&&<p className="text-xs text-red-700">{erro}</p>}</div>;
+}
+
+// ---------- dados do Firestore ----------
+function useDados(db){
+  const [d,setD]=useState({carregando:true,geral:{},ghe:[],riscos:[],acoes:[],docs:[],nr01:[],obrigacoes:[],departamentos:[],acessos:[],erro:""});
+  useEffect(()=>{ if(!db) return; const set=(k,v)=>setD(x=>({...x,[k]:v,carregando:false}));
+    const err=k=>e=>setD(x=>({...x,carregando:false,erro:`Sem permissão para ler ${k} (${String(e.code||e.message||e).slice(0,40)}). Confira as regras do Firestore.`}));
+    const lista=c=>db.collection(c).onSnapshot(s=>set(c.replace("sst_",""),s.docs.map(x=>({id:x.id,...x.data()}))),err(c));
+    const u=[lista("sst_ghe"),lista("sst_riscos"),lista("sst_acoes"),lista("sst_docs"),lista("sst_nr01"),lista("sst_obrigacoes"),
+      db.collection("sst_config").doc("geral").onSnapshot(x=>set("geral",x.exists?x.data():{}),err("sst_config")),
+      db.collection("config").doc("departamentos").onSnapshot(x=>set("departamentos",((x.exists&&x.data().lista)||[]).map(nomeDep).filter(Boolean)),()=>{}),
+      db.collection("acessos").onSnapshot(s=>set("acessos",s.docs.map(x=>({id:x.id,...x.data()}))),()=>{})];
+    return ()=>u.forEach(f=>f&&f()); },[db]);
+  return d;
+}
+
+// =====================================================================
+// ALERTAS (calculados a partir de tudo que tem prazo)
+// =====================================================================
+const antecedencia=(D,cat)=>{ const a=(D.geral&&D.geral.avisos)||{}; const p=AVISOS.find(x=>x[0]===cat); const v=lerNum(a[cat]); return v!=null?v:(p?p[2]:15); };
+function montarAlertas(D){
+  const L=[]; const mz=matrizDe(D);
+  const push=(o)=>{ const dias=o.data?diasAte(o.data):null; if(dias!=null&&dias>antecedencia(D,o.cat)) return; L.push({...o,dias}); };
+  D.docs.filter(d=>d.ativo!==false).forEach(d=>{ const v=vigenteDe(d); const nome=d.titulo||tipoDoc(d.tipo)[1];
+    if(!v) push({id:"doc_"+d.id,titulo:nome+" — sem versão vigente cadastrada",origem:"Documentos e laudos",resp:d.responsavel,cat:"doc",tela:"docs",abrir:{tipo:"doc",id:d.id},acao:"Cadastrar versão"});
+    else if(v.validade) push({id:"doc_"+d.id,titulo:nome+" — "+(diasAte(v.validade)<0?"vencido":"vencimento"),origem:"Documentos e laudos · "+(v.rev||"versão vigente"),resp:d.responsavel,data:v.validade,cat:"doc",tela:"docs",abrir:{tipo:"doc",id:d.id},acao:"Abrir documento"}); });
+  D.obrigacoes.filter(o=>o.ativo!==false).forEach(o=>{ const cat=CAT_OBR[o.cat]?o.cat:"out";
+    push({id:"obr_"+o.id,titulo:o.titulo+(o.proxima?"":" — definir a próxima data"),origem:"Calendário · "+(o.base||CAT_OBR[cat][0]),resp:o.responsavel,data:o.proxima||"",cat,tela:"cal",abrir:{tipo:"obr",id:o.id},acao:o.proxima?"Registrar realização":"Definir data"}); });
+  D.acoes.filter(acaoAberta).forEach(a=>push({id:"aca_"+a.id,titulo:a.titulo+(a.prazo?"":" — sem prazo"),origem:"Plano de ação · "+((ORIGENS.find(o=>o[0]===a.origem)||["","Outra"])[1]),resp:a.responsavel,data:a.prazo||"",cat:"acao",tela:"acoes",abrir:{tipo:"acao",id:a.id},acao:"Abrir ação"}));
+  D.acoes.filter(a=>a.status==="con").forEach(a=>push({id:"efi_"+a.id,titulo:"Verificar eficácia: "+a.titulo,origem:"Plano de ação · concluída",resp:a.responsavel,data:a.eficaciaPrevista||"",cat:"acao",tela:"acoes",abrir:{tipo:"acao",id:a.id},acao:"Verificar eficácia"}));
+  const itens=itensNr01(D);
+  itens.filter(i=>i.status==="nao"||i.status==="par").forEach(i=>push({id:"nr_"+i.id,titulo:i.id+" "+i.texto,origem:"GRO / PGR — NR-01 · "+ST_ITEM[i.status][0].toLowerCase(),resp:i.responsavel,data:i.prazo||"",cat:"acao",tela:"nr01",abrir:{tipo:"item",id:i.id},acao:"Anexar evidência"}));
+  const semAval=itens.filter(i=>!i.status).length;
+  if(semAval) push({id:"nr_semaval",titulo:`${semAval} ${semAval===1?"item":"itens"} do checklist NR-01 ainda sem avaliação`,origem:"GRO / PGR — NR-01",resp:"",cat:"acao",tela:"nr01",acao:"Avaliar itens"});
+  const comAcao=new Set(D.acoes.filter(a=>a.status!=="can").map(a=>a.riscoId).filter(Boolean));
+  D.riscos.filter(r=>r.ativo!==false).forEach(r=>{ const n=nivelDe(r.prob,r.sev,mz); if((n==="alto"||n==="crit")&&!comAcao.has(r.id))
+    push({id:"ris_"+r.id,titulo:`Risco ${NIVEL[n][0].toLowerCase()} sem ação: ${r.perigo}`,origem:"Inventário · "+(r.setor||"")+(r.ghe?" · "+r.ghe:""),resp:"",cat:"acao",tela:"inv",abrir:{tipo:"risco",id:r.id},acao:"Criar ação"}); });
+  const grupo=x=>x.dias==null?"sem":x.dias<0?"venc":x.dias<=30?"d30":x.dias<=90?"d90":"mais";
+  return L.map(x=>({...x,grupo:grupo(x)})).sort((a,b)=>(a.dias==null)-(b.dias==null)||(a.dias||0)-(b.dias||0));
+}
+const GRUPOS=[["venc","Vencidos","#dc2626"],["d30","Próximos 30 dias","#d97706"],["d90","De 31 a 90 dias","#4f46e5"],["mais","Mais de 90 dias","#64748b"],["sem","Pendências sem prazo","#94a3b8"]];
+// itens do checklist: base + incluídos, com o registro salvo de cada um
+function itensNr01(D){ const reg={}; D.nr01.forEach(r=>{ reg[r.id]=r; });
+  const extras=D.nr01.filter(r=>r.custom).map(r=>({id:r.id,bloco:r.bloco,texto:r.texto,custom:true}));
+  return [...ITENS_BASE,...extras].map(i=>({...i,...(reg[i.id]||{}),id:i.id,bloco:i.bloco,texto:(reg[i.id]&&reg[i.id].texto)||i.texto})); }
+const ordemItem=(a,b)=>a.bloco.localeCompare(b.bloco)||(Number(a.id.split(".")[1])||0)-(Number(b.id.split(".")[1])||0);
+
+// =====================================================================
+// PAINEL
+// =====================================================================
+function TelaPainel({D,ir,alertas}){
+  const itens=itensNr01(D); const aplic=itens.filter(i=>i.status!=="na"); const ok=aplic.filter(i=>i.status==="ok").length;
+  const pct=aplic.length?Math.round(ok/aplic.length*100):0; const mz=matrizDe(D);
+  const altos=D.riscos.filter(r=>r.ativo!==false&&["alto","crit"].includes(nivelDe(r.prob,r.sev,mz))).length;
+  const abertas=D.acoes.filter(acaoAberta), atras=abertas.filter(a=>statusAcao(a)==="atr").length;
+  const venc60=alertas.filter(a=>a.dias!=null&&a.dias<=60).length;
+  const corPct=pct>=80?"#166534":pct>=50?"#92400e":"#991b1b";
+  return <div>
+    <Titulo t="Painel SST" sub="Visão geral da conformidade e do que vence."/>
+    <div className="grid grid-cols-2 lg:grid-cols-4 gap-3.5 mb-4">
+      <Kpi rot="Conformidade NR-01" v={pct+"%"} sub={`${ok} de ${aplic.length} itens com evidência`} cor={corPct}/>
+      <Kpi rot="Riscos altos e críticos" v={altos} sub="no inventário" cor={altos?"#991b1b":"#166534"}/>
+      <Kpi rot="Ações preventivas" v={abertas.length} sub={atras?`${atras} atrasada${atras>1?"s":""}`:"nenhuma atrasada"}/>
+      <Kpi rot="Vencimentos em 60 dias" v={venc60} sub="inclui os já vencidos" cor={venc60?"#92400e":"#0f172a"}/></div>
+    <div className="flex flex-wrap gap-4 items-start">
+      <Card className="flex-[1_1_380px]" titulo="Conformidade NR-01 por bloco" acao={<span className="text-xs text-slate-500">só conta item com evidência</span>}>
+        {BLOCOS.map(([b,nome])=>{ const l=itens.filter(i=>i.bloco===b&&i.status!=="na"); const o=l.filter(i=>i.status==="ok").length; const p=l.length?o/l.length*100:0;
+          return <button key={b} onClick={()=>ir("nr01",{tipo:"bloco",id:b})} className="block w-full text-left py-2 hover:bg-slate-50 rounded-lg px-1">
+            <div className="flex justify-between text-[13px]"><span>{b}. {nome}</span><span className="font-semibold">{o}/{l.length}</span></div>
+            <div className="mt-1 h-2 rounded-full bg-slate-200"><div className="h-2 rounded-full" style={{width:p+"%",background:p>=80?"#16a34a":p>=50?"#d97706":"#dc2626"}}/></div></button>; })}</Card>
+      <Card className="flex-[999_1_480px] min-w-0" titulo="Próximos vencimentos" acao={<Btn tipo="sec" peq onClick={()=>ir("alertas")}>Ver todos os alertas</Btn>}>
+        {alertas.filter(a=>a.dias!=null).slice(0,8).length===0?<Vazio>Nada vencendo. Cadastre documentos e obrigações para acompanhar os prazos.</Vazio>:
+        <table className="w-full text-sm"><thead><tr className="text-left text-[11px] uppercase tracking-wide text-slate-500"><th className="py-1.5">Item</th><th className="px-3">Responsável</th><th className="px-3">Vence em</th><th/></tr></thead>
+          <tbody>{alertas.filter(a=>a.dias!=null).slice(0,8).map(a=><tr key={a.id} className="border-t border-slate-100 cursor-pointer hover:bg-slate-50" onClick={()=>ir(a.tela,a.abrir)}>
+            <td className="py-2.5 font-semibold">{a.titulo}<div className="text-xs font-normal text-slate-500">{a.origem}</div></td><td className="px-3 text-slate-600">{a.resp||"—"}</td>
+            <td className="px-3 whitespace-nowrap">{brData(a.data)}</td><td className="text-right"><Chip cls={a.dias<0?"bg-red-100 text-red-800":a.dias<=30?"bg-amber-100 text-amber-800":"bg-green-100 text-green-800"}>{a.dias<0?"vencido":a.dias===0?"hoje":a.dias+" dias"}</Chip></td></tr>)}</tbody></table>}</Card></div>
+  </div>;
+}
+
+// =====================================================================
+// CENTRAL DE ALERTAS
+// =====================================================================
+function TelaAlertas({D,ir,alertas,pode,db,usuario,notify}){
+  const [g,setG]=useState(""), [resp,setResp]=useState(""), [regras,setRegras]=useState(false);
+  const resps=[...new Set(alertas.map(a=>a.resp).filter(Boolean))].sort();
+  const vis=alertas.filter(a=>(!g||a.grupo===g)&&(!resp||a.resp===resp));
+  const conta=k=>alertas.filter(a=>a.grupo===k&&(!resp||a.resp===resp)).length;
+  return <div>
+    <Titulo t="Central de alertas" sub="Tudo que venceu, vai vencer ou está sem evidência, de todos os itens de SST.">{pode&&<Btn tipo="sec" onClick={()=>setRegras(true)}>Regras de aviso</Btn>}</Titulo>
+    <div className="flex flex-wrap items-center gap-2 mb-4"><Filtro on={!g} onClick={()=>setG("")}>Todos · {alertas.filter(a=>!resp||a.resp===resp).length}</Filtro>
+      {GRUPOS.filter(([k])=>conta(k)).map(([k,n])=><Filtro key={k} on={g===k} onClick={()=>setG(k)}>{n} · {conta(k)}</Filtro>)}
+      <span className="flex-1"/>{resps.length>0&&<Sel rot="Responsável" value={resp} onChange={setResp}><option value="">Responsável: todos</option>{resps.map(r=><option key={r}>{r}</option>)}</Sel>}</div>
+    <div className="flex flex-wrap gap-4 items-start">
+      <div className="flex-[999_1_600px] min-w-0 space-y-3.5">
+        {vis.length===0&&<Card><Vazio>Nenhum alerta. Tudo em dia.</Vazio></Card>}
+        {GRUPOS.map(([k,n,cor])=>{ const l=vis.filter(a=>a.grupo===k); if(!l.length) return null;
+          return <section key={k} className="bg-white border border-slate-200 rounded-2xl overflow-hidden">
+            <div className="flex items-center gap-2.5 px-5 py-3.5 border-b border-slate-100"><span className="w-2.5 h-2.5 rounded-full" style={{background:cor}}/><h2 className="font-bold text-[15px]">{n}</h2><Chip cls="bg-slate-100 text-slate-700">{l.length}</Chip></div>
+            {l.map(a=><div key={a.id} className="flex flex-wrap items-center gap-x-4 gap-y-1 px-5 py-3 border-t border-slate-50">
+              <div className="flex-[1_1_260px] min-w-0"><div className="text-sm font-semibold">{a.titulo}</div><div className="text-xs text-slate-500 mt-0.5">{a.origem}</div></div>
+              <div className="w-32 text-[13px] text-slate-600 truncate">{a.resp||"—"}</div>
+              <div className={"w-40 text-[13px] "+(a.dias==null?"text-slate-400":a.dias<0?"text-red-700 font-semibold":a.dias<=30?"text-amber-700":"text-slate-600")}>{a.dias==null?"—":`${brData(a.data)} · ${prazoTxt(a.dias)}`}</div>
+              <div className="w-40 text-right"><Btn tipo="sec" peq onClick={()=>ir(a.tela,a.abrir)}>{a.acao}</Btn></div></div>)}</section>; })}</div>
+      <aside className="flex-[1_1_280px] space-y-3.5">
+        <Card titulo="Regras de aviso" sub="Com quanta antecedência cada tipo de item começa a alertar.">
+          {AVISOS.map(([k,n])=><div key={k} className="flex justify-between py-1.5 border-t border-slate-100 text-[13px]"><span>{n}</span><b>{antecedencia(D,k)} dias</b></div>)}</Card>
+        <Card titulo="Quem acompanha"><p className="text-[13px] text-slate-600 leading-relaxed">Os alertas aparecem aqui para quem tem acesso ao SST nos Perfis de Acesso. O responsável de cada item é quem foi indicado no documento, na obrigação ou na ação.</p></Card></aside></div>
+    {regras&&<RegrasModal D={D} db={db} usuario={usuario} notify={notify} onClose={()=>setRegras(false)}/>}
+  </div>;
+}
+function RegrasModal({D,db,usuario,notify,onClose}){
+  const [v,setV]=useState(()=>Object.fromEntries(AVISOS.map(([k])=>[k,String(antecedencia(D,k))])));
+  const salvar=async()=>{ const av={}; for(const [k,n] of AVISOS){ const x=lerNum(v[k]); if(x==null||x<0) return notify("Antecedência inválida em "+n+"."); av[k]=Math.round(x); }
+    await db.collection("sst_config").doc("geral").set({avisos:av,atualizadoEm:agoraISO(),atualizadoPor:usuario.email},{merge:true}); notify("Regras salvas ✓"); onClose(); };
+  return <Modal titulo="Regras de aviso" onClose={onClose} rodape={<><Btn tipo="fant" onClick={onClose}>Cancelar</Btn><Btn onClick={salvar}>Salvar</Btn></>}>
+    <p className="text-sm text-slate-600">Dias de antecedência para o item entrar na Central de alertas. Itens vencidos sempre aparecem.</p>
+    {AVISOS.map(([k,n])=><div key={k} className="flex items-center gap-3"><span className="flex-1 text-sm">{n}</span><input aria-label={n} value={v[k]} onChange={e=>setV({...v,[k]:e.target.value})} inputMode="numeric" className={inp+" w-24"}/><span className="text-sm text-slate-500">dias</span></div>)}
+  </Modal>;
+}
+
+// =====================================================================
+// CALENDÁRIO DE OBRIGAÇÕES
+// =====================================================================
+const MESES_LONGOS=["janeiro","fevereiro","março","abril","maio","junho","julho","agosto","setembro","outubro","novembro","dezembro"];
+function eventosCal(D){
+  const E=[];
+  D.obrigacoes.filter(o=>o.ativo!==false&&o.proxima).forEach(o=>E.push({data:o.proxima,titulo:o.titulo,cat:CAT_OBR[o.cat]?o.cat:"out",tela:"cal",abrir:{tipo:"obr",id:o.id},resp:o.responsavel}));
+  D.docs.filter(d=>d.ativo!==false).forEach(d=>{ const v=vigenteDe(d); if(v&&v.validade) E.push({data:v.validade,titulo:"Vence: "+(d.titulo||tipoDoc(d.tipo)[1]),cat:"doc",tela:"docs",abrir:{tipo:"doc",id:d.id},resp:d.responsavel}); });
+  D.acoes.filter(a=>acaoAberta(a)&&a.prazo).forEach(a=>E.push({data:a.prazo,titulo:"Ação: "+a.titulo,cat:"acao",tela:"acoes",abrir:{tipo:"acao",id:a.id},resp:a.responsavel}));
+  itensNr01(D).filter(i=>(i.status==="nao"||i.status==="par")&&i.prazo).forEach(i=>E.push({data:i.prazo,titulo:"NR-01 "+i.id,cat:"acao",tela:"nr01",abrir:{tipo:"item",id:i.id},resp:i.responsavel}));
+  return E.sort((a,b)=>a.data.localeCompare(b.data));
+}
+function TelaCalendario({D,ir,pode,db,usuario,notify,abrir,limparAbrir}){
+  const hj=hojeISO(); const [ref,setRef]=useState(hj.slice(0,7)), [modo,setModo]=useState("mes"), [edit,setEdit]=useState(null), [real,setReal]=useState(null);
+  useEffect(()=>{ if(abrir&&abrir.tipo==="obr"){ const o=D.obrigacoes.find(x=>x.id===abrir.id); if(o) (o.proxima||!pode?setReal(o):setEdit(o)); limparAbrir(); } },[abrir]);
+  const E=useMemo(()=>eventosCal(D),[D]);
+  const [y,m]=ref.split("-").map(Number); const primeiro=new Date(Date.UTC(y,m-1,1)); const ini=new Date(primeiro); ini.setUTCDate(1-((primeiro.getUTCDay()+6)%7));
+  const dias=[]; for(let i=0;i<42;i++){ const d=new Date(ini); d.setUTCDate(ini.getUTCDate()+i); dias.push(d.toISOString().slice(0,10)); }
+  const semanas=dias[35].slice(0,7)===ref?6:5;
+  const mudar=n=>{ const d=new Date(Date.UTC(y,m-1+n,1)); setRef(d.toISOString().slice(0,7)); };
+  const sugeridas=async()=>{ const b=db.batch(); OBR_SUGERIDAS.forEach(([t,base,cat,meses])=>b.set(db.collection("sst_obrigacoes").doc(),{titulo:t,base,cat,meses,proxima:"",responsavel:"",ativo:true,historico:[],criadoEm:agoraISO(),criadoPor:usuario.email})); await b.commit(); notify("Obrigações sugeridas incluídas. Defina a próxima data de cada uma ✓"); };
+  const obr=D.obrigacoes.filter(o=>o.ativo!==false).sort((a,b)=>(a.proxima||"9").localeCompare(b.proxima||"9"));
+  const lista=E.filter(e=>e.data>=addMeses(hj,-1)&&e.data<=addMeses(hj,12));
+  return <div>
+    <Titulo t="Calendário de obrigações" sub="Obrigações recorrentes de SST e tudo que vence em cada dia: documentos, ações e prazos do checklist.">
+      <div role="group" aria-label="Visualização" className="flex gap-1 bg-slate-200 p-1 rounded-xl">{[["mes","Mês"],["lista","Lista"]].map(([k,r])=><button key={k} onClick={()=>setModo(k)} aria-pressed={modo===k} className={"h-8 px-3 rounded-lg text-sm "+(modo===k?"bg-white font-semibold shadow-sm":"text-slate-600")}>{r}</button>)}</div>
+      {pode&&<Btn onClick={()=>setEdit({})}>+ Obrigação</Btn>}</Titulo>
+    <div className="flex flex-wrap gap-4 items-start">
+      <section className="flex-[999_1_620px] min-w-0 bg-white border border-slate-200 rounded-2xl p-5">
+        {modo==="mes"?<>
+        <div className="flex flex-wrap items-center gap-3 mb-3"><button onClick={()=>mudar(-1)} aria-label="Mês anterior" className="w-8 h-8 rounded-lg hover:bg-slate-100 text-lg">‹</button>
+          <h2 className="text-[17px] font-bold min-w-[170px] text-center">{MESES_LONGOS[m-1].replace(/^./,c=>c.toUpperCase())} de {y}</h2>
+          <button onClick={()=>mudar(1)} aria-label="Próximo mês" className="w-8 h-8 rounded-lg hover:bg-slate-100 text-lg">›</button>
+          {ref!==hj.slice(0,7)&&<Btn tipo="fant" peq onClick={()=>setRef(hj.slice(0,7))}>Hoje</Btn>}<span className="flex-1"/>
+          {Object.entries(CAT_OBR).map(([k,[n,c]])=><span key={k} className="inline-flex items-center gap-1.5 text-xs text-slate-600"><span className="w-2.5 h-2.5 rounded-sm" style={{background:c}}/>{n}</span>)}</div>
+        <div className="grid grid-cols-7 border-t border-l border-slate-200">
+          {["Seg","Ter","Qua","Qui","Sex","Sáb","Dom"].map(d=><div key={d} className="px-2 py-1.5 text-[11px] font-semibold uppercase text-slate-500 border-r border-b border-slate-200 bg-slate-50">{d}</div>)}
+          {dias.slice(0,semanas*7).map((d,i)=>{ const mes=d.slice(0,7)===ref; const ev=E.filter(e=>e.data===d); const fim=i%7>=5;
+            return <div key={d} className={"min-h-[100px] p-1.5 border-r border-b border-slate-200 text-[13px] "+(mes&&!fim?"bg-white":"bg-slate-50/70")}>
+              {d===hj?<span className="inline-flex w-6 h-6 items-center justify-center rounded-full bg-brand text-white font-bold text-xs">{Number(d.slice(8))}</span>:<span className={mes?"":"text-slate-400"}>{Number(d.slice(8))}</span>}
+              {ev.slice(0,3).map((e,j)=><button key={j} onClick={()=>ir(e.tela,e.abrir)} title={e.titulo+(e.resp?" · "+e.resp:"")} className={"block w-full text-left mt-1 text-[11px] leading-tight px-1.5 py-1 rounded-md font-semibold line-clamp-2 break-words "+CAT_OBR[e.cat][2]}>{e.titulo}</button>)}
+              {ev.length>3&&<div className="text-[11px] text-slate-500 mt-0.5">+{ev.length-3} mais</div>}</div>; })}</div></>
+        :<>{lista.length===0?<Vazio>Nada no calendário para os próximos 12 meses.</Vazio>:
+          <table className="w-full text-sm"><thead><tr className="text-left text-[11px] uppercase tracking-wide text-slate-500"><th className="py-1.5">Data</th><th className="px-3">Obrigação</th><th className="px-3">Responsável</th><th className="px-3">Tipo</th></tr></thead>
+          <tbody>{lista.map((e,i)=><tr key={i} className="border-t border-slate-100 cursor-pointer hover:bg-slate-50" onClick={()=>ir(e.tela,e.abrir)}><td className="py-2.5 whitespace-nowrap"><PrazoTxt iso={e.data}/></td><td className="px-3 font-medium">{e.titulo}</td><td className="px-3 text-slate-600">{e.resp||"—"}</td><td className="px-3"><Chip cls={CAT_OBR[e.cat][2]}>{CAT_OBR[e.cat][0]}</Chip></td></tr>)}</tbody></table>}</>}
+      </section>
+      <aside className="flex-[1_1_340px] bg-white border border-slate-200 rounded-2xl p-5">
+        <h2 className="font-bold text-[15px]">Obrigações recorrentes</h2><p className="text-xs text-slate-500 mt-0.5 mb-2">Ao registrar a realização, a próxima data é calculada sozinha. Os vencimentos de PGR, PCMSO e laudos vêm de Documentos e laudos.</p>
+        {obr.length===0?<div className="py-4 text-sm text-slate-500">Nenhuma obrigação cadastrada.{pode&&<div className="mt-3"><Btn tipo="sec" onClick={sugeridas}>Incluir obrigações sugeridas</Btn><p className="text-[11px] text-slate-400 mt-2">CIPA, assédio, extintores, simulado e consulta aos trabalhadores. Confira as periodicidades com a medicina do trabalho.</p></div>}</div>:
+        obr.map(o=><div key={o.id} className="flex gap-2 py-2 border-t border-slate-100">
+          <span className="mt-1.5 w-2 h-2 rounded-full shrink-0" style={{background:(CAT_OBR[o.cat]||CAT_OBR.out)[1]}}/>
+          <button className="flex-1 min-w-0 text-left" onClick={()=>pode&&!o.proxima?setEdit(o):setReal(o)}><div className="text-[13px] font-semibold">{o.titulo}</div><div className="text-xs text-slate-500">{[o.base,o.meses?(o.meses===1?"mensal":o.meses===12?"anual":`a cada ${o.meses} meses`):"",o.responsavel].filter(Boolean).join(" · ")}</div></button>
+          <div className="text-xs font-semibold text-right">{o.proxima?<PrazoTxt iso={o.proxima}/>:<span className="text-amber-700">definir data</span>}
+            {pode&&<div><button onClick={()=>setEdit(o)} className="text-slate-400 hover:text-brand mt-1" aria-label="Editar obrigação"><IcEdit/></button></div>}</div></div>)}
+      </aside></div>
+    {edit&&<ObrigacaoModal o0={edit} D={D} db={db} usuario={usuario} notify={notify} pode={pode} onClose={()=>setEdit(null)}/>}
+    {real&&<RealizarModal o={real} db={db} usuario={usuario} notify={notify} pode={pode} onClose={()=>setReal(null)}/>}
+  </div>;
+}
+const pessoasDe=D=>[...new Set([...D.acessos.map(a=>a.nome).filter(Boolean),"Medicina do trabalho","Manutenção"])].sort((a,b)=>a.localeCompare(b,"pt-BR"));
+function ObrigacaoModal({o0,D,db,usuario,notify,pode,onClose}){
+  const [f,setF]=useState({titulo:"",base:"",cat:"out",meses:"12",proxima:"",responsavel:"",obs:"",...o0,meses:String(o0.meses==null?"12":o0.meses)});
+  const salvar=async()=>{ if(!f.titulo.trim()) return notify("Informe a obrigação."); const meses=lerNum(f.meses); if(meses==null||meses<0) return notify("Periodicidade inválida.");
+    const dados={titulo:f.titulo.trim(),base:f.base.trim(),cat:f.cat,meses,proxima:f.proxima||"",responsavel:f.responsavel.trim(),obs:f.obs||"",ativo:true,atualizadoEm:agoraISO(),atualizadoPor:usuario.email};
+    if(o0.id) await db.collection("sst_obrigacoes").doc(o0.id).set(dados,{merge:true}); else await db.collection("sst_obrigacoes").add({...dados,historico:[],criadoEm:agoraISO(),criadoPor:usuario.email});
+    notify("Obrigação salva ✓"); onClose(); };
+  const excluir=async()=>{ if(!confirm("Excluir esta obrigação? O histórico de realizações dela também será apagado.")) return; await db.collection("sst_obrigacoes").doc(o0.id).delete(); notify("Obrigação excluída."); onClose(); };
+  return <Modal titulo={o0.id?"Editar obrigação":"Nova obrigação"} onClose={onClose} rodape={pode&&<>{o0.id&&<Btn tipo="perigo" onClick={excluir}>Excluir</Btn>}<span className="flex-1"/><Btn tipo="fant" onClick={onClose}>Cancelar</Btn><Btn onClick={salvar}>Salvar</Btn></>}>
+    <Campo rot="Obrigação"><input value={f.titulo} onChange={e=>setF({...f,titulo:e.target.value})} className={inp} placeholder="Ex.: Inspeção mensal dos extintores"/></Campo>
+    <div className="grid grid-cols-2 gap-3"><Campo rot="Base legal ou origem"><input value={f.base} onChange={e=>setF({...f,base:e.target.value})} className={inp} placeholder="Ex.: NR-23"/></Campo>
+      <Campo rot="Tipo"><select value={f.cat} onChange={e=>setF({...f,cat:e.target.value})} className={inp}>{Object.entries(CAT_OBR).filter(([k])=>k!=="acao").map(([k,[n]])=><option key={k} value={k}>{n}</option>)}</select></Campo></div>
+    <div className="grid grid-cols-2 gap-3"><Campo rot="Repete a cada (meses)" dica="1 = mensal · 12 = anual · 0 = não repete"><input value={f.meses} onChange={e=>setF({...f,meses:e.target.value})} inputMode="numeric" className={inp}/></Campo>
+      <Campo rot="Próxima data"><input type="date" value={f.proxima} onChange={e=>setF({...f,proxima:e.target.value})} className={inp}/></Campo></div>
+    <Campo rot="Responsável"><CampoPessoa id="dl-obr" value={f.responsavel} onChange={v=>setF({...f,responsavel:v})} pessoas={pessoasDe(D)}/></Campo>
+    <Campo rot="Observações"><textarea rows={2} value={f.obs} onChange={e=>setF({...f,obs:e.target.value})} className={txa}/></Campo>
+  </Modal>;
+}
+function RealizarModal({o,db,usuario,notify,pode,onClose}){
+  const [data,setData]=useState(hojeISO()), [obs,setObs]=useState(""), [evid,setEvid]=useState([]);
+  const prox=o.meses?addMeses(data,o.meses):"";
+  const salvar=async()=>{ if(!data) return notify("Informe a data.");
+    const h={data,obs:obs.trim(),evidencias:evid,por:usuario.email,porNome:usuario.displayName||usuario.email,em:agoraISO()};
+    await db.collection("sst_obrigacoes").doc(o.id).set({historico:[...(o.historico||[]),h],ultima:data,proxima:prox||"",atualizadoEm:agoraISO(),atualizadoPor:usuario.email},{merge:true});
+    notify(prox?`Registrado ✓ Próxima: ${brData(prox)}`:"Registrado ✓"); onClose(); };
+  const hist=(o.historico||[]).slice().reverse();
+  return <Modal largo titulo={o.titulo} onClose={onClose} rodape={pode?<><Btn tipo="fant" onClick={onClose}>Fechar</Btn><Btn onClick={salvar}>Registrar realização</Btn></>:<Btn tipo="fant" onClick={onClose}>Fechar</Btn>}>
+    <div className="text-sm text-slate-600">{[o.base,o.responsavel&&"Responsável: "+o.responsavel,o.proxima&&"Próxima: "+brData(o.proxima)].filter(Boolean).join(" · ")}</div>
+    {pode&&<div className="rounded-xl border border-slate-200 p-3 space-y-3"><div className="grid grid-cols-2 gap-3"><Campo rot="Realizada em"><input type="date" value={data} onChange={e=>setData(e.target.value)} className={inp}/></Campo>
+      <Campo rot="Próxima data (calculada)"><input readOnly value={prox?brData(prox):"não repete"} className={inp+" bg-slate-50"}/></Campo></div>
+      <Campo rot="Observações"><textarea rows={2} value={obs} onChange={e=>setObs(e.target.value)} className={txa}/></Campo>
+      <ListaEvid lista={evid} db={db} onRemover={i=>setEvid(evid.filter((_,j)=>j!==i))}/><NovaEvid db={db} usuario={usuario} onAdd={e=>setEvid([...evid,e])}/></div>}
+    <div><Rotulo>Histórico</Rotulo>{hist.length===0?<p className="text-sm text-slate-400 mt-1">Nenhuma realização registrada.</p>:
+      <ul className="mt-1 divide-y divide-slate-100">{hist.map((h,i)=><li key={i} className="py-2 text-sm"><b>{brData(h.data)}</b> · {h.porNome}{h.obs&&<div className="text-slate-600">{h.obs}</div>}{(h.evidencias||[]).length>0&&<div className="mt-1"><ListaEvid lista={h.evidencias} db={db}/></div>}</li>)}</ul>}</div>
+  </Modal>;
+}
+
+// =====================================================================
+// GRO / PGR — NR-01 (checklist com evidências)
+// =====================================================================
+function TelaNr01({D,pode,db,usuario,notify,abrir,limparAbrir}){
+  const [bloco,setBloco]=useState(""), [sit,setSit]=useState(""), [item,setItem]=useState(null);
+  const itens=itensNr01(D).sort(ordemItem);
+  useEffect(()=>{ if(!abrir) return; if(abrir.tipo==="bloco") setBloco(abrir.id); if(abrir.tipo==="item"){ const i=itens.find(x=>x.id===abrir.id); if(i){ setBloco(i.bloco); setItem(i); } } limparAbrir(); },[abrir]);
+  const aplic=itens.filter(i=>i.status!=="na"), ok=aplic.filter(i=>i.status==="ok").length;
+  const vis=itens.filter(i=>(!bloco||i.bloco===bloco)&&(!sit||(sit==="sem"?!i.status:i.status===sit)));
+  const conta=b=>{ const l=itens.filter(i=>i.bloco===b&&i.status!=="na"); return `${l.filter(i=>i.status==="ok").length}/${l.length}`; };
+  const exportar=()=>{ const w=window.open("","_blank"); if(!w) return notify("Libere as janelas pop-up para exportar.");
+    const linhas=itens.map(i=>`<tr><td>${i.id}</td><td>${escH(i.texto)}</td><td>${i.status?ST_ITEM[i.status][0]:"Sem avaliação"}</td><td>${(i.evidencias||[]).map(e=>escH(e.descricao||e.nomeArquivo)+" ("+brData(e.data)+")"+(e.link?` — <a href="${escH(e.link)}">${escH(e.link)}</a>`:"")).join("<br>")||"—"}</td><td>${escH(i.responsavel||"")}</td></tr>`).join("");
+    w.document.write(`<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><title>Checklist NR-01 — Braskim</title><style>body{font:12px system-ui,sans-serif;margin:24px;color:#0f172a}h1{font-size:18px;margin:0}p{color:#475569}table{width:100%;border-collapse:collapse;margin-top:12px}th,td{border:1px solid #cbd5e1;padding:5px 6px;text-align:left;vertical-align:top}th{background:#f1f5f9}a{color:#1a2e8a;word-break:break-all}</style></head><body><h1>Checklist NR-01 — evidências</h1><p>Braskim · emitido em ${brData(hojeISO())} por ${escH(usuario.displayName||usuario.email)} · ${ok} de ${aplic.length} itens aplicáveis com evidência. Diagnóstico interno, não é certificado de conformidade.</p><table><thead><tr><th>Item</th><th>Exigência</th><th>Situação</th><th>Evidências</th><th>Responsável</th></tr></thead><tbody>${linhas}</tbody></table><script>setTimeout(()=>print(),300)<\/script></body></html>`); w.document.close(); };
+  const novoItem=()=>{ const b=bloco||"B"; const n=Math.max(0,...itens.filter(i=>i.bloco===b).map(i=>Number(i.id.split(".")[1])||0))+1; setItem({id:b+"."+n,bloco:b,texto:"",custom:true,novo:true}); };
+  return <div>
+    <Titulo t="GRO / PGR — NR-01" sub="Checklist da norma com a evidência de cada item. Só conta como atendido o item com evidência. É um diagnóstico interno, não um certificado.">
+      <Btn tipo="sec" onClick={exportar}>Exportar para fiscalização</Btn>{pode&&<Btn onClick={novoItem}>+ Incluir item</Btn>}</Titulo>
+    <div className="flex flex-wrap items-center gap-2 mb-4"><Filtro on={!bloco} onClick={()=>setBloco("")}>Todos · {ok}/{aplic.length}</Filtro>
+      {BLOCOS.map(([b,n])=><Filtro key={b} on={bloco===b} onClick={()=>setBloco(b)}><span title={n}>{b} · {conta(b)}</span></Filtro>)}<span className="flex-1"/>
+      <Sel rot="Situação" value={sit} onChange={setSit}><option value="">Todas as situações</option>{Object.entries(ST_ITEM).map(([k,[n]])=><option key={k} value={k}>{n}</option>)}<option value="sem">Sem avaliação</option></Sel></div>
+    {BLOCOS.filter(([b])=>vis.some(i=>i.bloco===b)).map(([b,nome])=>{ const l=vis.filter(i=>i.bloco===b);
+      return <section key={b} className="bg-white border border-slate-200 rounded-2xl mb-4 overflow-hidden">
+        <div className="px-5 py-3.5 border-b border-slate-100 flex items-baseline gap-3"><h2 className="font-bold">{b}. {nome}</h2><span className="text-xs text-slate-500">{conta(b)} atendidos</span></div>
+        <div className="overflow-x-auto"><table className="w-full text-sm min-w-[820px]"><thead><tr className="text-left text-[11px] uppercase tracking-wide text-slate-500"><th className="px-5 py-2 w-14">Item</th><th className="py-2">Exigência</th><th className="px-3">Situação</th><th className="px-3">Evidência</th><th className="px-3">Responsável</th><th className="px-3 pr-5">Prazo</th></tr></thead>
+        <tbody>{l.map(i=>{ const ev=i.evidencias||[]; return <tr key={i.id} onClick={()=>setItem(i)} className="border-t border-slate-100 cursor-pointer hover:bg-slate-50">
+          <td className="px-5 py-2.5 font-semibold text-slate-500 align-top">{i.id}</td><td className="py-2.5 align-top">{i.texto}{i.custom&&<span className="ml-1.5 text-[11px] text-slate-400">incluído</span>}</td>
+          <td className="px-3 align-top">{i.status?<Chip cls={ST_ITEM[i.status][1]}>{ST_ITEM[i.status][0]}</Chip>:<Chip cls="bg-slate-100 text-slate-500">Sem avaliação</Chip>}</td>
+          <td className="px-3 align-top text-slate-600 max-w-[240px]">{ev.length?<span className="line-clamp-2">{ev[ev.length-1].descricao||ev[ev.length-1].nomeArquivo}{ev.length>1&&<span className="text-slate-400"> +{ev.length-1}</span>}</span>:<span className="text-slate-400">sem evidência</span>}</td>
+          <td className="px-3 align-top text-slate-600">{i.responsavel||"—"}</td><td className="px-3 pr-5 align-top">{i.status==="ok"||i.status==="na"?<span className="text-slate-400">—</span>:<PrazoTxt iso={i.prazo}/>}</td></tr>; })}</tbody></table></div></section>; })}
+    <p className="text-xs text-slate-500">A evidência pode ser um link do app Procedimentos ou do Google Drive (PGR, PCMSO, ordem de serviço), um registro deste módulo ou um arquivo enviado. A lista base pode ser ajustada com a medicina do trabalho: marque "Não se aplica" ou inclua itens.</p>
+    {item&&<ItemModal i0={item} D={D} pode={pode} db={db} usuario={usuario} notify={notify} onClose={()=>setItem(null)}/>}
+  </div>;
+}
+function ItemModal({i0,D,pode,db,usuario,notify,onClose}){
+  const [f,setF]=useState({status:i0.status||"",responsavel:i0.responsavel||"",prazo:i0.prazo||"",obs:i0.obs||"",texto:i0.texto||"",evidencias:i0.evidencias||[]});
+  const salvar=async()=>{ if(i0.custom&&!f.texto.trim()) return notify("Descreva a exigência.");
+    if(f.status==="ok"&&!f.evidencias.length) return notify("Para marcar como atendido, adicione ao menos uma evidência.");
+    const dados={status:f.status,responsavel:f.responsavel.trim(),prazo:f.prazo,obs:f.obs,evidencias:f.evidencias,atualizadoEm:agoraISO(),atualizadoPor:usuario.email,atualizadoPorNome:usuario.displayName||usuario.email};
+    if(i0.custom) Object.assign(dados,{custom:true,bloco:i0.bloco,texto:f.texto.trim()});
+    await db.collection("sst_nr01").doc(i0.id).set(dados,{merge:true}); notify("Item salvo ✓"); onClose(); };
+  const excluir=async()=>{ if(!confirm("Excluir este item incluído?")) return; await db.collection("sst_nr01").doc(i0.id).delete(); notify("Item excluído."); onClose(); };
+  const bl=BLOCOS.find(b=>b[0]===i0.bloco);
+  return <Modal largo titulo={"Item "+i0.id+" · "+(bl?bl[1]:"")} onClose={onClose} rodape={pode?<>{i0.custom&&!i0.novo&&<Btn tipo="perigo" onClick={excluir}>Excluir item</Btn>}<span className="flex-1"/><Btn tipo="fant" onClick={onClose}>Cancelar</Btn><Btn onClick={salvar}>Salvar</Btn></>:<Btn tipo="fant" onClick={onClose}>Fechar</Btn>}>
+    {i0.custom&&pode?<Campo rot="Exigência"><textarea rows={2} value={f.texto} onChange={e=>setF({...f,texto:e.target.value})} className={txa}/></Campo>:<p className="text-[15px] font-medium">{i0.texto}</p>}
+    <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+      <Campo rot="Situação"><select disabled={!pode} value={f.status} onChange={e=>setF({...f,status:e.target.value})} className={inp}><option value="">Sem avaliação</option>{Object.entries(ST_ITEM).map(([k,[n]])=><option key={k} value={k}>{n}</option>)}</select></Campo>
+      <Campo rot="Responsável"><CampoPessoa id="dl-item" value={f.responsavel} onChange={v=>setF({...f,responsavel:v})} pessoas={pessoasDe(D)}/></Campo>
+      <Campo rot="Prazo para atender"><input type="date" disabled={!pode} value={f.prazo} onChange={e=>setF({...f,prazo:e.target.value})} className={inp}/></Campo></div>
+    <Campo rot="Observações"><textarea rows={2} disabled={!pode} value={f.obs} onChange={e=>setF({...f,obs:e.target.value})} className={txa} placeholder="O que falta, como foi atendido…"/></Campo>
+    <div><Rotulo>Evidências</Rotulo><div className="mt-1 space-y-2"><ListaEvid lista={f.evidencias} db={db} onRemover={pode?i=>setF({...f,evidencias:f.evidencias.filter((_,j)=>j!==i)}):null}/>
+      {pode&&<NovaEvid db={db} usuario={usuario} onAdd={e=>setF(x=>({...x,evidencias:[...x.evidencias,e],status:x.status||"ok"}))}/>}</div></div>
+    {i0.atualizadoEm&&<p className="text-[11px] text-slate-400">Atualizado em {brData(i0.atualizadoEm)} por {i0.atualizadoPorNome||i0.atualizadoPor}</p>}
+  </Modal>;
+}
+
+// =====================================================================
+// INVENTÁRIO DE RISCOS (também usado para Riscos psicossociais e Ergonomia)
+// =====================================================================
+const FATORES_PSI=["Sobrecarga de trabalho","Pressão excessiva por resultados","Jornadas prolongadas","Falta de autonomia","Falta de clareza de papéis","Assédio moral","Assédio sexual","Conflitos interpessoais","Falta de apoio da liderança","Falta de reconhecimento","Comunicação deficiente","Insegurança no emprego","Mudanças organizacionais mal conduzidas","Trabalho isolado"];
+function TelaInventario({D,pode,db,usuario,notify,ir,cat,abrir,limparAbrir}){
+  const mz=matrizDe(D); const [fSetor,setFSetor]=useState(""), [fCat,setFCat]=useState(cat||""), [fNiv,setFNiv]=useState(""), [cel,setCel]=useState(null), [busca,setBusca]=useState(""), [edit,setEdit]=useState(null);
+  useEffect(()=>{ setFCat(cat||""); setCel(null); },[cat]);
+  useEffect(()=>{ if(abrir&&abrir.tipo==="risco"){ const r=D.riscos.find(x=>x.id===abrir.id); if(r) setEdit(r); limparAbrir(); } },[abrir]);
+  const base=D.riscos.filter(r=>r.ativo!==false&&(!fCat||r.categoria===fCat));
+  const vis=base.filter(r=>(!fSetor||r.setor===fSetor)&&(!fNiv||nivelDe(r.prob,r.sev,mz)===fNiv)&&(!cel||(Number(r.prob)===cel[0]&&Number(r.sev)===cel[1]))&&(!busca||norm([r.perigo,r.fonte,r.danos,r.ghe].join(" ")).includes(norm(busca))))
+    .sort((a,b)=>(Number(b.prob)*Number(b.sev)||0)-(Number(a.prob)*Number(a.sev)||0));
+  const setores=[...new Set([...D.departamentos,...D.riscos.map(r=>r.setor).filter(Boolean)])].sort((a,b)=>a.localeCompare(b,"pt-BR"));
+  const acoesDe=id=>D.acoes.filter(a=>a.riscoId===id&&a.status!=="can");
+  const titulo=cat==="psi"?"Riscos psicossociais":cat==="erg"?"Ergonomia — NR-17":"Inventário de riscos";
+  const sub=cat==="psi"?"Fatores de risco psicossociais relacionados ao trabalho, avaliados como os demais riscos do inventário. Ao ouvir os trabalhadores, preserve o anonimato: não mostre resultados de grupos muito pequenos.":
+    cat==="erg"?"Riscos ergonômicos do inventário. A AEP e a AET ficam em Documentos e laudos.":"Perigos, avaliação e classificação dos riscos por setor e grupo de exposição. Use a mesma matriz do PGR da medicina do trabalho.";
+  const exportar=()=>baixarCSV("inventario-riscos.csv",[["Estabelecimento","Setor","GHE","Categoria","Perigo/fator","Fonte ou circunstância","Possíveis danos","Controles existentes","Probabilidade","Severidade","Nível","Origem","Avaliado em","Ações"],
+    ...vis.map(r=>[r.estab,r.setor,r.ghe,(CAT_RISCO[r.categoria]||[""])[0],r.perigo,r.fonte,r.danos,r.controles,r.prob?mz.prob[r.prob-1]:"",r.sev?mz.sev[r.sev-1]:"",(NIVEL[nivelDe(r.prob,r.sev,mz)]||["—"])[0],r.origemAval,brData(r.avaliadoEm),acoesDe(r.id).length])]);
+  return <div>
+    <Titulo t={titulo} sub={sub}><Btn tipo="sec" onClick={exportar}>Exportar</Btn>{pode&&<Btn onClick={()=>setEdit({categoria:cat||""})}>+ Risco</Btn>}</Titulo>
+    <div className="flex flex-wrap gap-4 items-start mb-4">
+      <Card className="flex-[0_1_420px]" titulo="Matriz de riscos" sub="Probabilidade × severidade. Clique numa célula para filtrar.">
+        <div className="flex gap-2"><div className="flex flex-col justify-between py-1 text-[10px] text-slate-500 [writing-mode:vertical-rl] rotate-180 text-center">Probabilidade</div>
+        <div className="flex-1"><div className="grid grid-cols-[70px_repeat(5,1fr)] gap-1">
+          {[5,4,3,2,1].map(p=><React.Fragment key={p}><div className="text-[10px] text-slate-500 leading-tight flex items-center">{mz.prob[p-1]}</div>
+            {[1,2,3,4,5].map(s=>{ const n=nivelDe(p,s,mz); const q=base.filter(r=>Number(r.prob)===p&&Number(r.sev)===s).length; const sel=cel&&cel[0]===p&&cel[1]===s;
+              return <button key={s} onClick={()=>setCel(sel?null:[p,s])} aria-label={`${mz.prob[p-1]} × ${mz.sev[s-1]}: ${q} riscos`} className={"h-10 rounded-md text-sm font-bold "+(sel?"ring-2 ring-navy":"")} style={{background:NIVEL[n][2],color:q?"#0f172a":"rgba(15,23,42,.25)"}}>{q||"·"}</button>; })}</React.Fragment>)}
+          <div/>{mz.sev.map((s,i)=><div key={i} className="text-[10px] text-slate-500 text-center leading-tight">{s}</div>)}</div>
+          <div className="text-[10px] text-slate-500 text-center mt-1">Severidade</div></div></div></Card>
+      <Card className="flex-[1_1_300px]" titulo="Resumo">
+        <div className="grid grid-cols-2 gap-2">{Object.entries(NIVEL).reverse().map(([k,[n,cls]])=>{ const q=base.filter(r=>nivelDe(r.prob,r.sev,mz)===k).length;
+          return <button key={k} onClick={()=>setFNiv(fNiv===k?"":k)} className={"text-left rounded-xl border p-3 "+(fNiv===k?"border-navy":"border-slate-200 hover:bg-slate-50")}><Chip cls={cls}>{n}</Chip><div className="text-2xl font-bold mt-1">{q}</div></button>; })}</div>
+        <p className="text-xs text-slate-500 mt-3">{base.length} riscos · {base.filter(r=>["alto","crit"].includes(nivelDe(r.prob,r.sev,mz))&&!acoesDe(r.id).length).length} altos ou críticos sem ação vinculada</p>
+        {cat==="psi"&&<p className="text-xs text-slate-500 mt-2">O questionário psicossocial anônimo entra na próxima fase.</p>}</Card></div>
+    <div className="flex flex-wrap items-center gap-2 mb-3">
+      {!cat&&<><Filtro on={!fCat} onClick={()=>setFCat("")}>Todas</Filtro>{Object.entries(CAT_RISCO).map(([k,[n,c]])=><Filtro key={k} on={fCat===k} onClick={()=>setFCat(k)}><span className="inline-flex items-center gap-1.5"><span className="w-2 h-2 rounded-full" style={{background:c}}/>{n}</span></Filtro>)}</>}
+      <span className="flex-1"/><input aria-label="Buscar" value={busca} onChange={e=>setBusca(e.target.value)} placeholder="Buscar perigo…" className="h-8 px-3 rounded-lg border border-slate-200 text-[13px] w-48"/>
+      <Sel rot="Setor" value={fSetor} onChange={setFSetor}><option value="">Setor: todos</option>{setores.map(s=><option key={s}>{s}</option>)}</Sel>
+      {(cel||fNiv)&&<Btn tipo="fant" peq onClick={()=>{ setCel(null); setFNiv(""); }}>Limpar filtro da matriz</Btn>}</div>
+    <section className="bg-white border border-slate-200 rounded-2xl overflow-x-auto">
+      {vis.length===0?<Vazio>{base.length?"Nenhum risco com esses filtros.":"Nenhum risco cadastrado. Comece pelos riscos do PGR da medicina do trabalho."}</Vazio>:
+      <table className="w-full text-sm min-w-[860px]"><thead><tr className="text-left text-[11px] uppercase tracking-wide text-slate-500"><th className="px-5 py-2.5">Perigo / fator de risco</th><th className="px-3">Categoria</th><th className="px-3">Setor · GHE</th><th className="px-3">P × S</th><th className="px-3">Nível</th><th className="px-3 pr-5">Ações</th></tr></thead>
+      <tbody>{vis.map(r=>{ const n=nivelDe(r.prob,r.sev,mz); const ac=acoesDe(r.id); return <tr key={r.id} onClick={()=>setEdit(r)} className="border-t border-slate-100 cursor-pointer hover:bg-slate-50">
+        <td className="px-5 py-2.5"><div className="font-semibold">{r.perigo}</div><div className="text-xs text-slate-500 line-clamp-1">{[r.fonte,r.danos&&"Danos: "+r.danos].filter(Boolean).join(" · ")}</div></td>
+        <td className="px-3">{r.categoria&&<span className="inline-flex items-center gap-1.5 text-[13px]"><span className="w-2 h-2 rounded-full" style={{background:CAT_RISCO[r.categoria][1]}}/>{CAT_RISCO[r.categoria][0]}</span>}</td>
+        <td className="px-3 text-slate-600">{r.setor||"—"}{r.ghe&&<div className="text-xs text-slate-400">{r.ghe}</div>}</td>
+        <td className="px-3 text-slate-600 whitespace-nowrap">{r.prob&&r.sev?`${r.prob} × ${r.sev} = ${r.prob*r.sev}`:"—"}</td><td className="px-3"><NivelChip n={n}/></td>
+        <td className="px-3 pr-5">{ac.length?<button onClick={e=>{ e.stopPropagation(); ir("acoes",{tipo:"risco",id:r.id}); }} className="text-brand underline text-[13px]">{ac.length} {ac.length===1?"ação":"ações"}</button>:(n==="alto"||n==="crit")?<Chip cls="bg-red-50 text-red-700">sem ação</Chip>:<span className="text-slate-400">—</span>}</td></tr>; })}</tbody></table>}</section>
+    {edit&&<RiscoModal r0={edit} D={D} pode={pode} db={db} usuario={usuario} notify={notify} ir={ir} onClose={()=>setEdit(null)}/>}
+  </div>;
+}
+function RiscoModal({r0,D,pode,db,usuario,notify,ir,onClose}){
+  const mz=matrizDe(D); const estabs=(D.geral.estabelecimentos||[]);
+  const [f,setF]=useState({estab:estabs.length===1?estabs[0].nome:"",setor:"",ghe:"",categoria:"",perigo:"",fonte:"",danos:"",controles:"",prob:"",sev:"",origemAval:"PGR da medicina do trabalho",avaliadoEm:hojeISO(),obs:"",...r0});
+  const n=nivelDe(f.prob,f.sev,mz); const ghes=D.ghe.filter(g=>(!f.estab||!g.estab||g.estab===f.estab)&&(!f.setor||!g.setor||g.setor===f.setor));
+  const salvar=async(depois)=>{ if(!f.perigo.trim()) return notify("Descreva o perigo ou fator de risco."); if(!f.categoria) return notify("Escolha a categoria.");
+    const dados={estab:f.estab||"",setor:f.setor||"",ghe:f.ghe||"",categoria:f.categoria,perigo:f.perigo.trim(),fonte:f.fonte||"",danos:f.danos||"",controles:f.controles||"",prob:Number(f.prob)||0,sev:Number(f.sev)||0,origemAval:f.origemAval||"",avaliadoEm:f.avaliadoEm||"",obs:f.obs||"",ativo:true,atualizadoEm:agoraISO(),atualizadoPor:usuario.email};
+    let id=r0.id; const hist={em:agoraISO(),por:usuario.displayName||usuario.email,prob:dados.prob,sev:dados.sev};
+    if(id){ const mudou=Number(r0.prob)!==dados.prob||Number(r0.sev)!==dados.sev; await db.collection("sst_riscos").doc(id).set({...dados,...(mudou?{historico:[...(r0.historico||[]),hist]}:{})},{merge:true}); }
+    else { const ref=await db.collection("sst_riscos").add({...dados,historico:[hist],criadoEm:agoraISO(),criadoPor:usuario.email}); id=ref.id; }
+    notify("Risco salvo ✓"); onClose(); if(depois==="acao") ir("acoes",{tipo:"nova",riscoId:id}); };
+  const desativar=async()=>{ if(!confirm("Retirar este risco do inventário? O histórico fica guardado.")) return; await db.collection("sst_riscos").doc(r0.id).set({ativo:false,desativadoEm:agoraISO(),desativadoPor:usuario.email},{merge:true}); notify("Risco retirado do inventário."); onClose(); };
+  const dis=!pode;
+  return <Modal largo titulo={r0.id?"Risco do inventário":"Novo risco"} onClose={onClose} rodape={pode?<>{r0.id&&<Btn tipo="perigo" onClick={desativar}>Retirar do inventário</Btn>}<span className="flex-1"/><Btn tipo="fant" onClick={onClose}>Cancelar</Btn><Btn tipo="sec" onClick={()=>salvar("acao")}>Salvar e criar ação</Btn><Btn onClick={()=>salvar()}>Salvar</Btn></>:<Btn tipo="fant" onClick={onClose}>Fechar</Btn>}>
+    <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+      <Campo rot="Estabelecimento"><select disabled={dis} value={f.estab} onChange={e=>setF({...f,estab:e.target.value})} className={inp}><option value="">—</option>{estabs.map(e=><option key={e.nome}>{e.nome}</option>)}</select></Campo>
+      <Campo rot="Setor"><select disabled={dis} value={f.setor} onChange={e=>setF({...f,setor:e.target.value})} className={inp}><option value="">—</option>{[...new Set([...D.departamentos,f.setor].filter(Boolean))].map(s=><option key={s}>{s}</option>)}</select></Campo>
+      <Campo rot="Grupo de exposição (GHE)"><select disabled={dis} value={f.ghe} onChange={e=>setF({...f,ghe:e.target.value})} className={inp}><option value="">—</option>{[...new Set([...ghes.map(g=>g.nome),f.ghe].filter(Boolean))].map(g=><option key={g}>{g}</option>)}</select></Campo></div>
+    <div className="flex flex-wrap gap-1.5">{Object.entries(CAT_RISCO).map(([k,[nm,c]])=><button key={k} disabled={dis} onClick={()=>setF({...f,categoria:k})} aria-pressed={f.categoria===k} className={"h-8 px-3 rounded-full text-[13px] border inline-flex items-center gap-1.5 "+(f.categoria===k?"border-navy bg-navy text-white":"border-slate-200 bg-white")}><span className="w-2 h-2 rounded-full" style={{background:c}}/>{nm}</button>)}</div>
+    <Campo rot={f.categoria==="psi"?"Fator de risco psicossocial":"Perigo"}><input list="dl-psi" disabled={dis} value={f.perigo} onChange={e=>setF({...f,perigo:e.target.value})} className={inp} placeholder={f.categoria==="psi"?"Ex.: Sobrecarga de trabalho no fechamento do mês":"Ex.: Contato com ácido sulfônico na diluição"}/>{f.categoria==="psi"&&<datalist id="dl-psi">{FATORES_PSI.map(x=><option key={x} value={x}/>)}</datalist>}</Campo>
+    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3"><Campo rot="Fonte ou circunstância"><textarea rows={2} disabled={dis} value={f.fonte} onChange={e=>setF({...f,fonte:e.target.value})} className={txa}/></Campo>
+      <Campo rot="Possíveis lesões ou agravos"><textarea rows={2} disabled={dis} value={f.danos} onChange={e=>setF({...f,danos:e.target.value})} className={txa}/></Campo></div>
+    <Campo rot="Controles existentes"><textarea rows={2} disabled={dis} value={f.controles} onChange={e=>setF({...f,controles:e.target.value})} className={txa} placeholder="O que já existe hoje (EPC, procedimento, EPI…)"/></Campo>
+    <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 items-end">
+      <Campo rot="Probabilidade"><select disabled={dis} value={f.prob} onChange={e=>setF({...f,prob:e.target.value})} className={inp}><option value="">—</option>{mz.prob.map((p,i)=><option key={i} value={i+1}>{i+1} · {p}</option>)}</select></Campo>
+      <Campo rot="Severidade"><select disabled={dis} value={f.sev} onChange={e=>setF({...f,sev:e.target.value})} className={inp}><option value="">—</option>{mz.sev.map((p,i)=><option key={i} value={i+1}>{i+1} · {p}</option>)}</select></Campo>
+      <div className="pb-2"><Rotulo>Nível</Rotulo><div className="mt-1"><NivelChip n={n}/></div></div></div>
+    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3"><Campo rot="Avaliação feita por"><input list="dl-orig" disabled={dis} value={f.origemAval} onChange={e=>setF({...f,origemAval:e.target.value})} className={inp}/><datalist id="dl-orig"><option value="PGR da medicina do trabalho"/><option value="Avaliação interna"/><option value="Inspeção"/><option value="CIPA"/></datalist></Campo>
+      <Campo rot="Data da avaliação"><input type="date" disabled={dis} value={f.avaliadoEm} onChange={e=>setF({...f,avaliadoEm:e.target.value})} className={inp}/></Campo></div>
+    <Campo rot="Observações"><textarea rows={2} disabled={dis} value={f.obs} onChange={e=>setF({...f,obs:e.target.value})} className={txa}/></Campo>
+    {(r0.historico||[]).length>1&&<div><Rotulo>Histórico da avaliação</Rotulo><ul className="mt-1 text-xs text-slate-600 space-y-0.5">{r0.historico.slice().reverse().map((h,i)=><li key={i}>{brData(h.em)} · {h.por} · {h.prob&&h.sev?`${h.prob} × ${h.sev} (${NIVEL[nivelDe(h.prob,h.sev,mz)][0]})`:"sem avaliação"}</li>)}</ul></div>}
+  </Modal>;
+}
+
+// =====================================================================
+// PLANO DE AÇÃO
+// =====================================================================
+function TelaAcoes({D,pode,db,usuario,notify,abrir,limparAbrir}){
+  const mz=matrizDe(D); const [fOrig,setFOrig]=useState(""), [fSt,setFSt]=useState("abertas"), [fResp,setFResp]=useState(""), [fRisco,setFRisco]=useState(""), [sel,setSel]=useState(null), [edit,setEdit]=useState(null), [efi,setEfi]=useState(null);
+  useEffect(()=>{ if(!abrir) return;
+    if(abrir.tipo==="acao"){ setSel(abrir.id); setFSt(""); }
+    if(abrir.tipo==="risco"){ setFRisco(abrir.id); setFSt(""); }
+    if(abrir.tipo==="nova"){ const r=D.riscos.find(x=>x.id===abrir.riscoId); setEdit({riscoId:abrir.riscoId,origem:r?(r.categoria==="psi"?"psi":r.categoria==="erg"?"erg":"inv"):"inv",setor:r?r.setor:""}); }
+    limparAbrir(); },[abrir]);
+  const todas=D.acoes; const st=a=>statusAcao(a);
+  const vis=todas.filter(a=>(!fOrig||a.origem===fOrig)&&(!fResp||a.responsavel===fResp)&&(!fRisco||a.riscoId===fRisco)&&
+    (fSt==="abertas"?acaoAberta(a):fSt==="atr"?st(a)==="atr":fSt?a.status===fSt:true))
+    .sort((a,b)=>({atr:0,and:1,nao:2,con:3,efi:4,can:5}[st(a)]-({atr:0,and:1,nao:2,con:3,efi:4,can:5}[st(b)]))||String(a.prazo||"9").localeCompare(String(b.prazo||"9")));
+  const resps=[...new Set(todas.map(a=>a.responsavel).filter(Boolean))].sort();
+  const aSel=todas.find(a=>a.id===sel);
+  const ano=hojeISO().slice(0,4);
+  const exportar=()=>baixarCSV("plano-de-acao-sst.csv",[["Ação","O que será feito","Origem","Risco","Tipo de medida","Setor","Responsável","Prazo","Custo previsto","Status","Concluída em","Eficácia"],
+    ...vis.map(a=>{ const r=D.riscos.find(x=>x.id===a.riscoId); return [a.titulo,a.oque,(ORIGENS.find(o=>o[0]===a.origem)||["",""])[1],r?r.perigo:"",(MEDIDAS.find(m=>m[0]===a.medida)||["",""])[1],a.setor,a.responsavel,brData(a.prazo),a.custo!=null?a.custo:"",ST_ACAO[st(a)][0],brData(a.concluidaEm),a.eficaciaResultado||""]; })]);
+  return <div>
+    <Titulo t="Plano de ação" sub="Medidas de prevenção de todos os riscos e pendências, com verificação de eficácia."><Btn tipo="sec" onClick={exportar}>Exportar</Btn>{pode&&<Btn onClick={()=>setEdit({origem:"inv"})}>+ Nova ação</Btn>}</Titulo>
+    <div className="grid grid-cols-2 lg:grid-cols-4 gap-3.5 mb-4">
+      <Kpi rot="Em andamento" v={todas.filter(acaoAberta).length} sub={`de ${todas.filter(a=>String(a.criadoEm||"").startsWith(ano)).length} ações criadas no ano`}/>
+      <Kpi rot="Atrasadas" v={todas.filter(a=>st(a)==="atr").length} sub="prazo vencido" cor="#991b1b"/>
+      <Kpi rot="Aguardando eficácia" v={todas.filter(a=>a.status==="con").length} sub="concluídas, falta verificar" cor="#92400e"/>
+      <Kpi rot="Eficazes" v={todas.filter(a=>a.status==="efi").length} sub="risco residual reavaliado" cor="#166534"/></div>
+    <div className="flex flex-wrap items-center gap-2 mb-3"><Filtro on={!fOrig} onClick={()=>setFOrig("")}>Origem: todas</Filtro>{ORIGENS.map(([k,n])=><Filtro key={k} on={fOrig===k} onClick={()=>setFOrig(k)}>{n}</Filtro>)}
+      <span className="flex-1"/>{fRisco&&<Btn tipo="fant" peq onClick={()=>setFRisco("")}>Só do risco selecionado ✕</Btn>}
+      {resps.length>0&&<Sel rot="Responsável" value={fResp} onChange={setFResp}><option value="">Responsável: todos</option>{resps.map(r=><option key={r}>{r}</option>)}</Sel>}
+      <Sel rot="Status" value={fSt} onChange={setFSt}><option value="abertas">Status: abertas</option><option value="atr">Atrasadas</option><option value="con">Aguardando eficácia</option><option value="efi">Eficazes</option><option value="can">Canceladas</option><option value="">Todas</option></Sel></div>
+    <div className="flex flex-wrap gap-4 items-start">
+      <section className="flex-[999_1_600px] min-w-0 bg-white border border-slate-200 rounded-2xl overflow-x-auto">
+        {vis.length===0?<Vazio>{todas.length?"Nenhuma ação com esses filtros.":"Nenhuma ação cadastrada. Crie a partir de um risco do inventário ou de um item da NR-01."}</Vazio>:
+        <table className="w-full text-sm min-w-[720px]"><thead><tr className="text-left text-[11px] uppercase tracking-wide text-slate-500"><th className="px-5 py-2.5">Ação</th><th className="px-3">Tipo de medida</th><th className="px-3">Responsável</th><th className="px-3">Prazo</th><th className="px-3 pr-5">Status</th></tr></thead>
+        <tbody>{vis.map(a=>{ const r=D.riscos.find(x=>x.id===a.riscoId); const s=st(a); return <tr key={a.id} onClick={()=>setSel(a.id)} className={"border-t border-slate-100 cursor-pointer "+(sel===a.id?"bg-indigo-50":"hover:bg-slate-50")}>
+          <td className="px-5 py-2.5"><div className="font-semibold">{a.titulo}</div><div className="text-xs text-slate-500">{[(ORIGENS.find(o=>o[0]===a.origem)||["","Outra"])[1],a.setor,r&&r.perigo].filter(Boolean).join(" · ")}</div></td>
+          <td className="px-3">{a.medida&&<Chip cls={a.medida==="epi"?"bg-amber-50 text-amber-800":["eli","sub","epc"].includes(a.medida)?"bg-indigo-50 text-indigo-800":"bg-slate-100 text-slate-700"}>{(MEDIDAS.find(m=>m[0]===a.medida)||["",""])[1].replace(" (proteção coletiva)","")}</Chip>}</td>
+          <td className="px-3 text-slate-600">{a.responsavel||"—"}</td><td className="px-3"><PrazoTxt iso={a.prazo} aberto={acaoAberta(a)}/></td><td className="px-3 pr-5"><Chip cls={ST_ACAO[s][1]}>{ST_ACAO[s][0]}</Chip></td></tr>; })}</tbody></table>}
+        <p className="px-5 py-3 text-xs text-slate-500 border-t border-slate-100">O tipo de medida segue a ordem da NR-01: eliminar ou substituir, proteção coletiva, medida administrativa ou organizacional e, por último, EPI.</p></section>
+      {aSel&&<AcaoDetalhe a={aSel} D={D} mz={mz} pode={pode} db={db} usuario={usuario} notify={notify} onEditar={()=>setEdit(aSel)} onEficacia={()=>setEfi(aSel)} onFechar={()=>setSel(null)}/>}</div>
+    {edit&&<AcaoModal a0={edit} D={D} db={db} usuario={usuario} notify={notify} onClose={()=>setEdit(null)} onCriada={id=>setSel(id)}/>}
+    {efi&&<EficaciaModal a={efi} D={D} mz={mz} db={db} usuario={usuario} notify={notify} onClose={()=>setEfi(null)}/>}
+  </div>;
+}
+function AcaoDetalhe({a,D,mz,pode,db,usuario,notify,onEditar,onEficacia,onFechar}){
+  const r=D.riscos.find(x=>x.id===a.riscoId); const s=statusAcao(a); const nAntes=r?nivelDe(a.riscoAntes?a.riscoAntes.prob:r.prob,a.riscoAntes?a.riscoAntes.sev:r.sev,mz):null;
+  const nRes=a.residual?nivelDe(a.residual.prob,a.residual.sev,mz):null;
+  const upd=async(dados,msg)=>{ await db.collection("sst_acoes").doc(a.id).set({...dados,atualizadoEm:agoraISO(),atualizadoPor:usuario.email,historico:[...(a.historico||[]),{em:agoraISO(),por:usuario.displayName||usuario.email,txt:msg}]},{merge:true}); notify(msg+" ✓"); };
+  const concluir=()=>{ if(!(a.evidencias||[]).length&&!confirm("A ação não tem evidência. Concluir mesmo assim?")) return;
+    upd({status:"con",concluidaEm:hojeISO(),eficaciaPrevista:addMeses(hojeISO(),1),riscoAntes:a.riscoAntes||(r?{prob:r.prob,sev:r.sev}:null)},"Ação concluída"); };
+  const Linha=({rot,children})=><div className="py-2 border-t border-slate-100"><Rotulo>{rot}</Rotulo><div className="text-[13px] mt-0.5">{children}</div></div>;
+  return <aside className="flex-[1_1_340px] bg-white border border-slate-200 rounded-2xl p-5 lg:sticky lg:top-4">
+    <div className="flex items-start gap-2"><h2 className="flex-1 font-bold text-[15px]">{a.titulo}</h2><Chip cls={ST_ACAO[s][1]}>{ST_ACAO[s][0]}</Chip><button onClick={onFechar} aria-label="Fechar detalhe" className="text-slate-400 hover:text-slate-700"><IcX/></button></div>
+    {r&&<Linha rot="Risco de origem">{r.perigo}{(r.setor||r.ghe)&&<span className="text-slate-500"> — {[r.setor,r.ghe].filter(Boolean).join(" · ")}</span>}</Linha>}
+    {a.nr01&&<Linha rot="Item NR-01">{a.nr01}</Linha>}
+    {a.oque&&<Linha rot="O que será feito"><span className="whitespace-pre-line">{a.oque}</span></Linha>}
+    <Linha rot="Responsável · prazo">{a.responsavel||"—"} · {a.prazo?brData(a.prazo):"sem prazo"}{s==="atr"&&<span className="text-red-700"> ({-diasAte(a.prazo)} dias de atraso)</span>}</Linha>
+    {a.custo!=null&&a.custo!==""&&<Linha rot="Custo previsto">{fmtReal(a.custo)}</Linha>}
+    {r&&<Linha rot="Risco"><span className="inline-flex flex-wrap items-center gap-2"><NivelChip n={nAntes}/><span className="text-slate-500">antes</span><span className="text-slate-400">→</span>{nRes?<NivelChip n={nRes}/>:<Chip cls="bg-slate-100 text-slate-500">a reavaliar</Chip>}<span className="text-slate-500">residual</span></span></Linha>}
+    <Linha rot="Verificação de eficácia">{a.eficaciaResultado?<><b className={a.eficaciaResultado==="eficaz"?"text-green-700":"text-red-700"}>{a.eficaciaResultado==="eficaz"?"Eficaz":"Ineficaz"}</b> em {brData(a.eficaciaEm)}{a.eficaciaObs&&<div className="text-slate-600">{a.eficaciaObs}</div>}</>:<span className="text-slate-600">{a.eficaciaPlano||"Defina como a eficácia será verificada."}{a.status==="con"&&a.eficaciaPrevista&&<> Prevista para {brData(a.eficaciaPrevista)}.</>}</span>}</Linha>
+    <div className="py-2 border-t border-slate-100"><Rotulo>Evidências</Rotulo><div className="mt-1 space-y-2"><ListaEvid lista={a.evidencias} db={db} onRemover={pode?i=>upd({evidencias:(a.evidencias||[]).filter((_,j)=>j!==i)},"Evidência removida"):null}/>
+      {pode&&<NovaEvid compacto key={a.id} db={db} usuario={usuario} onAdd={e=>upd({evidencias:[...(a.evidencias||[]),e]},"Evidência anexada")}/>}</div></div>
+    {pode&&<div className="flex flex-wrap gap-2 pt-3 border-t border-slate-100">
+      <Btn tipo="fant" peq onClick={onEditar}>Editar</Btn>
+      {(a.status==="nao"||!a.status)&&<Btn tipo="sec" peq onClick={()=>upd({status:"and",iniciadaEm:hojeISO()},"Ação iniciada")}>Iniciar</Btn>}
+      {acaoAberta(a)&&<Btn peq onClick={concluir}>Concluir ação</Btn>}
+      {a.status==="con"&&<Btn peq onClick={onEficacia}>Verificar eficácia</Btn>}
+      {acaoAberta(a)&&<Btn tipo="perigo" peq onClick={()=>{ if(confirm("Cancelar esta ação?")) upd({status:"can"},"Ação cancelada"); }}>Cancelar</Btn>}</div>}
+    {(a.historico||[]).length>0&&<details className="mt-3 text-xs text-slate-500"><summary className="cursor-pointer">Histórico</summary><ul className="mt-1 space-y-0.5">{a.historico.slice().reverse().map((h,i)=><li key={i}>{brData(h.em)} · {h.por} · {h.txt}</li>)}</ul></details>}
+  </aside>;
+}
+function AcaoModal({a0,D,db,usuario,notify,onClose,onCriada}){
+  const [f,setF]=useState({titulo:"",oque:"",origem:"inv",riscoId:"",nr01:"",medida:"",setor:"",responsavel:"",prazo:"",custo:"",eficaciaPlano:"",...a0,custo:a0.custo==null?"":String(a0.custo).replace(".",",")});
+  const riscos=D.riscos.filter(r=>r.ativo!==false||r.id===f.riscoId).sort((a,b)=>String(a.perigo).localeCompare(String(b.perigo),"pt-BR"));
+  const salvar=async()=>{ if(!f.titulo.trim()) return notify("Dê um nome à ação."); if(!f.medida) return notify("Escolha o tipo de medida.");
+    const r=D.riscos.find(x=>x.id===f.riscoId);
+    const dados={titulo:f.titulo.trim(),oque:f.oque||"",origem:f.origem,riscoId:f.riscoId||"",nr01:f.nr01||"",medida:f.medida,setor:f.setor||(r?r.setor:"")||"",responsavel:(f.responsavel||"").trim(),prazo:f.prazo||"",custo:lerNum(f.custo),eficaciaPlano:f.eficaciaPlano||"",atualizadoEm:agoraISO(),atualizadoPor:usuario.email};
+    if(a0.id){ await db.collection("sst_acoes").doc(a0.id).set(dados,{merge:true}); notify("Ação salva ✓"); }
+    else { const ref=await db.collection("sst_acoes").add({...dados,status:"nao",evidencias:[],riscoAntes:r?{prob:r.prob,sev:r.sev}:null,historico:[{em:agoraISO(),por:usuario.displayName||usuario.email,txt:"Ação criada"}],criadoEm:agoraISO(),criadoPor:usuario.email}); notify("Ação criada ✓"); onCriada&&onCriada(ref.id); }
+    onClose(); };
+  return <Modal largo titulo={a0.id?"Editar ação":"Nova ação"} onClose={onClose} rodape={<><Btn tipo="fant" onClick={onClose}>Cancelar</Btn><Btn onClick={salvar}>Salvar</Btn></>}>
+    <Campo rot="Ação"><input value={f.titulo} onChange={e=>setF({...f,titulo:e.target.value})} className={inp} placeholder="Ex.: Instalar proteção na envasadora 3"/></Campo>
+    <Campo rot="O que será feito e como"><textarea rows={3} value={f.oque} onChange={e=>setF({...f,oque:e.target.value})} className={txa}/></Campo>
+    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+      <Campo rot="Origem"><select value={f.origem} onChange={e=>setF({...f,origem:e.target.value})} className={inp}>{ORIGENS.map(([k,n])=><option key={k} value={k}>{n}</option>)}</select></Campo>
+      <Campo rot="Tipo de medida" dica="Prefira eliminar ou proteger coletivamente; EPI por último."><select value={f.medida} onChange={e=>setF({...f,medida:e.target.value})} className={inp}><option value="">Escolha…</option>{MEDIDAS.map(([k,n])=><option key={k} value={k}>{n}</option>)}</select></Campo></div>
+    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+      <Campo rot="Risco do inventário (opcional)"><select value={f.riscoId} onChange={e=>setF({...f,riscoId:e.target.value})} className={inp}><option value="">—</option>{riscos.map(r=><option key={r.id} value={r.id}>{r.perigo}{r.setor?" · "+r.setor:""}</option>)}</select></Campo>
+      <Campo rot="Item da NR-01 (opcional)"><select value={f.nr01} onChange={e=>setF({...f,nr01:e.target.value})} className={inp}><option value="">—</option>{itensNr01(D).sort(ordemItem).map(i=><option key={i.id} value={i.id}>{i.id} · {i.texto.slice(0,70)}</option>)}</select></Campo></div>
+    <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+      <Campo rot="Responsável"><CampoPessoa id="dl-acao" value={f.responsavel} onChange={v=>setF({...f,responsavel:v})} pessoas={pessoasDe(D)}/></Campo>
+      <Campo rot="Prazo"><input type="date" value={f.prazo} onChange={e=>setF({...f,prazo:e.target.value})} className={inp}/></Campo>
+      <Campo rot="Custo previsto (R$)"><input value={f.custo} onChange={e=>setF({...f,custo:e.target.value})} inputMode="decimal" className={inp}/></Campo></div>
+    <Campo rot="Setor"><select value={f.setor} onChange={e=>setF({...f,setor:e.target.value})} className={inp}><option value="">—</option>{[...new Set([...D.departamentos,f.setor].filter(Boolean))].map(s=><option key={s}>{s}</option>)}</select></Campo>
+    <Campo rot="Como verificar a eficácia" dica="Ex.: inspeção em 30 dias, sem ocorrências; nova medição de ruído abaixo do limite."><textarea rows={2} value={f.eficaciaPlano} onChange={e=>setF({...f,eficaciaPlano:e.target.value})} className={txa}/></Campo>
+  </Modal>;
+}
+function EficaciaModal({a,D,mz,db,usuario,notify,onClose}){
+  const r=D.riscos.find(x=>x.id===a.riscoId);
+  const [f,setF]=useState({res:"eficaz",data:hojeISO(),obs:"",prob:r?String(r.prob||""):"",sev:r?String(r.sev||""):"",atualizar:true});
+  const salvar=async()=>{ const ok=f.res==="eficaz"; const residual=r&&f.prob&&f.sev?{prob:Number(f.prob),sev:Number(f.sev)}:null;
+    await db.collection("sst_acoes").doc(a.id).set({status:ok?"efi":"and",eficaciaResultado:f.res,eficaciaEm:f.data,eficaciaObs:f.obs,eficaciaPor:usuario.email,residual:ok?residual:null,
+      historico:[...(a.historico||[]),{em:agoraISO(),por:usuario.displayName||usuario.email,txt:ok?"Eficácia verificada: eficaz":"Eficácia verificada: ineficaz — ação reaberta"}],atualizadoEm:agoraISO(),atualizadoPor:usuario.email},{merge:true});
+    if(ok&&r&&residual&&f.atualizar&&(residual.prob!==Number(r.prob)||residual.sev!==Number(r.sev)))
+      await db.collection("sst_riscos").doc(r.id).set({prob:residual.prob,sev:residual.sev,avaliadoEm:f.data,origemAval:"Reavaliação após ação",historico:[...(r.historico||[]),{em:agoraISO(),por:usuario.displayName||usuario.email,prob:residual.prob,sev:residual.sev}],atualizadoEm:agoraISO(),atualizadoPor:usuario.email},{merge:true});
+    notify(ok?"Ação eficaz ✓":"Ação reaberta para nova medida"); onClose(); };
+  return <Modal titulo="Verificar eficácia" onClose={onClose} rodape={<><Btn tipo="fant" onClick={onClose}>Cancelar</Btn><Btn onClick={salvar}>Salvar</Btn></>}>
+    <p className="text-sm font-medium">{a.titulo}</p>{a.eficaciaPlano&&<p className="text-sm text-slate-600">Critério: {a.eficaciaPlano}</p>}
+    <div role="radiogroup" className="flex gap-2">{[["eficaz","Eficaz"],["ineficaz","Ineficaz"]].map(([k,n])=><button key={k} role="radio" aria-checked={f.res===k} onClick={()=>setF({...f,res:k})} className={"flex-1 h-10 rounded-xl border text-sm font-semibold "+(f.res===k?(k==="eficaz"?"bg-green-600 border-green-600 text-white":"bg-red-600 border-red-600 text-white"):"border-slate-300")}>{n}</button>)}</div>
+    <Campo rot="Verificada em"><input type="date" value={f.data} onChange={e=>setF({...f,data:e.target.value})} className={inp}/></Campo>
+    <Campo rot="Como foi verificada"><textarea rows={2} value={f.obs} onChange={e=>setF({...f,obs:e.target.value})} className={txa}/></Campo>
+    {f.res==="eficaz"&&r&&<div className="rounded-xl border border-slate-200 p-3 space-y-2"><Rotulo>Risco residual — {r.perigo}</Rotulo>
+      <div className="grid grid-cols-2 gap-2"><select aria-label="Probabilidade" value={f.prob} onChange={e=>setF({...f,prob:e.target.value})} className={inp}>{mz.prob.map((p,i)=><option key={i} value={i+1}>{i+1} · {p}</option>)}</select>
+        <select aria-label="Severidade" value={f.sev} onChange={e=>setF({...f,sev:e.target.value})} className={inp}>{mz.sev.map((p,i)=><option key={i} value={i+1}>{i+1} · {p}</option>)}</select></div>
+      <div className="flex items-center gap-2 text-sm">Nível residual: <NivelChip n={nivelDe(f.prob,f.sev,mz)}/></div>
+      <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={f.atualizar} onChange={e=>setF({...f,atualizar:e.target.checked})}/>Atualizar a avaliação do risco no inventário</label></div>}
+    {f.res==="ineficaz"&&<p className="text-sm text-slate-600">A ação volta para "Em andamento". Ajuste o que será feito e o prazo.</p>}
+  </Modal>;
+}
+
+// =====================================================================
+// DOCUMENTOS E LAUDOS (também usado para PCMSO)
+// =====================================================================
+function TelaDocs({D,pode,db,usuario,notify,abrir,limparAbrir,tipoFixo}){
+  const [fTipo,setFTipo]=useState(tipoFixo||""), [edit,setEdit]=useState(null), [det,setDet]=useState(null), [inat,setInat]=useState(false);
+  useEffect(()=>{ setFTipo(tipoFixo||""); },[tipoFixo]);
+  useEffect(()=>{ if(abrir&&abrir.tipo==="doc"){ setDet(abrir.id); limparAbrir(); } },[abrir]);
+  const tiposFixos=tipoFixo==="pcmso"?["pcmso","rel_pcmso"]:null;
+  const vis=D.docs.filter(d=>(inat||d.ativo!==false)&&(tiposFixos?tiposFixos.includes(d.tipo):(!fTipo||d.tipo===fTipo)))
+    .sort((a,b)=>TIPOS_DOC.findIndex(t=>t[0]===a.tipo)-TIPOS_DOC.findIndex(t=>t[0]===b.tipo)||String(a.titulo||"").localeCompare(String(b.titulo||""),"pt-BR"));
+  const situacao=d=>{ const v=vigenteDe(d); if(d.ativo===false) return ["Inativo","bg-slate-100 text-slate-400"]; if(!v) return ["Sem versão","bg-slate-100 text-slate-600"]; if(!v.validade) return ["Vigente","bg-green-100 text-green-800"];
+    const x=diasAte(v.validade); return x<0?["Vencido","bg-red-100 text-red-800"]:x<=antecedencia(D,"doc")?["Vence em "+x+" dias","bg-amber-100 text-amber-800"]:["Vigente","bg-green-100 text-green-800"]; };
+  const usados=[...new Set(D.docs.map(d=>d.tipo))];
+  const dDet=D.docs.find(d=>d.id===det);
+  return <div>
+    <Titulo t={tipoFixo==="pcmso"?"PCMSO":"Documentos e laudos"} sub={tipoFixo==="pcmso"?"Programa de Controle Médico de Saúde Ocupacional e relatórios analíticos, com versões e vencimentos.":"PGR, PCMSO, laudos e avaliações com todas as versões, quem elaborou e quando vence."}>
+      {pode&&<Btn onClick={()=>setEdit({tipo:tiposFixos?"pcmso":(fTipo||"pgr")})}>+ Documento</Btn>}</Titulo>
+    {!tipoFixo&&<div className="flex flex-wrap items-center gap-2 mb-3"><Filtro on={!fTipo} onClick={()=>setFTipo("")}>Todos</Filtro>{TIPOS_DOC.filter(t=>usados.includes(t[0])).map(([k,n])=><Filtro key={k} on={fTipo===k} onClick={()=>setFTipo(k)}>{n.split(" — ")[0]}</Filtro>)}
+      <span className="flex-1"/><label className="text-[13px] text-slate-600 flex items-center gap-1.5"><input type="checkbox" checked={inat} onChange={e=>setInat(e.target.checked)}/>Mostrar inativos</label></div>}
+    <section className="bg-white border border-slate-200 rounded-2xl overflow-x-auto">
+      {vis.length===0?<Vazio>Nenhum documento cadastrado. Comece pelo PGR e pelo PCMSO enviados pela medicina do trabalho.</Vazio>:
+      <table className="w-full text-sm min-w-[860px]"><thead><tr className="text-left text-[11px] uppercase tracking-wide text-slate-500"><th className="px-5 py-2.5">Documento</th><th className="px-3">Estabelecimento</th><th className="px-3">Versão vigente</th><th className="px-3">Validade</th><th className="px-3">Elaborado por</th><th className="px-3">Responsável</th><th className="px-3 pr-5">Situação</th></tr></thead>
+      <tbody>{vis.map(d=>{ const v=vigenteDe(d); const s=situacao(d); return <tr key={d.id} onClick={()=>setDet(d.id)} className="border-t border-slate-100 cursor-pointer hover:bg-slate-50">
+        <td className="px-5 py-2.5"><div className="font-semibold">{d.titulo||tipoDoc(d.tipo)[1]}</div><div className="text-xs text-slate-500">{tipoDoc(d.tipo)[1]}{(d.versoes||[]).length>1&&` · ${d.versoes.length} versões`}</div></td>
+        <td className="px-3 text-slate-600">{d.estab||"—"}</td><td className="px-3 whitespace-nowrap">{v?<>{v.rev||"—"} <span className="text-slate-500">de {brData(v.data)}</span></>:<span className="text-slate-400">—</span>}</td>
+        <td className="px-3">{v&&v.validade?<PrazoTxt iso={v.validade}/>:<span className="text-slate-400">—</span>}</td><td className="px-3 text-slate-600">{d.elaboradoPor||"—"}</td><td className="px-3 text-slate-600">{d.responsavel||"—"}</td>
+        <td className="px-3 pr-5"><Chip cls={s[1]}>{s[0]}</Chip></td></tr>; })}</tbody></table>}</section>
+    {edit&&<DocModal d0={edit} D={D} db={db} usuario={usuario} notify={notify} onClose={()=>setEdit(null)} onCriado={id=>setDet(id)}/>}
+    {dDet&&<DocDetalhe d={dDet} D={D} pode={pode} db={db} usuario={usuario} notify={notify} onEditar={()=>{ setEdit(dDet); setDet(null); }} onClose={()=>setDet(null)}/>}
+  </div>;
+}
+function DocModal({d0,D,db,usuario,notify,onClose,onCriado}){
+  const estabs=D.geral.estabelecimentos||[];
+  const [f,setF]=useState({tipo:"pgr",titulo:"",estab:estabs.length===1?estabs[0].nome:"",elaboradoPor:"",responsavel:"",obs:"",...d0});
+  const salvar=async()=>{ const dados={tipo:f.tipo,titulo:(f.titulo||"").trim()||tipoDoc(f.tipo)[1]+(f.estab?" — "+f.estab:""),estab:f.estab||"",elaboradoPor:(f.elaboradoPor||"").trim(),responsavel:(f.responsavel||"").trim(),obs:f.obs||"",atualizadoEm:agoraISO(),atualizadoPor:usuario.email};
+    if(d0.id){ await db.collection("sst_docs").doc(d0.id).set(dados,{merge:true}); notify("Documento salvo ✓"); onClose(); }
+    else { const r=await db.collection("sst_docs").add({...dados,ativo:true,versoes:[],criadoEm:agoraISO(),criadoPor:usuario.email}); notify("Documento criado. Agora cadastre a versão vigente ✓"); onClose(); onCriado&&onCriado(r.id); } };
+  return <Modal titulo={d0.id?"Editar documento":"Novo documento"} onClose={onClose} rodape={<><Btn tipo="fant" onClick={onClose}>Cancelar</Btn><Btn onClick={salvar}>Salvar</Btn></>}>
+    <Campo rot="Tipo"><select value={f.tipo} onChange={e=>setF({...f,tipo:e.target.value})} className={inp}>{TIPOS_DOC.map(([k,n])=><option key={k} value={k}>{n}</option>)}</select></Campo>
+    <Campo rot="Nome" dica="Em branco, usa o tipo e o estabelecimento."><input value={f.titulo} onChange={e=>setF({...f,titulo:e.target.value})} className={inp}/></Campo>
+    <Campo rot="Estabelecimento"><select value={f.estab} onChange={e=>setF({...f,estab:e.target.value})} className={inp}><option value="">Todos / não se aplica</option>{estabs.map(e=><option key={e.nome}>{e.nome}</option>)}</select></Campo>
+    <div className="grid grid-cols-2 gap-3"><Campo rot="Elaborado por"><input list="dl-elab" value={f.elaboradoPor} onChange={e=>setF({...f,elaboradoPor:e.target.value})} className={inp} placeholder="Ex.: empresa de medicina do trabalho"/><datalist id="dl-elab">{[...new Set(D.docs.map(x=>x.elaboradoPor).filter(Boolean))].map(x=><option key={x} value={x}/>)}</datalist></Campo>
+      <Campo rot="Responsável interno"><CampoPessoa id="dl-doc" value={f.responsavel} onChange={v=>setF({...f,responsavel:v})} pessoas={pessoasDe(D)}/></Campo></div>
+    <Campo rot="Observações"><textarea rows={2} value={f.obs} onChange={e=>setF({...f,obs:e.target.value})} className={txa}/></Campo>
+  </Modal>;
+}
+function DocDetalhe({d,D,pode,db,usuario,notify,onEditar,onClose}){
+  const meses=tipoDoc(d.tipo)[2]; const vs=(d.versoes||[]).slice().sort((a,b)=>String(b.data||"").localeCompare(String(a.data||"")));
+  const [nova,setNova]=useState(!vs.length&&pode); const [f,setF]=useState({rev:"",data:hojeISO(),validade:meses?addMeses(hojeISO(),meses):"",assinadoPor:"",obs:""}), [evid,setEvid]=useState([]);
+  const setData=v=>setF(x=>({...x,data:v,validade:meses?addMeses(v,meses):x.validade}));
+  const salvar=async()=>{ if(!f.data) return notify("Informe a data de emissão."); if(!evid.length&&!confirm("Salvar a versão sem link ou arquivo do documento?")) return;
+    const e0=evid[0]||{}; const v={rev:f.rev.trim()||("Rev. "+String((d.versoes||[]).length).padStart(2,"0")),data:f.data,validade:f.validade||"",assinadoPor:f.assinadoPor.trim(),obs:f.obs.trim(),link:e0.link||"",arquivoId:e0.arquivoId||"",nomeArquivo:e0.nomeArquivo||"",anexos:evid,por:usuario.email,porNome:usuario.displayName||usuario.email,em:agoraISO()};
+    await db.collection("sst_docs").doc(d.id).set({versoes:[...(d.versoes||[]),v],atualizadoEm:agoraISO(),atualizadoPor:usuario.email},{merge:true}); notify("Versão registrada ✓"); setNova(false); setEvid([]); };
+  const remover=async v=>{ if(!confirm("Excluir esta versão do histórico?")) return; await db.collection("sst_docs").doc(d.id).set({versoes:(d.versoes||[]).filter(x=>x.em!==v.em)},{merge:true}); notify("Versão excluída."); };
+  const ativar=async()=>{ await db.collection("sst_docs").doc(d.id).set({ativo:d.ativo===false},{merge:true}); notify(d.ativo===false?"Documento reativado.":"Documento desativado."); };
+  return <Modal largo titulo={d.titulo||tipoDoc(d.tipo)[1]} onClose={onClose} rodape={<>{pode&&<><Btn tipo="fant" onClick={ativar}>{d.ativo===false?"Reativar":"Desativar"}</Btn><Btn tipo="sec" onClick={onEditar}>Editar cadastro</Btn></>}<span className="flex-1"/>{pode&&!nova&&<Btn onClick={()=>setNova(true)}>+ Nova versão</Btn>}<Btn tipo="fant" onClick={onClose}>Fechar</Btn></>}>
+    <div className="text-sm text-slate-600">{[tipoDoc(d.tipo)[1],d.estab,d.elaboradoPor&&"Elaborado por "+d.elaboradoPor,d.responsavel&&"Responsável: "+d.responsavel].filter(Boolean).join(" · ")}</div>
+    {nova&&<div className="rounded-xl border border-indigo-200 bg-indigo-50/40 p-3 space-y-3"><Rotulo>Nova versão</Rotulo>
+      <div className="grid grid-cols-1 sm:grid-cols-3 gap-3"><Campo rot="Revisão"><input value={f.rev} onChange={e=>setF({...f,rev:e.target.value})} className={inp} placeholder="Ex.: Rev. 03"/></Campo>
+        <Campo rot="Data de emissão"><input type="date" value={f.data} onChange={e=>setData(e.target.value)} className={inp}/></Campo>
+        <Campo rot="Validade" dica={meses?`Sugerida: ${meses} meses`:"Em branco = sem vencimento"}><input type="date" value={f.validade} onChange={e=>setF({...f,validade:e.target.value})} className={inp}/></Campo></div>
+      <Campo rot="Assinado por (responsável técnico)"><input value={f.assinadoPor} onChange={e=>setF({...f,assinadoPor:e.target.value})} className={inp}/></Campo>
+      <Campo rot="O que mudou nesta versão"><textarea rows={2} value={f.obs} onChange={e=>setF({...f,obs:e.target.value})} className={txa}/></Campo>
+      <ListaEvid lista={evid} db={db} onRemover={i=>setEvid(evid.filter((_,j)=>j!==i))}/><NovaEvid db={db} usuario={usuario} onAdd={e=>setEvid([...evid,e])}/>
+      <div className="flex justify-end gap-2">{vs.length>0&&<Btn tipo="fant" peq onClick={()=>setNova(false)}>Cancelar</Btn>}<Btn peq onClick={salvar}>Registrar versão</Btn></div></div>}
+    <div><Rotulo>Versões</Rotulo>{vs.length===0?<p className="text-sm text-slate-400 mt-1">Nenhuma versão cadastrada.</p>:
+      <ul className="mt-1 divide-y divide-slate-100 border border-slate-200 rounded-xl">{vs.map((v,i)=><li key={v.em||i} className="px-3 py-2.5 text-sm">
+        <div className="flex flex-wrap items-center gap-2"><b>{v.rev}</b>{i===0&&<Chip cls="bg-green-100 text-green-800">vigente</Chip>}<span className="text-slate-600">emitida em {brData(v.data)}{v.validade?" · válida até "+brData(v.validade):""}</span><span className="flex-1"/>
+          {pode&&<button onClick={()=>remover(v)} aria-label="Excluir versão" className="text-slate-400 hover:text-red-600"><IcLixo/></button>}</div>
+        {(v.assinadoPor||v.obs)&&<div className="text-slate-600 mt-0.5">{[v.assinadoPor&&"Assinado por "+v.assinadoPor,v.obs].filter(Boolean).join(" · ")}</div>}
+        <div className="text-xs text-slate-500 mt-0.5">Registrada por {v.porNome} em {brData(v.em)}</div>
+        {(v.anexos||[]).length>0&&<div className="mt-1.5"><ListaEvid lista={v.anexos} db={db}/></div>}</li>)}</ul>}</div>
+  </Modal>;
+}
+
+// =====================================================================
+// CONFIGURAÇÕES (estabelecimentos, GHE, matriz de riscos)
+// =====================================================================
+function TelaConfig({D,db,usuario,notify}){
+  const g=D.geral; const mz=matrizDe(D);
+  const [estabs,setEstabs]=useState(g.estabelecimentos||[]), [ne,setNe]=useState({nome:"",cnpj:"",grau:""});
+  const [m,setM]=useState({prob:[...mz.prob],sev:[...mz.sev],mod:String(mz.lim.mod),alto:String(mz.lim.alto),crit:String(mz.lim.crit)}), [ghe,setGhe]=useState(null);
+  const salvarEstabs=async l=>{ setEstabs(l); await db.collection("sst_config").doc("geral").set({estabelecimentos:l,atualizadoEm:agoraISO(),atualizadoPor:usuario.email},{merge:true}); notify("Estabelecimentos salvos ✓"); };
+  const addEstab=()=>{ if(!ne.nome.trim()) return notify("Informe o nome."); if(estabs.some(e=>e.nome===ne.nome.trim())) return notify("Já existe um estabelecimento com esse nome."); salvarEstabs([...estabs,{nome:ne.nome.trim(),cnpj:ne.cnpj.trim(),grau:ne.grau}]); setNe({nome:"",cnpj:"",grau:""}); };
+  const salvarMatriz=async()=>{ const lim={mod:lerNum(m.mod),alto:lerNum(m.alto),crit:lerNum(m.crit)}; if(!(lim.mod>1&&lim.alto>lim.mod&&lim.crit>lim.alto&&lim.crit<=25)) return notify("Os limites precisam ser crescentes, entre 2 e 25.");
+    if(m.prob.some(x=>!x.trim())||m.sev.some(x=>!x.trim())) return notify("Preencha os cinco níveis de probabilidade e de severidade.");
+    await db.collection("sst_config").doc("geral").set({matriz:{prob:m.prob.map(x=>x.trim()),sev:m.sev.map(x=>x.trim()),lim},atualizadoEm:agoraISO(),atualizadoPor:usuario.email},{merge:true}); notify("Matriz salva ✓"); };
+  return <div className="max-w-4xl space-y-4">
+    <Titulo t="Configurações" sub="Estabelecimentos, grupos de exposição e a matriz de riscos usada no inventário."/>
+    <Card titulo="Estabelecimentos" sub="Um PGR por estabelecimento. Os setores vêm dos departamentos cadastrados no RH.">
+      {estabs.length>0&&<ul className="divide-y divide-slate-100 border border-slate-200 rounded-xl mb-3">{estabs.map((e,i)=><li key={i} className="px-3 py-2 flex items-center gap-3 text-sm"><b className="flex-1">{e.nome}</b><span className="text-slate-500">{e.cnpj||"sem CNPJ"}</span><span className="text-slate-500">{e.grau?"grau de risco "+e.grau:""}</span>
+        <button onClick={()=>{ if(confirm("Remover "+e.nome+"?")) salvarEstabs(estabs.filter((_,j)=>j!==i)); }} aria-label={"Remover "+e.nome} className="text-slate-400 hover:text-red-600"><IcLixo/></button></li>)}</ul>}
+      <div className="flex flex-wrap gap-2"><input aria-label="Nome do estabelecimento" value={ne.nome} onChange={e=>setNe({...ne,nome:e.target.value})} placeholder="Nome (ex.: B1 — Fábrica)" className={inp+" flex-[2_1_200px]"}/>
+        <input aria-label="CNPJ" value={ne.cnpj} onChange={e=>setNe({...ne,cnpj:e.target.value})} placeholder="CNPJ" className={inp+" flex-[1_1_160px]"}/>
+        <select aria-label="Grau de risco" value={ne.grau} onChange={e=>setNe({...ne,grau:e.target.value})} className={inp+" flex-[0_1_150px]"}><option value="">Grau de risco</option>{[1,2,3,4].map(x=><option key={x}>{x}</option>)}</select><Btn onClick={addEstab}>Incluir</Btn></div></Card>
+    <Card titulo="Grupos de exposição (GHE)" sub="Trabalhadores com exposição semelhante. Use os mesmos grupos do PGR." acao={<Btn tipo="sec" peq onClick={()=>setGhe({})}>+ GHE</Btn>}>
+      {D.ghe.length===0?<p className="text-sm text-slate-500">Nenhum grupo cadastrado.</p>:
+      <table className="w-full text-sm"><thead><tr className="text-left text-[11px] uppercase tracking-wide text-slate-500"><th className="py-1.5">Grupo</th><th className="px-3">Estabelecimento</th><th className="px-3">Setor</th><th className="px-3">Trabalhadores</th><th/></tr></thead>
+      <tbody>{D.ghe.slice().sort((a,b)=>a.nome.localeCompare(b.nome,"pt-BR")).map(x=><tr key={x.id} className="border-t border-slate-100"><td className="py-2"><b>{x.nome}</b>{x.atividades&&<div className="text-xs text-slate-500">{x.atividades}</div>}</td><td className="px-3 text-slate-600">{x.estab||"—"}</td><td className="px-3 text-slate-600">{x.setor||"—"}</td><td className="px-3 text-slate-600">{x.nTrab||"—"}</td>
+        <td className="text-right"><button onClick={()=>setGhe(x)} aria-label={"Editar "+x.nome} className="text-slate-400 hover:text-brand"><IcEdit/></button></td></tr>)}</tbody></table>}</Card>
+    <Card titulo="Matriz de riscos" sub="Use a mesma escala do PGR da medicina do trabalho. O nível é probabilidade × severidade.">
+      <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+        <div><Rotulo>Probabilidade (1 a 5)</Rotulo><div className="space-y-1.5 mt-1">{m.prob.map((x,i)=><input key={i} aria-label={"Probabilidade "+(i+1)} value={x} onChange={e=>{ const p=[...m.prob]; p[i]=e.target.value; setM({...m,prob:p}); }} className={inp}/>)}</div></div>
+        <div><Rotulo>Severidade (1 a 5)</Rotulo><div className="space-y-1.5 mt-1">{m.sev.map((x,i)=><input key={i} aria-label={"Severidade "+(i+1)} value={x} onChange={e=>{ const s=[...m.sev]; s[i]=e.target.value; setM({...m,sev:s}); }} className={inp}/>)}</div></div></div>
+      <div className="grid grid-cols-3 gap-3 mt-4"><Campo rot="Moderado a partir de"><input value={m.mod} onChange={e=>setM({...m,mod:e.target.value})} inputMode="numeric" className={inp}/></Campo>
+        <Campo rot="Alto a partir de"><input value={m.alto} onChange={e=>setM({...m,alto:e.target.value})} inputMode="numeric" className={inp}/></Campo>
+        <Campo rot="Crítico a partir de"><input value={m.crit} onChange={e=>setM({...m,crit:e.target.value})} inputMode="numeric" className={inp}/></Campo></div>
+      <div className="flex justify-end mt-3"><Btn onClick={salvarMatriz}>Salvar matriz</Btn></div></Card>
+    <Card titulo="Quem acessa"><p className="text-sm text-slate-600 leading-relaxed">O acesso ao SST é dado nos <b>Perfis de Acesso</b> do Braskim One, no módulo <b>Saúde e Segurança do Trabalho</b>: <b>Ver</b> consulta; <b>Editar</b> registra riscos, ações, documentos e evidências. Não guarde aqui dados clínicos (diagnósticos, CID): eles ficam com a medicina do trabalho.</p></Card>
+    {ghe&&<GheModal g0={ghe} D={D} db={db} usuario={usuario} notify={notify} onClose={()=>setGhe(null)}/>}
+  </div>;
+}
+function GheModal({g0,D,db,usuario,notify,onClose}){
+  const [f,setF]=useState({nome:"",estab:"",setor:"",atividades:"",nTrab:"",...g0});
+  const salvar=async()=>{ if(!f.nome.trim()) return notify("Informe o nome do grupo."); const dados={nome:f.nome.trim(),estab:f.estab||"",setor:f.setor||"",atividades:f.atividades||"",nTrab:lerNum(f.nTrab),atualizadoEm:agoraISO(),atualizadoPor:usuario.email};
+    if(g0.id) await db.collection("sst_ghe").doc(g0.id).set(dados,{merge:true}); else await db.collection("sst_ghe").add({...dados,criadoEm:agoraISO(),criadoPor:usuario.email}); notify("Grupo salvo ✓"); onClose(); };
+  const excluir=async()=>{ if(!confirm("Excluir este grupo? Os riscos que usam o nome dele continuam no inventário.")) return; await db.collection("sst_ghe").doc(g0.id).delete(); notify("Grupo excluído."); onClose(); };
+  return <Modal titulo={g0.id?"Editar GHE":"Novo GHE"} onClose={onClose} rodape={<>{g0.id&&<Btn tipo="perigo" onClick={excluir}>Excluir</Btn>}<span className="flex-1"/><Btn tipo="fant" onClick={onClose}>Cancelar</Btn><Btn onClick={salvar}>Salvar</Btn></>}>
+    <Campo rot="Nome do grupo"><input value={f.nome} onChange={e=>setF({...f,nome:e.target.value})} className={inp} placeholder="Ex.: GHE 02 — Envase"/></Campo>
+    <div className="grid grid-cols-2 gap-3"><Campo rot="Estabelecimento"><select value={f.estab} onChange={e=>setF({...f,estab:e.target.value})} className={inp}><option value="">—</option>{(D.geral.estabelecimentos||[]).map(e=><option key={e.nome}>{e.nome}</option>)}</select></Campo>
+      <Campo rot="Setor"><select value={f.setor} onChange={e=>setF({...f,setor:e.target.value})} className={inp}><option value="">—</option>{[...new Set([...D.departamentos,f.setor].filter(Boolean))].map(s=><option key={s}>{s}</option>)}</select></Campo></div>
+    <Campo rot="Cargos e atividades"><textarea rows={2} value={f.atividades} onChange={e=>setF({...f,atividades:e.target.value})} className={txa}/></Campo>
+    <Campo rot="Nº de trabalhadores"><input value={f.nTrab==null?"":f.nTrab} onChange={e=>setF({...f,nTrab:e.target.value})} inputMode="numeric" className={inp}/></Campo>
+  </Modal>;
+}
+const EmBreve=({nome})=><div><Titulo t={nome}/><Card><p className="text-sm text-slate-600">Esta parte entra nas próximas fases do módulo de SST.</p></Card></div>;
+
+// =====================================================================
+// CASCO DO APP
+// =====================================================================
+// [tela, rótulo] — tela null = em breve
+const MENU=[
+  ["visao","Visão geral",[["painel","Painel SST"],["alertas","Central de alertas"],["cal","Calendário de obrigações"]]],
+  ["riscos","Gerenciamento de riscos",[["nr01","GRO / PGR — NR-01"],["inv","Inventário de riscos"],["psi","Riscos psicossociais"],["erg","Ergonomia — NR-17"],["acoes","Plano de ação"]]],
+  ["saude","Saúde ocupacional",[["pcmso","PCMSO"],[null,"ASO e exames"],[null,"Afastamentos e restrições"]]],
+  ["seg","Segurança do trabalho",[[null,"EPI e EPC"],[null,"Acidentes, incidentes e CAT"],[null,"Inspeções"],[null,"Permissões de trabalho"],[null,"Emergências"]]],
+  ["pessoas","Pessoas e prevenção",[[null,"Treinamentos obrigatórios"],[null,"CIPA e assédio"],[null,"Canal de denúncias"],[null,"Terceiros"]]],
+  ["legal","Conformidade legal",[["docs","Documentos e laudos"],[null,"Requisitos legais (NRs)"],[null,"eSocial SST e PPP"],[null,"Relatórios e indicadores"]]],
+];
+const TELAS=MENU.flatMap(g=>g[2]).map(x=>x[0]).filter(Boolean).concat(["config"]);
+function SST({db,usuario,nivel}){
+  const D=useDados(db);
+  const lerTela=()=>{ const h=(location.hash||"").replace(/^#\/?/,""); return TELAS.includes(h)?h:"painel"; };
+  const [tela,setTelaS]=useState(lerTela), [abrir,setAbrir]=useState(null), [msg,setMsg]=useState(""), [menuMob,setMenuMob]=useState(false);
+  useEffect(()=>{ const f=()=>setTelaS(lerTela()); window.addEventListener("hashchange",f); return ()=>window.removeEventListener("hashchange",f); },[]);
+  const ir=(k,ab)=>{ if(location.hash!=="#/"+k) location.hash="/"+k; setTelaS(k); setAbrir(ab||null); setMenuMob(false); window.scrollTo&&window.scrollTo(0,0); };
+  const notify=t=>{ setMsg(t); clearTimeout(window.__sstT); window.__sstT=setTimeout(()=>setMsg(""),3500); };
+  const pode=nivel==="editar";
+  const alertas=useMemo(()=>D.carregando?[]:montarAlertas(D),[D]);
+  const nAlert=alertas.filter(a=>a.dias!=null&&a.dias<0).length;
+  const props={D,pode,db,usuario,notify,ir,abrir,limparAbrir:()=>setAbrir(null),alertas};
+  return <div className="min-h-screen flex flex-col">
+    <header className="bg-navy text-white h-14 px-4 md:px-6 flex items-center gap-3 shrink-0">
+      <button onClick={()=>setMenuMob(v=>!v)} aria-label="Menu" className="md:hidden w-9 h-9 rounded-lg hover:bg-white/10 flex items-center justify-center"><Svg><path d="M4 6h16M4 12h16M4 18h16"/></Svg></button>
+      <a href="/" title="Voltar ao Braskim One" className="flex items-center gap-2.5 hover:opacity-90"><IcLogo/><span className="text-[17px]"><b>Braskim</b> <span className="font-medium text-indigo-300">One</span></span></a>
+      <span className="text-slate-400 text-[15px] hidden sm:inline">· Saúde e Segurança do Trabalho</span>
+      <span className="ml-auto text-xs text-slate-400 hidden sm:inline">{usuario.displayName||usuario.email}{pode?" · edição":" · consulta"}</span></header>
+    <div className="flex-1 flex min-h-0">
+      <nav aria-label="Menu do SST" className={(menuMob?"fixed inset-y-14 left-0 z-40 shadow-2xl block ":"hidden ")+"md:static md:block w-64 shrink-0 bg-white border-r border-slate-200 px-3 py-3.5 overflow-y-auto"}>
+        {MENU.map(([gk,gn,itens],gi)=><div key={gk}>{gi>0&&<div className="h-px bg-slate-200 my-2 mx-1.5"/>}
+          <div className="flex items-center gap-2 px-2.5 pt-1.5 pb-1 text-[13px] font-bold"><Svg size={16} className="text-brand shrink-0">{ICG[gk]}</Svg>{gn}</div>
+          {itens.map(([k,r])=>k?<button key={r} onClick={()=>ir(k)} aria-current={tela===k?"page":undefined} className={"w-full text-left pl-[34px] pr-2.5 py-1.5 rounded-lg text-[13px] flex items-center gap-2 "+(tela===k?"bg-indigo-50 text-brand font-semibold":"text-slate-600 hover:bg-slate-50")}>
+              <span className="flex-1">{r}</span>{k==="alertas"&&nAlert>0&&<span className="text-[11px] font-bold bg-red-600 text-white rounded-full px-1.5 min-w-[20px] text-center">{nAlert}</span>}</button>
+            :<div key={r} className="pl-[34px] pr-2.5 py-1.5 text-[13px] text-slate-400" title="Em breve: próximas fases">{r}</div>)}</div>)}
+        <p className="px-2.5 pt-3 text-[11px] text-slate-400">Itens em cinza entram nas próximas fases.</p>
+        {pode&&<><div className="h-px bg-slate-200 my-2 mx-1.5"/><button onClick={()=>ir("config")} aria-current={tela==="config"?"page":undefined} className={"w-full text-left px-2.5 py-1.5 rounded-lg text-[13px] font-bold flex items-center gap-2 "+(tela==="config"?"bg-indigo-50 text-brand":"hover:bg-slate-50")}><Svg size={16} className="text-brand">{ICG.config}</Svg>Configurações</button></>}
+      </nav>
+      <main className="flex-1 min-w-0 overflow-y-auto px-5 md:px-8 py-7">
+        {D.erro&&<div className="mb-4 rounded-xl bg-red-50 border border-red-200 px-4 py-3 text-sm text-red-800">{D.erro}</div>}
+        {D.carregando?<p className="text-slate-500">Carregando…</p>:<>
+          {tela==="painel"&&<TelaPainel {...props}/>}
+          {tela==="alertas"&&<TelaAlertas {...props}/>}
+          {tela==="cal"&&<TelaCalendario {...props}/>}
+          {tela==="nr01"&&<TelaNr01 {...props}/>}
+          {tela==="inv"&&<TelaInventario {...props}/>}
+          {tela==="psi"&&<TelaInventario {...props} cat="psi"/>}
+          {tela==="erg"&&<TelaInventario {...props} cat="erg"/>}
+          {tela==="acoes"&&<TelaAcoes {...props}/>}
+          {tela==="docs"&&<TelaDocs {...props}/>}
+          {tela==="pcmso"&&<TelaDocs {...props} tipoFixo="pcmso"/>}
+          {tela==="config"&&(pode?<TelaConfig {...props}/>:<EmBreve nome="Configurações"/>)}</>}
+      </main></div>
+    {msg&&<div role="status" className="fixed bottom-5 left-1/2 -translate-x-1/2 z-[60] bg-navy text-white text-sm px-4 py-2.5 rounded-xl shadow-lg">{msg}</div>}
+  </div>;
+}
+
+function App(){
+  const [st,setSt]=useState({fase:"carregando"});
+  useEffect(()=>{(async()=>{
+    try{
+      await carregarScript(SDK+"firebase-app-compat.js"); await carregarScript(SDK+"firebase-firestore-compat.js"); await carregarScript(SDK+"firebase-auth-compat.js");
+      const host=String(location.hostname||""); const cfg={...FIREBASE_CFG,...(/\.web\.app$|\.firebaseapp\.com$/.test(host)?{authDomain:host}:{})};
+      const app=window.firebase.apps.length?window.firebase.app():window.firebase.initializeApp(cfg);
+      const auth=window.firebase.auth(app), db=window.firebase.firestore(app);
+      auth.onAuthStateChanged(async u=>{
+        if(!u){ setSt({fase:"fora"}); return; }
+        const em=String(u.email||"").toLowerCase();
+        if(em===ADMIN_EMAIL){ setSt({fase:"ok",db,usuario:u,nivel:"editar"}); return; }
+        let nivel=""; try{ const pf=await db.collection("perfis").doc(em).get(); nivel=pf.exists?(((pf.data().modulos||{}).sst)||""):""; }catch(e){ console.warn("[perfis]",e&&e.code); }
+        setSt(nivel?{fase:"ok",db,usuario:u,nivel}:{fase:"sem"});
+      });
+    }catch(e){ console.error(e); setSt({fase:"erro"}); }
+  })();},[]);
+  const aviso=(t,s)=><div className="min-h-screen flex items-center justify-center p-6"><div className="bg-white border border-slate-200 rounded-2xl p-8 max-w-md text-center">
+    <div className="flex justify-center mb-4"><span className="bg-navy rounded-xl p-2.5"><IcLogo s={32}/></span></div><h1 className="text-xl font-bold">{t}</h1><p className="mt-2 text-sm text-slate-600">{s}</p>
+    <a href="/" className="mt-5 inline-flex h-10 px-5 items-center rounded-xl bg-brand text-white text-sm font-semibold hover:bg-navy">Ir para o Braskim One</a></div></div>;
+  if(st.fase==="carregando") return <div className="min-h-screen flex items-center justify-center text-slate-500 text-sm">Carregando…</div>;
+  if(st.fase==="fora") return aviso("Entre pelo Braskim One","Faça login no portal e abra Saúde e Segurança do Trabalho de lá.");
+  if(st.fase==="sem") return aviso("Sem acesso ao SST","O módulo de Saúde e Segurança do Trabalho é restrito. Peça o acesso à administradora.");
+  if(st.fase==="erro") return aviso("Não foi possível carregar","Verifique a internet e recarregue a página.");
+  return <SST db={st.db} usuario={st.usuario} nivel={st.nivel}/>;
+}
+createRoot(document.getElementById("root")).render(<App/>);
+</script>
+</body>
+</html>
