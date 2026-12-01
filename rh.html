@@ -11153,6 +11153,34 @@ const codDoc=m=>{ if(!m) return ""; const pc=ehAnexoDoc(m)?(m.procCodigo||(windo
 const registrarProcCod=lista=>{ const mp={}; (lista||[]).forEach(d=>{ if(d&&d.tipoDoc==="Procedimento") mp[d.id]=d.codigo||""; }); window.__bskProcCod={...(window.__bskProcCod||{}),...mp}; };
 const proximoAnexo=(docs,procId)=>{ const n=Math.max(0,...docs.filter(d=>ehAnexoDoc(d)&&d.procedimentoId===procId).map(d=>{ const x=String(d.codigo||"").match(/(\d+)\s*$/); return x?Number(x[1]):0; }))+1; return `ANEXO ${String(n).padStart(2,"0")}`; };
 const ordCodigo=(a,b)=>String(a.codigo||"").localeCompare(String(b.codigo||""),"pt-BR",{numeric:true});
+// ---------- clonar documento: dados do cadastro + texto da revisão vigente (ou da última) viram um documento novo com rascunho ----------
+const CLONE_FORA=new Set(["id","codigo","nome","revVigente","revisao","historico","criadoEm","status","tipo","ordem","mestre","atualizadoEm"]);
+const copiaJSON=x=>x==null?x:JSON.parse(JSON.stringify(x));
+const baseClone=(docId,todasRevs)=>{ const rs=(todasRevs||[]).filter(r=>r.documentoId===docId); return rs.find(r=>r.status==="vigente")||[...rs].sort((a,b)=>(b.numero||0)-(a.numero||0))[0]||null; };
+function dadosClone(src,todasRevs){ const base=baseClone(src.id,todasRevs); const o={};
+  Object.keys(src).forEach(k=>{ if(!CLONE_FORA.has(k)&&!k.startsWith("_")) o[k]=copiaJSON(src[k]); });
+  return {...o,nome:`${src.nome} (cópia)`,codigo:"",ativo:true,
+    exigeTermo:base?!!base.exigeAssinatura&&base.tipoAssinatura!=="ciencia":false,exigeCiencia:base?!!base.exigeAssinatura&&base.tipoAssinatura==="ciencia":false,
+    exigeTreino:base?!!base.exigeTreinamento:false,treinoCfg:base&&base.treinamento?copiaJSON(base.treinamento):undefined,_cloneDe:src.id,_cloneAnexos:true}; }
+async function clonarConteudo({fb,src,novoId,novoCod,controleRevisao,todasRevs,docs,por,copiarAnexos}){
+  const db=fb.db, ag=new Date().toISOString(), b=db.batch(), mapa={};
+  const anexos=copiarAnexos?docs.filter(d=>ehAnexoDoc(d)&&d.procedimentoId===src.id&&d.ativo!==false).sort(ordCodigo):[];
+  const trocarIds=x=>{ if(x==null) return x; let t=JSON.stringify(x); Object.entries(mapa).forEach(([de,para])=>{ t=t.split(de).join(para); }); return JSON.parse(t); };
+  anexos.forEach(a=>{ const r=db.collection("proc_rh").doc(); mapa[a.id]=r.id; });
+  const conteudoRev=(base,manterAnexos)=>{ const c={responsavel:base.responsavel||"",arquivoLink:base.arquivoLink||"",exigeAssinatura:!!base.exigeAssinatura,tipoAssinatura:base.tipoAssinatura||null,
+      exigeTreinamento:!!base.exigeTreinamento,treinamento:copiaJSON(base.treinamento)||null,modelo:copiaJSON(base.modelo)||{titulo:"",corpo:"",campos:[]}};
+    if(base.conteudo!=null) Object.assign(c,{conteudo:base.numArtigos?converterArtigos(base.conteudo):base.conteudo,numArtigos:false,numTitulos:!!base.numTitulos,numNiveis:!!base.numNiveis});
+    if(base.secoes) c.secoes=copiaJSON(base.secoes);
+    if(base.anexos&&manterAnexos){ const an={}; Object.entries(base.anexos).forEach(([k,v])=>{ if(mapa[k]) an[mapa[k]]=copiaJSON(v); }); c.anexos=an; }
+    return trocarIds(c); };
+  anexos.forEach(a=>{ const o={}; Object.keys(a).forEach(k=>{ if(!CLONE_FORA.has(k)&&!k.startsWith("_")) o[k]=copiaJSON(a[k]); });
+    b.set(db.collection("proc_rh").doc(mapa[a.id]),{...o,mestre:true,nome:a.nome,codigo:a.codigo,procedimentoId:novoId,procCodigo:novoCod,tipo:a.tipo||"Diretriz",status:"em-utilizacao",criadoEm:ag,historico:[{em:ag,por,acao:`anexo criado como cópia do ${src.codigo} ${a.codigo}`}]});
+    if(!ehProcSecoes(src)){ const ab=baseClone(a.id,todasRevs); if(ab) b.set(db.collection("doc_revisoes").doc(),{...conteudoRev(ab,false),documentoId:mapa[a.id],numero:a.controleRevisao===false?0:1,status:"rascunho",dataRevisao:hoje(),dataVigencia:hoje(),
+      motivo:"Emissão inicial",descricao:`Cópia do ${src.codigo} ${a.codigo} (${revRot(ab.numero,a.controleRevisao)})`,usada:false,criadoEm:ag,criadoPor:por}); } });
+  const base=baseClone(src.id,todasRevs);
+  if(base) b.set(db.collection("doc_revisoes").doc(),{...conteudoRev(base,true),documentoId:novoId,numero:controleRevisao===false?0:1,status:"rascunho",dataRevisao:hoje(),dataVigencia:hoje(),
+    motivo:"Emissão inicial",descricao:`Clonado do ${src.codigo} – ${src.nome} (${revRot(base.numero,src.controleRevisao)})`,usada:false,criadoEm:ag,criadoPor:por});
+  await b.commit(); return {anexos:anexos.length,temTexto:!!base}; }
 // alteração de anexo publicada → registra no procedimento: abre (ou completa) um rascunho de revisão do procedimento
 const registrarAlteracaoAnexo=async({fb,anexo,rev,por,inicial})=>{ if(!anexo.procedimentoId) return null; const db=fb.db, ag=new Date().toISOString();
   const pd=await db.collection("proc_rh").doc(anexo.procedimentoId).get(); if(!pd.exists) return null; const proc={id:pd.id,...pd.data()};
@@ -12187,7 +12215,7 @@ function DocMestreView({pessoas,fb,usuario,notify,emp,ehAdmin,abrirFicha,geral})
   const nomesPastas=ordemPastas(pCfg,new Set(mestresDoc.map(d=>pastaDoc(d,pCfg))));
   // pastas ativas = as que aparecem na tela Documentos (criadas ou com documentos, e as pastas-mãe delas)
   const pastasAtivas=nomesPastas.filter(t=>(pCfg.lista||[]).some(n=>n===t||n.startsWith(t+"/"))||mestresDoc.some(d=>{ const pd=pastaDoc(d,pCfg); return pd===t||pd.startsWith(t+"/"); }));
-  if(abrir) return <DocMestreDetalhe key={abrir+"|"+(preset?preset.procedimentoId:"")} abaInicial={abaIni} abrirDoc={abrirDoc} novoAnexo={novoAnexo} voltarRot={voltarPara?(()=>{ const pr=docs.find(d=>d.id===voltarPara); return pr?`${pr.codigo} ${pr.nome}`:null; })():null} m={sel||{}} novo={abrir==="novo"} pCfg={pCfg} nomesPastas={pastasAtivas} docs={mestres} todasRevs={revs} rascAnexo={rascAnexo} limparRascAnexo={()=>setRascAnexo(null)}
+  if(abrir) return <DocMestreDetalhe key={abrir+"|"+(preset?(preset.procedimentoId||preset._cloneDe||""):"")} onClonar={src=>{ setVoltarPara(null); setAbrirTermo(false); setPreset(dadosClone(src,revs)); setAbrir("novo"); }} abaInicial={abaIni} abrirDoc={abrirDoc} novoAnexo={novoAnexo} voltarRot={voltarPara?(()=>{ const pr=docs.find(d=>d.id===voltarPara); return pr?`${pr.codigo} ${pr.nome}`:null; })():null} m={sel||{}} novo={abrir==="novo"} pCfg={pCfg} nomesPastas={pastasAtivas} docs={mestres} todasRevs={revs} rascAnexo={rascAnexo} limparRascAnexo={()=>setRascAnexo(null)}
     onAnexoCriado={(procId,anexoId)=>{ setVoltarPara(null); setPreset(null); setAbrir(procId); setRascAnexo({anexoId}); }} revs={revs.filter(r=>sel&&r.documentoId===sel.id)} cats={cats} {...{pessoas,fb,usuario,notify,emp,abrirFicha}} abrirTermo={abrirTermo} onTermoAberto={()=>setAbrirTermo(false)} ehAdmin={ehAdmin}
     onVoltar={()=>{ if(voltarPara){ const v=voltarPara; setVoltarPara(null); setPreset(null); setAbrir(v); } else { setPreset(null); setAbrir(null); } }} onCriado={(id,ab)=>{ setAbrirTermo(ab||false); setPreset(null); setAbrir(id); }}/>;
   const tiposFiltro=[...new Set([...TIPOS_DOC,...mestres.map(d=>d.tipoDoc).filter(Boolean)])];
@@ -12367,9 +12395,10 @@ function DocMigracao({docs,modelosAnt,fb,usuario,notify}){
   </div>; }
 
 // ---------- detalhe do documento mestre: dados · revisões · documentos gerados ----------
-function DocMestreDetalhe({todasRevs,rascAnexo,limparRascAnexo,onAnexoCriado,abaInicial,abrirDoc,novoAnexo,voltarRot,pCfg,nomesPastas,m,novo,docs,revs,cats,pessoas,fb,usuario,notify,emp,abrirFicha,onVoltar,onCriado,abrirTermo,onTermoAberto,ehAdmin}){
+function DocMestreDetalhe({onClonar,todasRevs,rascAnexo,limparRascAnexo,onAnexoCriado,abaInicial,abrirDoc,novoAnexo,voltarRot,pCfg,nomesPastas,m,novo,docs,revs,cats,pessoas,fb,usuario,notify,emp,abrirFicha,onVoltar,onCriado,abrirTermo,onTermoAberto,ehAdmin}){
   const [aba,setAba]=useState(novo?"dados":(abaInicial||"dados"));
   const [f,setF]=useState(()=>({nome:"",codigo:"",categoria:"",tipoDoc:"Política",descricao:"",responsavel:"",ativo:true,controleRevisao:true,exigeTermo:null,exigeCiencia:null,exigeTreino:null,...m}));
+  const [cloneTxt,setCloneTxt]=useState(()=>{ const s0=m&&m._cloneDe&&(docs||[]).find(x=>x.id===m._cloneDe); return s0?`${s0.codigo} · ${s0.nome}`:""; });
   const [gerar,setGerar]=useState(false), [editRev,setEditRev]=useState(null), [gerados,setGerados]=useState([]), [corrigir,setCorrigir]=useState(null);
   const [aprovarRev,setAprovarRev]=useState(null), [devolverRev,setDevolverRev]=useState(null), [retroRev,setRetroRev]=useState(null), [cmpAberto,setCmpAberto]=useState(false);
   useEffect(()=>{ if(novo||!m.id) return; return fb.db.collection("rh_docs_gerados").where("documentoId","==",m.id).onSnapshot(s=>setGerados(s.docs.map(d=>({id:d.id,...d.data()})).sort((a,b)=>String(b.geradoEm).localeCompare(String(a.geradoEm))))); },[m.id]);
@@ -12396,7 +12425,11 @@ function DocMestreDetalhe({todasRevs,rascAnexo,limparRascAnexo,onAnexoCriado,aba
     const d={nome:f.nome.trim(),codigo:cod,tipoDoc:f.tipoDoc,pasta:ehAnexo?"":(pastaF&&pastaF!==pastaPadrao?pastaF:""),descricao:f.descricao||"",responsavel:f.responsavel||"",area:ehAnexo?"":(f.area||""),aprovadorEmail:ehAnexo?"":(f.aprovadorEmail||""),aprovadorNome:ehAnexo||!f.aprovadorEmail?"":nomeDoUsuario(f.aprovadorEmail,f.aprovadorNome),ativo:f.ativo!==false,controleRevisao:f.controleRevisao!==false,mestre:true,
       procedimentoId:ehAnexo?f.procedimentoId:null,procCodigo:ehAnexo&&proc?(proc.codigo||""):null,incluiAssinaturas:ehAnexo?f.incluiAssinaturas!==false:null,paraCandidato:ehAnexo&&!!f.paraCandidato};
     const agora=new Date().toISOString();
-    try{ if(novo){ const ref=fb.db.collection("proc_rh").doc(); await ref.set({...d,tipo:f.tipoDoc==="Procedimento"?"Procedimento":"Diretriz",status:"em-utilizacao",criadoEm:agora,historico:[{em:agora,por,acao:"documento criado"}]}); const ciencia=!ehAnexo&&!f.exigeTermo&&!!f.exigeCiencia;
+    try{ if(novo){ const ref=fb.db.collection("proc_rh").doc(); await ref.set({...d,tipo:f.tipoDoc==="Procedimento"?"Procedimento":"Diretriz",status:"em-utilizacao",criadoEm:agora,historico:[{em:agora,por,acao:"documento criado"}]}); const srcClone=f._cloneDe&&!ehAnexo?docs.find(x=>x.id===f._cloneDe):null;
+      if(srcClone){ const r=await clonarConteudo({fb,src:srcClone,novoId:ref.id,novoCod:cod,controleRevisao:d.controleRevisao,todasRevs:todasRevs||[],docs,por,copiarAnexos:f._cloneAnexos!==false});
+        await ref.set({historico:[{em:agora,por,acao:`documento criado como cópia do ${srcClone.codigo} – ${srcClone.nome}`+(r.anexos?` (com ${r.anexos} anexo${r.anexos>1?"s":""})`:"")}]},{merge:true});
+        notify(r.temTexto?`Documento clonado ✓ O texto do ${srcClone.codigo} está no rascunho da ${revRot(d.controleRevisao===false?0:1,d.controleRevisao)}: revise e publique.`:"Documento clonado ✓ (o original não tinha revisão para copiar)"); onCriado(ref.id); return; }
+      const ciencia=!ehAnexo&&!f.exigeTermo&&!!f.exigeCiencia;
       if(ehAnexo){ if(onAnexoCriado&&docs.some(x=>x.id===f.procedimentoId&&ehProcSecoes(x))){ notify("Anexo criado ✓ Escreva o modelo dele no rascunho de revisão do procedimento (aba 9. Anexos)."); onAnexoCriado(f.procedimentoId,ref.id); return; }
         notify("Anexo criado ✓ Agora escreva ou importe do Word o modelo do anexo."); onCriado(ref.id,{termo:true}); return; }
       notify(f.exigeTermo?"Documento criado ✓ Agora escreva o modelo do termo de responsabilidade.":ciencia?"Documento criado ✓ Confira o termo de leitura e ciência (já vem com o texto padrão).":f.exigeTreino?"Documento criado ✓ Agora informe a carga horária do treinamento.":"Documento criado ✓ Agora cadastre a primeira revisão."); onCriado(ref.id,(f.exigeTermo||ciencia||f.exigeTreino)?{termo:!!f.exigeTermo,ciencia,treino:!!f.exigeTreino,treinoCfg:f.exigeTreino?f.treinoCfg||null:null}:null); }
@@ -12445,11 +12478,24 @@ function DocMestreDetalhe({todasRevs,rascAnexo,limparRascAnexo,onAnexoCriado,aba
         {!novo&&<div className="text-sm text-slate-500">{m.tipoDoc} · {vig?`${revRot(vig.numero,m.controleRevisao)} vigente desde ${brDate(vig.dataVigencia)}`:"sem revisão vigente"}</div>}</div>
       {!novo&&vig&&vig.conteudo&&<button onClick={()=>lerDocumento(m,vig)} className="px-4 py-2 text-sm font-medium rounded-md border border-brand text-brand hover:bg-brand/5">📄 Ler documento</button>}
       {!novo&&vig&&vig.conteudo&&<button onClick={()=>wordDocumento(m,vig)} className="px-4 py-2 text-sm font-medium rounded-md border border-brand text-brand hover:bg-brand/5" title="Baixa o documento em Word (.doc)">⬇ Word</button>}
+      {!novo&&!ehAnexoDoc(m)&&onClonar&&<button onClick={()=>onClonar(m)} className="px-4 py-2 text-sm font-medium rounded-md border border-brand text-brand hover:bg-brand/5" title="Cria um documento novo a partir deste">Clonar</button>}
       {!novo&&vig&&vig.exigeAssinatura&&m.ativo!==false&&<button onClick={()=>setGerar(true)} className="px-4 py-2 text-sm font-medium rounded-md bg-brand hover:bg-navy text-white">{m.paraCandidato?"Gerar para candidato":"Gerar para colaboradores"}</button>}</div>
     {!novo&&<div className="flex gap-1 border-b border-slate-200">{[["dados","Dados"],...(anexoDeProc?[]:[["revisoes",`Revisões (${revs.length})`]]),...(m.tipoDoc==="Procedimento"||anexos.length?[["anexos",`Anexos (${anexos.length})`]]:[]),["gerados",`Documentos gerados (${gerados.length})`],["historico","Histórico"]].map(([k,r])=><button key={k} onClick={()=>setAba(k)} className={"px-4 py-2 text-sm font-medium border-b-2 "+(aba===k?"border-brand text-brand":"border-transparent text-slate-500 hover:text-slate-700")}>{r}</button>)}</div>}
     {aba==="dados"&&anexoDeProc&&!novo&&<div className="max-w-4xl rounded-xl border border-violet-200 bg-violet-50/60 p-4 flex flex-wrap items-center gap-3">
       <div className="flex-1 min-w-[260px] text-sm text-slate-700"><b className="text-navy">Este anexo não tem revisão própria.</b> O modelo dele é editado na revisão do procedimento <b>{anexoDeProc.codigo} · {anexoDeProc.nome}</b> (aba 9. Anexos) e é publicado junto, com o mesmo número de revisão{m.revVigente?<> — hoje: <b>{revRot(m.revVigente.numero,true)}</b></>:""}.</div>
       <button onClick={()=>abrirDoc&&abrirDoc(anexoDeProc.id,null,{anexoId:m.id})} className="px-4 py-2 text-sm font-medium rounded-md bg-violet-600 hover:bg-violet-700 text-white">Editar o modelo no procedimento</button></div>}
+    {aba==="dados"&&novo&&!ehAnexo&&(()=>{ const src=f._cloneDe?docs.find(x=>x.id===f._cloneDe):null; const nAnx=src?docs.filter(x=>ehAnexoDoc(x)&&x.procedimentoId===src.id&&x.ativo!==false).length:0; const bs=src?baseClone(src.id,todasRevs):null;
+      const rot=x=>`${x.codigo} · ${x.nome}`;
+      const escolher=v=>{ setCloneTxt(v); const s0=docs.find(x=>!ehAnexoDoc(x)&&rot(x)===v); if(s0) setF(dadosClone(s0,todasRevs||[])); };
+      return <div className="rounded-xl border border-indigo-200 bg-indigo-50/60 p-4 space-y-2 max-w-4xl">
+        <div className="text-sm font-semibold text-navy">Clonar um documento existente <span className="font-normal text-slate-500">(opcional)</span></div>
+        <div className="flex flex-wrap items-center gap-2"><input list="dl-clonar" value={cloneTxt} onChange={e=>escolher(e.target.value)} placeholder="Digite o código ou o nome do documento a copiar" className={inp+" flex-1 min-w-[280px] bg-white"}/>
+          <datalist id="dl-clonar">{docs.filter(x=>!ehAnexoDoc(x)).sort(ordCodigo).map(x=><option key={x.id} value={rot(x)}/>)}</datalist>
+          {src&&<button onClick={()=>{ setCloneTxt(""); setF({nome:"",codigo:"",categoria:"",tipoDoc:"Política",descricao:"",responsavel:"",ativo:true,controleRevisao:true,exigeTermo:null,exigeCiencia:null,exigeTreino:null}); }} className="text-sm text-slate-500 hover:text-red-600">Não clonar</button>}</div>
+        {src?<div className="text-xs text-slate-600 leading-relaxed">Copiados do <b>{src.codigo}</b>: dados do cadastro (tipo, pasta, área, responsável, aprovador, termo e treinamento) e o texto da {bs?<b>{revRot(bs.numero,src.controleRevisao)} {bs.status==="vigente"?"vigente":"mais recente"}</b>:"revisão (o original não tem revisão)"}.
+            O novo documento nasce com código novo e um rascunho de revisão para você ajustar e publicar. Histórico, aprovações, assinaturas e documentos gerados não são copiados.
+            {nAnx>0&&<label className="mt-1.5 flex items-center gap-2 text-sm text-slate-700"><input type="checkbox" checked={f._cloneAnexos!==false} onChange={e=>setF(p=>({...p,_cloneAnexos:e.target.checked}))}/>{nAnx>1?`Copiar também os ${nAnx} anexos`:"Copiar também o anexo"}</label>}</div>
+          :<div className="text-xs text-slate-500">Escolha um documento para copiar o cadastro e o texto. Deixe em branco para começar do zero.</div>}</div>; })()}
     {aba==="dados"&&<div className="bg-white rounded-xl border border-slate-200 shadow-sm p-5 space-y-3 max-w-4xl">
       <div className="grid md:grid-cols-6 gap-3">
         <div className="md:col-span-2"><L t="Código"><input value={f.codigo} onChange={e=>setF(p=>({...p,codigo:e.target.value}))} placeholder={`automático: ${ehAnexo?(f.procedimentoId?proximoAnexo(docs,f.procedimentoId):"ANEXO 01"):proximoCodigo(docs,f.tipoDoc)}`} className={inp}/></L></div>
