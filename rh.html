@@ -7823,9 +7823,8 @@ function gerarEstruturaPgr(cargos){
   const nomesSetor=[...new Set(PGR_98199.ghes.flatMap(g=>g[3].map(l=>l[0])))];
   const setores=nomesSetor.map(n=>({id:uid(),nome:tituloCaso(n),departamentos:[],obs:"",origem:PGR_98199.codigo}));
   const setId=n=>setores.find(s=>normCargo(s.nome)===normCargo(tituloCaso(n))).id;
-  const porNome={}; (cargos||[]).forEach(c=>{ porNome[normCargo(c.titulo)]=c.titulo; });
-  const ghes=PGR_98199.ghes.map(([codigo,nome,amb,linhas])=>({id:uid(),codigo,nome:tituloCaso(nome),ambienteId:ambId(amb),origem:PGR_98199.codigo,
-    linhas:linhas.map(([s,f,m,w,proc])=>({id:uid(),setorId:setId(s),funcao:f,cargo:porNome[normCargo(f)]||"",processo:proc,pgrM:m,pgrF:w}))}));
+  // funções NÃO são importadas: cada GHE nasce vazio; o RH liga setor + cargo em GHE → Editar
+  const ghes=PGR_98199.ghes.map(([codigo,nome,amb])=>({id:uid(),codigo,nome:tituloCaso(nome),ambienteId:ambId(amb),origem:PGR_98199.codigo,linhas:[]}));
   return {ambientes,setores,ghes};
 }
 const lblCampo="block text-xs font-semibold text-slate-600 mb-1";
@@ -7843,16 +7842,16 @@ const BtnE=({children,onClick,sec,perigo,disabled,peq})=><button type="button" d
 function EstruturaSstView({tipo,ambientes,setAmbientes,ghes,setGhes,setores,setSetores,departamentos,cargos,pessoas,role,notify}){
   const pode=role==="RH";
   const vazio=!ambientes.length&&!ghes.length&&!setores.length;
-  const importar=()=>{ if(!confirm(`Importar a estrutura do ${PGR_98199.codigo}: ${PGR_98199.ambientes.length} ambientes, ${PGR_98199.ghes.length} GHEs, setores e funções do quadro de setor e função?`)) return;
+  const importar=()=>{ if(!confirm(`Importar a estrutura do ${PGR_98199.codigo}: ${PGR_98199.ambientes.length} ambientes, ${PGR_98199.ghes.length} GHEs e os setores? As funções não são importadas: você liga setor e cargo em cada GHE.`)) return;
     const e=gerarEstruturaPgr(cargos); setAmbientes(e.ambientes); setSetores(e.setores); setGhes(e.ghes);
-    const sem=e.ghes.flatMap(g=>g.linhas).filter(l=>!l.cargo).length; notify(`Estrutura do ${PGR_98199.codigo} importada ✓ ${sem?`${sem} funções ficaram sem cargo do RH ligado: confira em GHE.`:""}`); };
+    notify(`Estrutura do ${PGR_98199.codigo} importada ✓ Agora ligue os departamentos em Setores e os cargos em cada GHE.`); };
   const colabsLinha=(l,afast)=>(pessoas||[]).filter(p=>ativoQuadro(p,afast)&&normCargo(p.vinculo&&p.vinculo.cargo)===normCargo(l.cargo)&&l.cargo&&(setorDoColab(p,setores)||{}).id===l.setorId);
   const titulo={ambientes:"Ambientes",ghe:"GHE — Grupos homogêneos de exposição",setores:"Setores"}[tipo];
   const sub={ambientes:"Ambientes de trabalho descritos no PGR. Cada GHE pertence a um ambiente.",ghe:"Cada GHE reúne combinações de setor e função com a mesma exposição a riscos, conforme o PGR. A função do PGR é ligada ao cargo do RH.",setores:"Setores do PGR. Cada setor reúne departamentos do RH; o setor do colaborador vem do departamento dele."}[tipo];
   return <div className="space-y-4">
     <div className="flex flex-wrap items-end gap-3"><div className="flex-1 min-w-[260px]"><h1 className="text-2xl font-bold text-navy">{titulo}</h1><p className="text-sm text-slate-500 mt-1 max-w-3xl">{sub}</p></div>
       {pode&&vazio&&<BtnE onClick={importar}>Importar estrutura do {PGR_98199.codigo}</BtnE>}</div>
-    {vazio&&<div className="rounded-xl border border-dashed border-slate-300 bg-white px-5 py-6 text-sm text-slate-600">Nenhum cadastro ainda. {pode?`Use "Importar estrutura do ${PGR_98199.codigo}" para carregar ambientes, GHEs, setores e funções do PGR da Mednet; depois é só conferir e ligar os departamentos.`:"Peça a quem edita Departamentos para importar a estrutura do PGR."}</div>}
+    {vazio&&<div className="rounded-xl border border-dashed border-slate-300 bg-white px-5 py-6 text-sm text-slate-600">Nenhum cadastro ainda. {pode?`Use "Importar estrutura do ${PGR_98199.codigo}" para carregar ambientes, GHEs e setores do PGR da Mednet; depois ligue os departamentos em Setores e os cargos em cada GHE.`:"Peça a quem edita Departamentos para importar a estrutura do PGR."}</div>}
     {tipo==="ambientes"&&<AmbientesTela {...{ambientes,setAmbientes,ghes,setores,pessoas,pode,notify,colabsLinha}}/>}
     {tipo==="setores"&&<SetoresTela {...{setores,setSetores,ghes,ambientes,departamentos,pessoas,pode,notify,colabsLinha}}/>}
     {tipo==="ghe"&&<GheTela {...{ghes,setGhes,ambientes,setores,cargos,pessoas,pode,notify,colabsLinha}}/>}
@@ -7942,9 +7941,9 @@ function GheTela({ghes,setGhes,ambientes,setores,cargos,pessoas,pode,notify,cola
     {lista.map(g=>{ const amb=ambientes.find(a=>a.id===g.ambienteId); const tot=g.linhas.reduce((t,l)=>{ const c=colabsLinha(l); return {m:t.m+c.filter(p=>p.sexo==="Masculino").length,f:t.f+c.filter(p=>p.sexo==="Feminino").length,pm:t.pm+(l.pgrM||0),pf:t.pf+(l.pgrF||0)}; },{m:0,f:0,pm:0,pf:0});
       return <section key={g.id} className="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
         <div className="px-5 py-3 border-b border-slate-100 flex flex-wrap items-baseline gap-3"><h2 className="text-base font-semibold text-navy">GHE {g.codigo} — {g.nome}</h2><span className="text-sm text-slate-500">{amb?amb.nome:"sem ambiente"}</span>
-          <span className="text-xs text-slate-500">cadastro {tot.m} M / {tot.f} F · PGR {tot.pm} M / {tot.pf} F</span><span className="flex-1"/>{pode&&<BtnE sec peq onClick={()=>setEd({...g,linhas:g.linhas.map(l=>({...l}))})}>Editar</BtnE>}</div>
+          <span className="text-xs text-slate-500">cadastro {tot.m} M / {tot.f} F · PGR {tot.pm} M / {tot.pf} F</span><span className="flex-1"/>{pode&&<BtnE sec peq onClick={()=>setEd({...g,linhas:g.linhas.length?g.linhas.map(l=>({...l})):[linhaNova()]})}>Editar</BtnE>}</div>
         <div className="overflow-x-auto"><table className="w-full text-sm min-w-[860px]"><thead><tr className="text-left text-[11px] uppercase tracking-wide text-slate-500"><th className="px-5 py-2">Setor</th><th className="px-3">Função no PGR</th><th className="px-3">Cargo no RH</th><th className="px-3">Processo</th><th className="px-3 text-center">Cadastro M / F</th><th className="px-3 pr-5 text-center">PGR M / F</th></tr></thead>
-          <tbody>{g.linhas.map(l=>{ const c=colabsLinha(l); const m=c.filter(p=>p.sexo==="Masculino").length, f=c.filter(p=>p.sexo==="Feminino").length; const dif=l.cargo&&(m!==(l.pgrM||0)||f!==(l.pgrF||0));
+          <tbody>{!g.linhas.length&&<tr className="border-t border-slate-100"><td colSpan={6} className="px-5 py-3 text-sm text-amber-700">Nenhum setor e cargo ligado a este GHE. {pode?"Clique em Editar para incluir.":""}</td></tr>}{g.linhas.map(l=>{ const c=colabsLinha(l); const m=c.filter(p=>p.sexo==="Masculino").length, f=c.filter(p=>p.sexo==="Feminino").length; const dif=l.cargo&&(m!==(l.pgrM||0)||f!==(l.pgrF||0));
             return <tr key={l.id} className={"border-t border-slate-100 align-top "+(!l.cargo?"bg-amber-50":"")}><td className="px-5 py-2">{nomeSetor(l.setorId)}</td><td className="px-3 py-2 text-slate-600">{l.funcao||"—"}</td>
               <td className="px-3 py-2">{l.cargo||<span className="text-amber-700">sem cargo ligado</span>}</td><td className="px-3 py-2 text-slate-500 text-xs">{l.processo}</td>
               <td className={"px-3 py-2 text-center "+(dif?"text-amber-700 font-semibold":"")}>{m} / {f}</td><td className="px-3 pr-5 py-2 text-center text-slate-500">{l.pgrM||0} / {l.pgrF||0}</td></tr>; })}</tbody></table></div></section>; })}
