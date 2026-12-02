@@ -5542,7 +5542,7 @@ function App(){
         {view==="modelos" && <ModelosView {...{pessoas,departamentos,role:roleMod("modelos"),busca,notify,fb,usuario}}/>}
         {view==="cargos" && <CargosView {...{cargos,setCargos,pessoas,eventos,commit,addEventos,promocoes,setPromocoes,role:roleMod("cargos"),busca,notify,iaKey,iaModel,departamentosMaster:departamentos,competencias}}/>}
         {view==="indicadores" && <IndicadoresView {...{ambientes,ghes,setores,pessoas,irPara:v=>setView(v)}}/>}
-        {view==="pgr" && <div className="flex gap-1 border-b border-slate-200 mb-4 no-print" role="tablist" aria-label="Estrutura PGR">{[["departamentos","Setores"],["ambientes","Ambientes"],["ghe","GHE"]].map(([k,r])=><button key={k} role="tab" aria-selected={pgrAba===k} onClick={()=>setPgrAba(k)} className={"px-4 py-2 text-sm font-medium border-b-2 -mb-px "+(pgrAba===k?"border-brand text-brand":"border-transparent text-slate-500 hover:text-slate-800")}>{r}</button>)}</div>}
+        {view==="pgr" && <div className="shrink-0 flex gap-1 border-b border-slate-200 px-8 pt-3 bg-white no-print" role="tablist" aria-label="Estrutura PGR">{[["departamentos","Setores"],["ambientes","Ambientes"],["ghe","GHE"]].map(([k,r])=><button key={k} role="tab" aria-selected={pgrAba===k} onClick={()=>setPgrAba(k)} className={"px-4 py-2 text-sm font-medium border-b-2 -mb-px "+(pgrAba===k?"border-brand text-brand":"border-transparent text-slate-500 hover:text-slate-800")}>{r}</button>)}</div>}
         {view==="pgr" && ["ambientes","ghe"].includes(pgrAba) && <EstruturaSstView {...{tipo:pgrAba,ambientes,setAmbientes,ghes,setGhes,setores,departamentos,cargos,pessoas,notify,role:roleMod("departamentos")}}/>}
         {view==="pgr" && pgrAba==="departamentos" && <DepartamentosView {...{departamentos,setDepartamentos,cargos,setCargos,pessoas,commit,role:roleMod("departamentos"),busca,addEventos,notify,iaKey,iaModel}}/>}
         {sugestaoProc&&fb&&<SugestaoProcesso key={sugestaoProc.t} sug={sugestaoProc} pessoas={pessoas} cargos={cargos} onClose={()=>setSugestaoProc(null)}/>}
@@ -5594,7 +5594,7 @@ function RelogioTopo(){ const [agora,setAgora]=useState(()=>new Date());
   return <div className="hidden md:flex items-center gap-3 text-sm text-slate-300 pl-3 lg:pl-4 border-l border-white/15 whitespace-nowrap">
     <span className="hidden xl:inline"><span className="capitalize">{dia}</span>, {data}</span><span className="xl:hidden capitalize">{curta}</span>
     <span className="text-white font-semibold tabular-nums">{hora}</span>
-    <span className="px-2 py-0.5 rounded bg-white/10 text-white text-xs font-medium" title="Semana do ano (padrão ISO)">Semana {semanaISO(agora)}</span><span className="ml-2 text-[10px] text-white/40" title="Versão do sistema carregada neste navegador">v590</span></div>; }
+    <span className="px-2 py-0.5 rounded bg-white/10 text-white text-xs font-medium" title="Semana do ano (padrão ISO)">Semana {semanaISO(agora)}</span><span className="ml-2 text-[10px] text-white/40" title="Versão do sistema carregada neste navegador">v591</span></div>; }
 
 function PessoasView({pessoas,setPessoas,eventos,commit,role,busca,notify,cargos,departamentos,configs,navGuardRef,onCriarPessoa,onExcluirPessoa,onExcluirRegistro,pessoaFoco,limparPessoaFoco}){
   const isRH=role==="RH";
@@ -7852,13 +7852,13 @@ function EstruturaSstView({tipo,ambientes,setAmbientes,ghes,setGhes,setores,depa
   const colabsLinha=(l,afast)=>(pessoas||[]).filter(p=>ativoQuadro(p,afast)&&normCargo(p.vinculo&&p.vinculo.cargo)===normCargo(l.cargo)&&l.cargo&&(setorDoColab(p,setores)||{}).id===l.setorId);
   const titulo={ambientes:"Ambientes",ghe:"GHE — Grupos homogêneos de exposição"}[tipo];
   const sub={ambientes:"Ambientes de trabalho descritos no PGR. Cada GHE pertence a um ambiente.",ghe:"Cada GHE reúne combinações de setor e função com a mesma exposição a riscos, conforme o PGR. Setor e função são os do cadastro do sistema."}[tipo];
-  return <div className="space-y-4">
+  return <main className="flex-1 overflow-auto"><div className="w-full px-8 py-6 space-y-4">
     <div className="flex flex-wrap items-end gap-3"><div className="flex-1 min-w-[260px]"><h1 className="text-2xl font-bold text-navy">{titulo}</h1><p className="text-sm text-slate-500 mt-1 max-w-3xl">{sub}</p></div>
       {pode&&vazio&&<BtnE onClick={importar}>Importar estrutura do {PGR_98199.codigo}</BtnE>}</div>
     {vazio&&<div className="rounded-xl border border-dashed border-slate-300 bg-white px-5 py-6 text-sm text-slate-600">Nenhum cadastro ainda. {pode?`Use "Importar estrutura do ${PGR_98199.codigo}" para carregar ambientes e GHEs do PGR da Mednet; depois ligue setor e função em cada GHE.`:"Peça a quem edita Setores para importar a estrutura do PGR."}</div>}
     {tipo==="ambientes"&&<AmbientesTela {...{ambientes,setAmbientes,ghes,setores,pessoas,pode,notify,colabsLinha}}/>}
     {tipo==="ghe"&&<GheTela {...{ghes,setGhes,ambientes,setores,cargos,pessoas,pode,notify,colabsLinha}}/>}
-  </div>;
+  </div></main>;
 }
 const CAMPOS_AMB=[["peDireito","Pé direito"],["parede","Parede"],["cobertura","Cobertura"],["forro","Forro"],["ventilacao","Ventilação"],["iluminacao","Iluminação"],["piso","Piso"],["epc","EPC"],["maquinas","Máquinas e equipamentos"],["obs","Observações"]];
 function AmbientesTela({ambientes,setAmbientes,ghes,setores,pessoas,pode,notify,colabsLinha}){
@@ -7944,11 +7944,11 @@ function GheTela({ghes,setGhes,ambientes,setores,cargos,pessoas,pode,notify,cola
 // =====================================================================
 function IndicadoresView({ambientes,ghes,setores,pessoas,irPara}){
   const [aba,setAba]=useState("quadro");
-  return <div className="space-y-4">
+  return <main className="flex-1 overflow-auto"><div className="w-full px-8 py-6 space-y-4">
     <div><h1 className="text-2xl font-bold text-navy">Indicadores</h1><p className="text-sm text-slate-500 mt-1">Consolidações calculadas a partir do cadastro dos colaboradores.</p></div>
     <div className="flex gap-1 border-b border-slate-200" role="tablist">{[["quadro","Quadro de setor e função"]].map(([k,r])=><button key={k} role="tab" aria-selected={aba===k} onClick={()=>setAba(k)} className={"px-4 py-2 text-sm font-medium border-b-2 -mb-px "+(aba===k?"border-brand text-brand":"border-transparent text-slate-500 hover:text-slate-800")}>{r}</button>)}</div>
     {aba==="quadro"&&<QuadroSetorFuncao {...{ambientes,ghes,setores,pessoas,irPara}}/>}
-  </div>;
+  </div></main>;
 }
 function QuadroSetorFuncao({ambientes,ghes,setores,pessoas,irPara}){
   const [afast,setAfast]=useState(true), [fAmb,setFAmb]=useState(""), [ocultarZero,setOcultarZero]=useState(false);
