@@ -5602,7 +5602,7 @@ function RelogioTopo(){ const [agora,setAgora]=useState(()=>new Date());
   return <div className="hidden md:flex items-center gap-3 text-sm text-slate-300 pl-3 lg:pl-4 border-l border-white/15 whitespace-nowrap">
     <span className="hidden xl:inline"><span className="capitalize">{dia}</span>, {data}</span><span className="xl:hidden capitalize">{curta}</span>
     <span className="text-white font-semibold tabular-nums">{hora}</span>
-    <span className="px-2 py-0.5 rounded bg-white/10 text-white text-xs font-medium" title="Semana do ano (padrão ISO)">Semana {semanaISO(agora)}</span><span className="ml-2 text-[10px] text-white/40" title="Versão do sistema carregada neste navegador">v602</span></div>; }
+    <span className="px-2 py-0.5 rounded bg-white/10 text-white text-xs font-medium" title="Semana do ano (padrão ISO)">Semana {semanaISO(agora)}</span><span className="ml-2 text-[10px] text-white/40" title="Versão do sistema carregada neste navegador">v603</span></div>; }
 
 function PessoasView({pessoas,setPessoas,eventos,commit,role,busca,notify,cargos,departamentos,configs,navGuardRef,onCriarPessoa,onExcluirPessoa,onExcluirRegistro,pessoaFoco,limparPessoaFoco}){
   const isRH=role==="RH";
@@ -12661,6 +12661,8 @@ function DocMestreDetalhe({onClonar,todasRevs,rascAnexo,limparRascAnexo,onAnexoC
   const [cloneTxt,setCloneTxt]=useState(()=>{ const s0=m&&m._cloneDe&&(docs||[]).find(x=>x.id===m._cloneDe); return s0?`${s0.codigo} · ${s0.nome}`:""; });
   const [gerar,setGerar]=useState(false), [editRev,setEditRev]=useState(null), [gerados,setGerados]=useState([]), [corrigir,setCorrigir]=useState(null);
   const [aprovarRev,setAprovarRev]=useState(null), [devolverRev,setDevolverRev]=useState(null), [retroRev,setRetroRev]=useState(null), [cmpAberto,setCmpAberto]=useState(false);
+  const [ojtsFicha,setOjtsFicha]=useState([]); // OJTs cuja ficha (gerada pelo sistema) usa este documento como formulário controlado
+  useEffect(()=>{ if(novo||!m.id) return; return fb.db.collection("doc_treinamentos").where("fichaDocId","==",m.id).onSnapshot(s=>setOjtsFicha(s.docs.map(d=>({id:d.id,...d.data()})).filter(t=>t.ativo!==false&&(t.atividades||[]).length).sort((a,b)=>String(a.codigo||a.nome).localeCompare(String(b.codigo||b.nome))))); },[m.id]);
   useEffect(()=>{ if(novo||!m.id) return; return fb.db.collection("rh_docs_gerados").where("documentoId","==",m.id).onSnapshot(s=>setGerados(s.docs.map(d=>({id:d.id,...d.data()})).sort((a,b)=>String(b.geradoEm).localeCompare(String(a.geradoEm))))); },[m.id]);
   const por=(usuario&&usuario.email)||"";
   const ehAnexo=f.tipoDoc===TIPO_ANEXO, ehIT=f.tipoDoc==="Instrução de Trabalho";
@@ -12743,7 +12745,10 @@ function DocMestreDetalhe({onClonar,todasRevs,rascAnexo,limparRascAnexo,onAnexoC
       {!novo&&!ehAnexoDoc(m)&&onClonar&&<button onClick={()=>onClonar(m)} className="px-4 py-2 text-sm font-medium rounded-md border border-brand text-brand hover:bg-brand/5" title="Cria um documento novo a partir deste">Clonar</button>}
       {!novo&&vig&&vig.exigeAssinatura&&m.ativo!==false&&<button onClick={()=>setGerar(true)} className="px-4 py-2 text-sm font-medium rounded-md bg-brand hover:bg-navy text-white">{m.paraCandidato?"Gerar para candidato":"Gerar para colaboradores"}</button>}</div>
     {!novo&&<div className="flex gap-1 border-b border-slate-200">{[["dados","Dados"],...(anexoDeProc?[]:[["revisoes",`Revisões (${revs.length})`]]),...(m.tipoDoc==="Procedimento"||anexos.length||itsDoProc.length?[["anexos",itsDoProc.length?`Anexos e ITs (${anexos.length+itsDoProc.length})`:`Anexos (${anexos.length})`]]:[]),["gerados",`Documentos gerados (${gerados.length})`],["historico","Histórico"]].map(([k,r])=><button key={k} onClick={()=>setAba(k)} className={"px-4 py-2 text-sm font-medium border-b-2 "+(aba===k?"border-brand text-brand":"border-transparent text-slate-500 hover:text-slate-700")}>{r}</button>)}</div>}
-    {aba==="dados"&&anexoDeProc&&!novo&&<div className="max-w-4xl rounded-xl border border-violet-200 bg-violet-50/60 p-4 flex flex-wrap items-center gap-3">
+    {aba==="dados"&&!novo&&ojtsFicha.length>0&&<div className="max-w-4xl rounded-xl border border-emerald-200 bg-emerald-50/60 p-4 space-y-2">
+      <div className="text-sm text-slate-700"><b className="text-navy">Esta é a Ficha de OJT montada pelo sistema.</b> O conteúdo vem das atividades cadastradas em cada OJT; este documento dá o código e a revisão da faixa. Para ver o modelo, abra a ficha em branco de um dos OJTs que a usam:</div>
+      <div className="flex flex-wrap gap-2">{ojtsFicha.map(t=><button key={t.id} onClick={()=>imprimirFichaOjt(fb,{},t,notify)} className="px-3 py-1.5 text-sm font-medium rounded-md bg-emerald-600 hover:bg-emerald-700 text-white">Ver ficha · {t.codigo?t.codigo+" · ":""}{t.nome}</button>)}</div></div>}
+    {aba==="dados"&&anexoDeProc&&!novo&&!ojtsFicha.length&&<div className="max-w-4xl rounded-xl border border-violet-200 bg-violet-50/60 p-4 flex flex-wrap items-center gap-3">
       <div className="flex-1 min-w-[260px] text-sm text-slate-700"><b className="text-navy">Este anexo não tem revisão própria.</b> O modelo dele é editado na revisão do procedimento <b>{anexoDeProc.codigo} · {anexoDeProc.nome}</b> (aba 9. Anexos) e é publicado junto, com o mesmo número de revisão{m.revVigente?<> — hoje: <b>{revRot(m.revVigente.numero,true)}</b></>:""}.</div>
       <button onClick={()=>abrirDoc&&abrirDoc(anexoDeProc.id,null,{anexoId:m.id})} className="px-4 py-2 text-sm font-medium rounded-md bg-violet-600 hover:bg-violet-700 text-white">Editar o modelo no procedimento</button></div>}
     {aba==="dados"&&novo&&!ehAnexo&&(()=>{ const src=f._cloneDe?docs.find(x=>x.id===f._cloneDe):null; const nAnx=src?docs.filter(x=>ehAnexoDoc(x)&&x.procedimentoId===src.id&&x.ativo!==false).length:0; const bs=src?baseClone(src.id,todasRevs):null;
