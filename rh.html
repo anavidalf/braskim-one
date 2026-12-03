@@ -5602,7 +5602,7 @@ function RelogioTopo(){ const [agora,setAgora]=useState(()=>new Date());
   return <div className="hidden md:flex items-center gap-3 text-sm text-slate-300 pl-3 lg:pl-4 border-l border-white/15 whitespace-nowrap">
     <span className="hidden xl:inline"><span className="capitalize">{dia}</span>, {data}</span><span className="xl:hidden capitalize">{curta}</span>
     <span className="text-white font-semibold tabular-nums">{hora}</span>
-    <span className="px-2 py-0.5 rounded bg-white/10 text-white text-xs font-medium" title="Semana do ano (padrão ISO)">Semana {semanaISO(agora)}</span><span className="ml-2 text-[10px] text-white/40" title="Versão do sistema carregada neste navegador">v596</span></div>; }
+    <span className="px-2 py-0.5 rounded bg-white/10 text-white text-xs font-medium" title="Semana do ano (padrão ISO)">Semana {semanaISO(agora)}</span><span className="ml-2 text-[10px] text-white/40" title="Versão do sistema carregada neste navegador">v597</span></div>; }
 
 function PessoasView({pessoas,setPessoas,eventos,commit,role,busca,notify,cargos,departamentos,configs,navGuardRef,onCriarPessoa,onExcluirPessoa,onExcluirRegistro,pessoaFoco,limparPessoaFoco}){
   const isRH=role==="RH";
@@ -15720,7 +15720,7 @@ function TreinamentosView({pessoas,cargos,fb,usuario,notify}){
     return {reg:pr.length>0,dataReal:e.dataRealizada||(pr[0]&&pr[0].presenca.data)||"",linkLista:((pr.find(l=>l.presenca.linkLista)||{}).presenca||{}).linkLista||""}; };
   const gerarLista=e=>{ setPreSel({tipo:e.tipo,evId:e.id,k:Date.now()}); setAba("listas"); };
   const X={fb,notify,usuario,pessoas,cargos:cargos||[],treinos,cadEv,cads,eventos,listas,cadDoReg,infoReg,gerarLista,duplicar,
-    irRegistros:c=>{ setAlvoReg({cadId:c.id,k:Date.now()}); setAba("registros"); }, novoRegistro:c=>{ setAlvoReg({cadId:c.id,nova:true,k:Date.now()}); setAba("registros"); }};
+    irOjt:()=>setAba("ojt"), irRegistros:c=>{ setAlvoReg({cadId:c.id,k:Date.now()}); setAba("registros"); }, novoRegistro:c=>{ setAlvoReg({cadId:c.id,nova:true,k:Date.now()}); setAba("registros"); }};
   if(!fb) return <main className="flex-1 overflow-auto"><div className="px-8 py-10 text-slate-500">Este módulo exige conexão com o Firebase.</div></main>;
   return <main className="flex-1 overflow-auto"><div className="w-full px-8 py-6 space-y-4">
     <div><h1 className="text-2xl font-bold text-navy">Treinamentos</h1><p className="text-sm text-slate-500">Cadastro de treinamentos, OJT e eventos, registros (turmas e encontros), cronograma anual, matriz, pendências e listas de presença.</p></div>
@@ -16718,6 +16718,8 @@ function TreinRegistros({X,alvo}){
   const formR=()=>{ const c=fr._cad, ev=c&&c.cat==="evento"; const set=p=>setFr(o=>({...o,...p}));
     return <div className="bg-white rounded-xl border border-brand/30 shadow-sm p-5 space-y-3">
       <div className="flex items-center gap-2"><div className="text-base font-semibold text-navy flex-1">{fr.id?`Editar registro ${fr.registroCodigo||""}`:"Novo registro"}</div>{c&&<BadgeCat cat={c.cat}/>}</div>
+      {c&&c.cat==="ojt"&&!fr.id&&<div className="rounded-lg border border-teal-200 bg-teal-50 px-4 py-3 text-sm text-teal-900 flex flex-wrap items-center gap-3"><span className="flex-1 min-w-[260px]"><b>OJT é acompanhado por colaborador, ao longo de um período.</b> Na aba OJT, cada colaborador tem o checklist das atividades (uma por dia), com data, treinador e visto, e a ficha sai com todas elas. Use Registros só se quiser marcar um encontro em grupo.</span>
+        <button onClick={()=>{ setFr(null); X.irOjt&&X.irOjt(); }} className="px-3 py-1.5 text-sm font-medium rounded-md bg-teal-600 hover:bg-teal-700 text-white">Ir para a aba OJT</button></div>}
       <div className="grid md:grid-cols-4 gap-3">
         <div className="md:col-span-2"><L t="Treinamento / OJT / evento *">{fr.id?<input value={c?`${c.codigo||""} · ${c.nome}`:fr.nome} readOnly className={inp+" bg-slate-50"}/>
           :<select value={c?c._col+"|"+c.id:""} onChange={e=>{ const [col,id]=e.target.value.split("|"); const n=cads.find(x=>x._col===col&&x.id===id); if(n){ const keep={...fr}; abrirNovo(n); setFr(o=>({...o,data:keep.data||o.data})); } else set({_cad:null}); }} className={inp}>
