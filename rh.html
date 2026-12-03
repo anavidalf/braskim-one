@@ -5602,7 +5602,7 @@ function RelogioTopo(){ const [agora,setAgora]=useState(()=>new Date());
   return <div className="hidden md:flex items-center gap-3 text-sm text-slate-300 pl-3 lg:pl-4 border-l border-white/15 whitespace-nowrap">
     <span className="hidden xl:inline"><span className="capitalize">{dia}</span>, {data}</span><span className="xl:hidden capitalize">{curta}</span>
     <span className="text-white font-semibold tabular-nums">{hora}</span>
-    <span className="px-2 py-0.5 rounded bg-white/10 text-white text-xs font-medium" title="Semana do ano (padrão ISO)">Semana {semanaISO(agora)}</span><span className="ml-2 text-[10px] text-white/40" title="Versão do sistema carregada neste navegador">v601</span></div>; }
+    <span className="px-2 py-0.5 rounded bg-white/10 text-white text-xs font-medium" title="Semana do ano (padrão ISO)">Semana {semanaISO(agora)}</span><span className="ml-2 text-[10px] text-white/40" title="Versão do sistema carregada neste navegador">v602</span></div>; }
 
 function PessoasView({pessoas,setPessoas,eventos,commit,role,busca,notify,cargos,departamentos,configs,navGuardRef,onCriarPessoa,onExcluirPessoa,onExcluirRegistro,pessoaFoco,limparPessoaFoco}){
   const isRH=role==="RH";
@@ -15969,7 +15969,7 @@ const sincronizarOjtPessoa=async(fb,p,usuario,motivo)=>{ if(!fb||!p||p.status===
 // ficha de OJT preenchida com os dados do colaborador (modelo do cadastro mestre) ou link do modelo
 // tabela de atividades da ficha de OJT (data, treinador e assinaturas por linha; avaliação do gestor no fim)
 // Ficha de OJT do sistema (quando o OJT tem atividades): dados em cartões, recomendações, atividades, avaliação, conclusão e assinaturas
-const fichaOjtHTML=(o,cad)=>{ const E=_esc; const lst=(cad&&cad.atividades)||[]; const reg=(o&&o.atividades)||{};
+const fichaOjtHTML=(o,cad,ctl)=>{ const E=_esc; const lst=(cad&&cad.atividades)||[]; const reg=(o&&o.atividades)||{};
   const p=(window.__bskPessoas||[]).find(x=>x.id===o.pessoaId)||{}; const mat=p.matricula||(p.vinculo||{}).matricula||"";
   const setor=o.setor||(p.vinculo||{}).setor||""; const carga=lst.reduce((t,a)=>t+(Number(a.horas)||0),0)||Number(cad.cargaHoraria)||0;
   const d=v=>v?brDate(v):"____/____/______"; const marca=ok=>ok?"&#9746;":"&#9744;";
@@ -15989,7 +15989,7 @@ const fichaOjtHTML=(o,cad)=>{ const E=_esc; const lst=(cad&&cad.atividades)||[];
   .of .ass{display:grid;grid-template-columns:repeat(3,1fr);gap:22px;margin-top:38px;break-inside:avoid}.of .ass div{border-top:1px solid #334155;padding-top:4px;text-align:center;font-size:9.5px;color:#475569}.of .ass div b{display:block;font-size:10.5px;color:#0b1d4d}
   </style>`;
   const linhas=lst.map((a,i)=>{ const r=reg[a.id]||{}; return `<tr><td class="n">${i+1}</td><td>${E(a.descricao)}</td><td>${r.data&&r.ok?brDate(r.data):""}</td><td></td><td></td><td></td></tr>`; }).join("");
-  return `${css}<div class="cab" data-tema="escuro" data-tipo="Ficha de OJT" data-rev=""><span class="t">${E((cad.codigo?cad.codigo+" · ":"")+cad.nome)}</span></div>
+  return `${css}${ctl?`<div class="cab" data-tema="${E(ctl.tema||"claro")}" data-tipo="${E(ctl.tipo||"")}" data-rev="${E(ctl.rev||"")}"><span class="t">${E(ctl.codigo+" · "+ctl.nome)}</span></div>`:`<div class="cab" data-tema="escuro" data-tipo="Ficha de OJT" data-rev=""><span class="t">${E((cad.codigo?cad.codigo+" · ":"")+cad.nome)}</span></div>`}
   <div class="of"><h1>FICHA DE OJT — ${E(cad.nome)}</h1><p class="sub">Treinamento no posto de trabalho (On the Job Training): cada atividade é treinada e registrada no dia em que é realizada.</p>
   <div class="cards"><div><h4>Colaborador</h4><span class="g">${E(o.pessoaNome||"")}</span><br>${E(o.cargo||(p.vinculo||{}).cargo||"")}<br>${E(setor)}${mat?` · Matrícula ${E(mat)}`:""}</div>
     <div><h4>Treinamento</h4><b>${E(cad.codigo||"")}</b><br>${E(cad.nome)}<br>Carga total: ${carga?carga.toLocaleString("pt-BR")+" h":"—"}</div>
@@ -16004,7 +16004,12 @@ const fichaOjtHTML=(o,cad)=>{ const E=_esc; const lst=(cad&&cad.atividades)||[];
   <div class="conc"><span>${marca(o.status==="apto")}</span> <b>Apto</b> <span>${marca(o.status==="nao_apto")}</span> <b>Não apto</b></div>
   <div class="ass"><div><b>${E(o.pessoaNome||"")}</b>Colaborador em treinamento</div><div><b>${E(o.treinador||"")}</b>Instrutor</div><div><b>${E(o.avaliador||"")}</b>Responsável da área</div></div></div>`; };
 const imprimirFichaOjt=async(fb,o,cad,notify)=>{ if(!cad){ notify("Cadastro do OJT não encontrado."); return; }
-  if(((cad.atividades)||[]).length){ abrirImpressao(htmlPagina("Ficha de OJT",fichaOjtHTML(o,cad),null)); return; } // OJT com atividades: ficha do sistema
+  if(((cad.atividades)||[]).length){ let ctl=null; // OJT com atividades: ficha do sistema; o formulário controlado (anexo) dá o código e a revisão da faixa
+    if(cad.fichaDocId){ try{ const db=fb.db; const md=await db.collection("proc_rh").doc(cad.fichaDocId).get();
+      if(md.exists){ const m={id:md.id,...md.data()}; let rv=m.revVigente, ctrl=m.controleRevisao;
+        if(ehAnexoDoc(m)&&m.procedimentoId){ const pd=await db.collection("proc_rh").doc(m.procedimentoId).get(); if(pd.exists){ const pr=pd.data(); rv=pr.revVigente||rv; ctrl=pr.controleRevisao; if(!m.procCodigo&&pr.codigo) m.procCodigo=pr.codigo; } }
+        ctl={codigo:codDoc(m),nome:m.nome||"Ficha de OJT",tema:temaDoc(m),tipo:tipoFaixa(m),rev:rv&&rv.numero!=null?revRot(rv.numero,ctrl):""}; } }catch(e){ notify("Formulário da ficha: "+String(e.message||e).slice(0,100)); } }
+    abrirImpressao(htmlPagina(ctl?ctl.nome:"Ficha de OJT",fichaOjtHTML(o,cad,ctl),null)); return; }
   if(cad.fichaDocId){ try{ const db=fb.db; const md=await db.collection("proc_rh").doc(cad.fichaDocId).get(); if(!md.exists) throw new Error("documento da ficha não encontrado");
       const m={id:md.id,...md.data()}; if(!m.revVigente) throw new Error("a ficha não tem revisão vigente"); const rd=await db.collection("doc_revisoes").doc(m.revVigente.id).get(); const rev={id:rd.id,...rd.data()};
       const ed=await db.collection("doc_config").doc("empresa").get(); const emp=ed.exists?ed.data():{};
@@ -16651,13 +16656,18 @@ function TreinCadastro({X}){
               :<div className="flex gap-2 items-end"><div className="flex-1"><L t="Link do material (pasta ou arquivo)"><input value={fc.materialLink||""} onChange={e=>set({materialLink:e.target.value})} placeholder="https://…" className={inp}/></L></div>
                 {String(fc.materialLink||"").trim()&&<a href={linkOk(fc.materialLink)} target="_blank" rel="noreferrer" className="px-3 py-1.5 text-sm rounded-md border border-brand text-brand hover:bg-brand/5">Abrir ↗</a>}</div>}</div>
           {fc.cat==="ojt"&&<p className="text-[11px] text-slate-500">No OJT, quem treina é um colaborador já treinado e com experiência; quem avalia é o gestor.</p>}</div>
-        {fc.cat==="ojt"&&<div className="p-5 space-y-3">{sec("Ficha de OJT (modelo)")}
+        {fc.cat==="ojt"&&((fc.atividades||[]).length?<div className="p-5 space-y-3">{sec("Formulário controlado da ficha")}
+          <div className="grid md:grid-cols-2 gap-3">
+            <L t="Anexo / formulário do cadastro mestre"><select value={fc.fichaDocId||""} onChange={e=>{ const m=mestreDe(e.target.value); set({fichaDocId:m?m.id:"",fichaDocCodigo:m?codDoc(m):"",fichaDocNome:m?m.nome:""}); }} className={inp}>
+              <option value="">— sem código controlado —</option>{mestres.map(m=><option key={m.id} value={m.id}>{codDoc(m)} · {m.nome}</option>)}</select></L></div>
+          <p className="text-[11px] text-slate-500">A ficha é montada pelo sistema com as atividades deste OJT. O documento escolhido aqui só dá o código e a revisão que saem na faixa do topo (ex.: PO.GP.016 · ANEXO 04). Anexo usa a revisão vigente do procedimento.</p></div>
+        :<div className="p-5 space-y-3">{sec("Ficha de OJT (modelo)")}
           <div className="grid md:grid-cols-2 gap-3">
             <L t="Ficha modelo no cadastro mestre de documentos"><select value={fc.fichaDocId||""} onChange={e=>{ const m=mestreDe(e.target.value); set({fichaDocId:m?m.id:"",fichaDocCodigo:m?m.codigo||"":"",fichaDocNome:m?m.nome:""}); }} className={inp}>
               <option value="">—</option>{mestres.map(m=><option key={m.id} value={m.id}>{codDoc(m)} · {m.nome}</option>)}</select></L>
             <div className="flex gap-2 items-end"><div className="flex-1"><L t="ou link da ficha modelo"><input value={fc.fichaLink||""} onChange={e=>set({fichaLink:e.target.value})} placeholder="https://…" className={inp}/></L></div>
               {String(fc.fichaLink||"").trim()&&<a href={linkOk(fc.fichaLink)} target="_blank" rel="noreferrer" className="px-3 py-1.5 text-sm rounded-md border border-brand text-brand hover:bg-brand/5">Abrir ↗</a>}</div></div>
-          <p className="text-[11px] text-amber-700 bg-amber-50 border border-amber-200 rounded-md px-2 py-1">Próxima etapa: gerar a ficha preenchida automaticamente na admissão ou na mudança para um cargo que exige este OJT.</p></div>}
+          <p className="text-[11px] text-amber-700 bg-amber-50 border border-amber-200 rounded-md px-2 py-1">Próxima etapa: gerar a ficha preenchida automaticamente na admissão ou na mudança para um cargo que exige este OJT.</p></div>)}
         {fc.cat==="ojt"&&<div className="p-5 space-y-3">{sec("Recomendações")}
           <textarea rows="4" value={fc.recomendacoes||""} onChange={e=>set({recomendacoes:e.target.value})} placeholder="Ex.: usar luvas nitrílicas e óculos em todas as atividades; não operar o misturador sem o instrutor ao lado; registrar qualquer anomalia na hora." className={inp}/>
           <p className="text-[11px] text-slate-500">Sai no bloco 1 da ficha de OJT. No OJT de cada colaborador dá para ajustar o texto antes de gerar a ficha.</p></div>}
