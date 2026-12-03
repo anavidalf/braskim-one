@@ -5595,7 +5595,7 @@ function RelogioTopo(){ const [agora,setAgora]=useState(()=>new Date());
   return <div className="hidden md:flex items-center gap-3 text-sm text-slate-300 pl-3 lg:pl-4 border-l border-white/15 whitespace-nowrap">
     <span className="hidden xl:inline"><span className="capitalize">{dia}</span>, {data}</span><span className="xl:hidden capitalize">{curta}</span>
     <span className="text-white font-semibold tabular-nums">{hora}</span>
-    <span className="px-2 py-0.5 rounded bg-white/10 text-white text-xs font-medium" title="Semana do ano (padrão ISO)">Semana {semanaISO(agora)}</span><span className="ml-2 text-[10px] text-white/40" title="Versão do sistema carregada neste navegador">v593</span></div>; }
+    <span className="px-2 py-0.5 rounded bg-white/10 text-white text-xs font-medium" title="Semana do ano (padrão ISO)">Semana {semanaISO(agora)}</span><span className="ml-2 text-[10px] text-white/40" title="Versão do sistema carregada neste navegador">v594</span></div>; }
 
 function PessoasView({pessoas,setPessoas,eventos,commit,role,busca,notify,cargos,departamentos,configs,navGuardRef,onCriarPessoa,onExcluirPessoa,onExcluirRegistro,pessoaFoco,limparPessoaFoco}){
   const isRH=role==="RH";
@@ -12405,6 +12405,7 @@ function DocMestreView({pessoas,fb,usuario,notify,emp,ehAdmin,abrirFicha,geral})
   const dndP=useArraste(); // reordenar pastas arrastando
   const [rascAnexo,setRascAnexo]=useState(null); // ao criar/editar anexo: abre o rascunho de revisão do procedimento na aba 9. Anexos
   const [pastaSel,setPastaSel]=useState(""), [anxAb,setAnxAb]=useState(()=>new Set()), [fArea,setFArea]=useState(""), [cfgPrazos,setCfgPrazos]=useState({});
+  const [pastasGrande,setPastasGrande]=useState(false); // painel de pastas em tela grande, para organizar
   const [abrir,setAbrir]=useState(null), [abaIni,setAbaIni]=useState(null), [excl,setExcl]=useState(null), [q,setQ]=useState(""), [fTipo,setFTipo]=useState(""), [fCat,setFCat]=useState(""), [fSt,setFSt]=useState(geral?"todos":"ativos"), [ordCod,setOrdCod]=useState("asc"), [abrirTermo,setAbrirTermo]=useState(false), [modoG,setModoG]=useState("pastas"), [pastasAb,setPastasAb]=useState(()=>new Set()), [pCfg,setPCfg]=useState({}), [pModal,setPModal]=useState(null), [preset,setPreset]=useState(null), [voltarPara,setVoltarPara]=useState(null);
   useEffect(()=>{ const db=fb.db; const u=[db.collection("proc_rh").onSnapshot(s=>setDocs(s.docs.map(d=>({id:d.id,...d.data()})))),
     db.collection("doc_revisoes").onSnapshot(s=>setRevs(s.docs.map(d=>({id:d.id,...d.data()})))),
@@ -12532,24 +12533,24 @@ function DocMestreView({pessoas,fb,usuario,notify,emp,ehAdmin,abrirFicha,geral})
           <IconBtn title="Excluir" onClick={()=>setExcl(d)}><IcTrash/></IconBtn></div></td></tr>
         {ab&&anexosDoc(d.id).map(a=>linha(a,true))}</React.Fragment>; };
     // nó da árvore de pastas
-    const no=(t,nivel)=>{ const subs=filhos(t), ab=aberta(t), sel=pastaSel===t, n=nPasta(t), vazia=!mestresDoc.some(d=>naArvore(d,t));
+    const no=(t,nivel,g)=>{ const subs=filhos(t), ab=aberta(t), sel=pastaSel===t, n=nPasta(t), vazia=!mestresDoc.some(d=>naArvore(d,t));
       return <div key={t}>
-        <div className={"group flex items-center gap-1.5 rounded-md pr-1 "+(sel?"bg-brand/10":"hover:bg-slate-100")+(filtrando?"":dndP.linha("p:"+paiPasta(t),filhos(paiPasta(t)).indexOf(t)))} style={{paddingLeft:4+nivel*14}}
+        <div className={"group flex items-center gap-1.5 rounded-md pr-1 "+(g?"py-0.5 ":"")+(sel?"bg-brand/10":"hover:bg-slate-100")+(filtrando?"":dndP.linha("p:"+paiPasta(t),filhos(paiPasta(t)).indexOf(t)))} style={{paddingLeft:4+nivel*(g?22:14)}}
           {...(filtrando?{}:dndP.alvo("p:"+paiPasta(t),filhos(paiPasta(t)).indexOf(t),(de,para)=>moverOrdem(filhos(paiPasta(t))[de],0,para)))}>
-          {!filtrando&&<Alca {...dndP.alca("p:"+paiPasta(t),filhos(paiPasta(t)).indexOf(t))} className="w-3 shrink-0 opacity-0 group-hover:opacity-100 cursor-grab"/>}
+          {!filtrando&&<Alca {...dndP.alca("p:"+paiPasta(t),filhos(paiPasta(t)).indexOf(t))} className={"w-3 shrink-0 cursor-grab "+(g?"opacity-60":"opacity-0 group-hover:opacity-100")}/>}
           <button onClick={()=>subs.length&&togP(t)} aria-label={subs.length?(ab?"Fechar subpastas":"Abrir subpastas"):undefined} className={"w-4 text-[10px] text-slate-400 shrink-0 "+(subs.length?"":"invisible")}>{ab?"▾":"▸"}</button>
-          <button onClick={()=>{ setPastaSel(t); if(subs.length&&!ab) togP(t); }} title={nomePasta(t)} className={"flex-1 min-w-0 flex items-center gap-2 py-1.5 text-left text-[13px] "+(sel?"text-brand font-semibold":"text-slate-700")}>
-            <IcPasta ab={ab&&subs.length>0} sel={sel}/><span className="truncate">{nomePasta(t)}</span></button>
+          <button onClick={()=>{ setPastaSel(t); if(subs.length&&!ab) togP(t); }} title={nomePasta(t)} className={"flex-1 min-w-0 flex items-center gap-2 py-1.5 text-left "+(g?"text-sm ":"text-[13px] ")+(sel?"text-brand font-semibold":"text-slate-700")}>
+            <IcPasta ab={ab&&subs.length>0} sel={sel}/><span className={g?"break-words":"truncate"}>{nomePasta(t)}</span></button>
           {dot(alertaPasta(t))}
           <span className="text-[11px] text-slate-400 tabular-nums w-6 text-right">{n}</span>
-          <span className="hidden group-hover:flex items-center">
+          <span className={g?"flex items-center":"hidden group-hover:flex items-center"}>
             {!filtrando&&(()=>{ const ir=filhos(paiPasta(t)), i=ir.indexOf(t); return <>
               <button disabled={i<=0} onClick={()=>moverOrdem(t,-1)} title="Mover para cima" aria-label="Mover pasta para cima" className="w-6 h-6 grid place-items-center rounded text-slate-400 hover:text-brand disabled:opacity-25">↑</button>
               <button disabled={i<0||i>=ir.length-1} onClick={()=>moverOrdem(t,1)} title="Mover para baixo" aria-label="Mover pasta para baixo" className="w-6 h-6 grid place-items-center rounded text-slate-400 hover:text-brand disabled:opacity-25">↓</button></>; })()}
             <button onClick={()=>setPModal({modo:"nova",pai:t})} title="Nova subpasta" aria-label="Nova subpasta" className="w-6 h-6 grid place-items-center rounded text-slate-400 hover:text-brand">+</button>
             <button onClick={()=>setPModal({modo:"renomear",atual:t})} title="Renomear" aria-label="Renomear pasta" className="w-6 h-6 grid place-items-center rounded text-slate-400 hover:text-brand">✎</button>
             {vazia&&<button onClick={()=>excluirPasta(t)} title="Excluir pasta vazia" aria-label="Excluir pasta" className="w-6 h-6 grid place-items-center rounded text-slate-400 hover:text-rose-600">×</button>}</span></div>
-        {ab&&subs.map(x=>no(x,nivel+1))}</div>; };
+        {ab&&subs.map(x=>no(x,nivel+1,g))}</div>; };
     const exportar=()=>{ const base=linhasSel; const ids=new Set(base.map(d=>d.id)); exportarListaMestra([...base,...visA.filter(a=>ehAnexoDoc(a)&&ids.has(a.procedimentoId))]); };
     const th="px-3 py-2.5 font-semibold";
     return <div className="space-y-3">
@@ -12572,7 +12573,7 @@ function DocMestreView({pessoas,fb,usuario,notify,emp,ehAdmin,abrirFicha,geral})
     <div className="flex flex-col lg:flex-row gap-4 items-start">
       <nav aria-label="Pastas" className="w-full lg:w-80 shrink-0 bg-white rounded-xl border border-slate-200 shadow-sm p-2 lg:sticky lg:top-2 lg:max-h-[calc(100vh-180px)] overflow-y-auto">
         <div className="flex items-center justify-between px-2 pt-1 pb-2"><span className="text-[11px] font-semibold uppercase tracking-wider text-slate-500">Pastas</span>
-          <span className="flex gap-2 text-[11px]">{!filtrando&&<button onClick={ordenarAZ} title="Ordenar todas as pastas e subpastas por nome (depois dá para ajustar com ↑ ↓ ou arrastando)" className="text-brand hover:underline">A–Z</button>}<button onClick={()=>setPastasAb(new Set(nomesPastas))} className="text-brand hover:underline">Abrir</button><button onClick={()=>setPastasAb(new Set())} className="text-brand hover:underline">Fechar</button></span></div>
+          <span className="flex gap-2 text-[11px]"><button onClick={()=>setPastasGrande(true)} title="Abrir as pastas em tela grande para organizar" aria-label="Abrir pastas em tela grande" className="text-brand hover:underline">⤢</button>{!filtrando&&<button onClick={ordenarAZ} title="Ordenar todas as pastas e subpastas por nome (depois dá para ajustar com ↑ ↓ ou arrastando)" className="text-brand hover:underline">A–Z</button>}<button onClick={()=>setPastasAb(new Set(nomesPastas))} className="text-brand hover:underline">Abrir</button><button onClick={()=>setPastasAb(new Set())} className="text-brand hover:underline">Fechar</button></span></div>
         <button onClick={()=>setPastaSel("")} className={"w-full flex items-center gap-2 rounded-md px-2 py-1.5 text-[13px] "+(!pastaSel?"bg-brand/10 text-brand font-semibold":"text-slate-700 hover:bg-slate-100")}>
           <span className="w-4"/><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 10h18M9 10v10"/></svg><span className="flex-1 text-left">Todas</span>
           {dot(visG.reduce((m,d)=>Math.max(m,alertaDe(d)),0))}<span className="text-[11px] text-slate-400 tabular-nums w-6 text-right">{visG.length}</span><span className="w-[52px]"/></button>
@@ -12592,6 +12593,16 @@ function DocMestreView({pessoas,fb,usuario,notify,emp,ehAdmin,abrirFicha,geral})
             {!linhasSel.length&&<tr><td colSpan="9" className="px-4 py-10 text-center text-slate-400">{mestres.length?(pastaSel?"Nenhum documento nesta pasta com esses filtros.":"Nenhum documento com esses filtros."):"Nenhum documento cadastrado ainda. Use \"+ Novo documento\"."}</td></tr>}</tbody></table></div>
         <p className="text-[11px] text-slate-400 px-1">Validade = vigência da revisão atual + prazo de revisão do tipo de documento. <span className="text-red-700">Vermelho</span>: vencido · <span className="text-amber-700">laranja</span>: vence em até 90 dias.</p>
       </div></div>
+    {pastasGrande&&<div className="fixed inset-0 z-40 bg-navy/40 flex items-start justify-center p-4 md:p-8" onClick={()=>setPastasGrande(false)}>
+      <div role="dialog" aria-modal="true" aria-label="Organizar pastas" className="bg-white rounded-xl shadow-2xl w-full max-w-3xl max-h-full min-h-[60vh] flex flex-col" onClick={e=>e.stopPropagation()}>
+        <div className="px-5 py-4 border-b border-slate-100 flex items-center gap-3"><div className="flex-1"><h2 className="text-lg font-semibold text-navy">Pastas</h2><p className="text-xs text-slate-500">Arraste pela alça ⠿ ou use ↑ ↓ para mudar a ordem; + cria subpasta, ✎ renomeia e × exclui pasta vazia. Clique no nome para ver os documentos.</p></div>
+          <span className="flex gap-3 text-xs">{!filtrando&&<button onClick={ordenarAZ} className="text-brand hover:underline">A–Z</button>}<button onClick={()=>setPastasAb(new Set(nomesPastas))} className="text-brand hover:underline">Abrir todas</button><button onClick={()=>setPastasAb(new Set())} className="text-brand hover:underline">Fechar todas</button></span>
+          <button onClick={()=>setPastasGrande(false)} aria-label="Fechar" className="text-slate-400 hover:text-slate-700 text-xl px-2">×</button></div>
+        <div className="px-4 py-3 overflow-y-auto flex-1">
+          {raizes.map(t=>no(t,0,true))}
+          <button onClick={()=>setPModal({modo:"nova"})} className="mt-3 px-3 py-1.5 text-sm text-brand hover:bg-brand/5 rounded-md">+ Nova pasta</button></div>
+        <div className="px-5 py-3 border-t border-slate-100 flex justify-between items-center text-xs text-slate-500"><span>{visG.length} {visG.length===1?"documento":"documentos"} nas pastas</span>
+          <button onClick={()=>setPastasGrande(false)} className="px-4 py-2 text-sm font-medium rounded-md bg-brand hover:bg-navy text-white">Concluir</button></div></div></div>}
     {pModal&&<PastaModal {...pModal} nomes={pastasAtivas} onClose={()=>setPModal(null)}
       onSalvar={nome=>pModal.modo==="nova"?criarPasta(nome):pModal.modo==="renomear"?renomearPasta(pModal.atual,nome):moverDoc(pModal.doc,nome)}/>}
     {excl&&<div className="fixed inset-0 z-50 flex items-center justify-center p-4"><div className="absolute inset-0 bg-navy/40" onClick={()=>setExcl(null)}/>
