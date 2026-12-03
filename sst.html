@@ -1542,7 +1542,7 @@ const APP_MOD=MODO_REG?"regulatorio":"sst";
 const TELAS_REG=["check","quest","aplic","aud"];
 // [tela, rótulo] — tela null = em breve
 const MENU_REG=[
-  ["legal","Requisitos legais",[["check","Checklist de conformidade"],["aplic","Matriz de aplicabilidade"],["aud","Histórico de auditorias"],["quest","Questionário de auditoria"]]],
+  ["legal","Normas Regulamentadoras",[["aplic","Matriz de aplicabilidade"],["check","Checklist de conformidade"],["aud","Histórico de auditorias"],["quest","Questionário de auditoria"]]],
   ["areas","Áreas regulatórias",[[null,"ANVISA — saneantes e laboratório"],[null,"Ambiental — CETESB e resíduos"],[null,"Bombeiros — AVCB e brigada"],[null,"Trabalhista e LGPD"],[null,"Documentos e licenças"]]],
 ];
 const MENU_SST=[
@@ -1555,7 +1555,32 @@ const MENU_SST=[
 ];
 const MENU=MODO_REG?MENU_REG:MENU_SST;
 const TELAS=MENU.flatMap(g=>g[2]).map(x=>x[0]).filter(Boolean).concat(MODO_REG?[]:["config"]);
-const TELA_INICIAL=MODO_REG?"check":"painel";
+const TELA_INICIAL=MODO_REG?"aplic":"painel";
+// Menu lateral no padrão do RH: trilho de ícones que abre ao passar o mouse (ou fica fixo), grupos que expandem
+function MenuTrilho({menu,tela,ir}){
+  const grupoAtual=(menu.find(g=>g[2].some(x=>x[0]===tela))||[])[0];
+  const [hover,setHover]=useState(false), [aberta,setAberta]=useState(grupoAtual||null);
+  const [fixo,setFixoS]=useState(()=>{ try{ return localStorage.getItem("bsk_menu_fixo")==="1"; }catch(e){ return false; } });
+  const setFixo=v=>{ setFixoS(v); try{ localStorage.setItem("bsk_menu_fixo",v?"1":"0"); }catch(e){} };
+  const aberto=fixo||hover;
+  return <div className="hidden md:block relative shrink-0" style={{width:fixo?288:56}} onMouseEnter={()=>{ setHover(true); setAberta(g=>g||grupoAtual||null); }} onMouseLeave={()=>setHover(false)}>
+    <nav aria-label={"Menu — "+APP_NOME} className={"absolute inset-y-0 left-0 z-40 bg-white border-r border-slate-200 flex flex-col py-2 overflow-y-auto overflow-x-hidden transition-[width] duration-150 "+(aberto?"w-72":"w-14")+(aberto&&!fixo?" shadow-2xl":"")}>
+      <div className={"flex items-center h-8 mb-1 "+(aberto?"justify-between px-3":"justify-center")}>
+        {aberto?<><span className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">Menu</span>
+          <button onClick={()=>setFixo(!fixo)} title={fixo?"Recolher o menu (só ícones)":"Fixar o menu aberto"} className={"text-xs px-2 py-0.5 rounded-md border "+(fixo?"border-brand text-brand bg-indigo-50":"border-slate-200 text-slate-500 hover:bg-slate-50")}>{fixo?"« Recolher":"Fixar »"}</button></>
+        :<span className="text-slate-400 text-lg leading-none">☰</span>}</div>
+      {menu.map(([gk,gn,itens])=>{ const ativo=gk===grupoAtual, exp=aberto&&aberta===gk;
+        return <div key={gk} className="px-1.5">
+          <button title={gn} onClick={()=>{ if(!aberto){ setHover(true); setAberta(gk); return; } setAberta(g=>g===gk?null:gk); }} aria-expanded={exp}
+            className={"w-full flex items-center gap-3 rounded-md py-2 "+(aberto?"px-2.5":"justify-center")+" "+(exp?"bg-brand text-white":ativo?"bg-indigo-50 text-brand":"text-slate-600 hover:bg-slate-100")}>
+            <Svg size={20} className="shrink-0">{ICG[gk]}</Svg>
+            {aberto&&<><span className={"flex-1 text-left text-sm whitespace-nowrap "+(exp||ativo?"font-semibold":"font-medium")}>{gn}</span><span className={"shrink-0 text-xs transition-transform "+(exp?"rotate-90":"")}>›</span></>}
+          </button>
+          {exp&&<div className="py-1 border-l border-slate-200 ml-[18px]">{itens.map(([k,r])=><button key={r} disabled={!k} onClick={()=>{ if(k){ ir(k); if(!fixo) setHover(false); } }}
+              className={"w-full text-left rounded-md text-sm whitespace-nowrap pl-4 pr-2 py-1.5 "+(tela===k?"text-brand font-semibold bg-indigo-50":k?"text-slate-600 hover:bg-slate-50":"text-slate-400 cursor-default")}>{r}{!k&&<span className="text-[10px] ml-1 text-slate-300">em breve</span>}</button>)}</div>}
+        </div>; })}
+    </nav></div>;
+}
 function SST({db,usuario,nivel}){
   const D=useDados(db);
   const lerTela=()=>{ const h=(location.hash||"").replace(/^#\/?/,""); return TELAS.includes(h)?h:TELA_INICIAL; };
@@ -1576,7 +1601,8 @@ function SST({db,usuario,nivel}){
       <span className="text-slate-400 text-[15px] hidden sm:inline">· {APP_NOME}</span>
       <span className="ml-auto text-xs text-slate-400 hidden sm:inline">{usuario.displayName||usuario.email}{pode?" · edição":" · consulta"}</span></header>
     <div className="flex-1 flex min-h-0">
-      <nav aria-label={"Menu — "+APP_NOME} className={(menuMob?"fixed inset-y-14 left-0 z-40 shadow-2xl block ":"hidden ")+"md:static md:block w-64 shrink-0 bg-white border-r border-slate-200 px-3 py-3.5 overflow-y-auto"}>
+      {MODO_REG&&<MenuTrilho menu={MENU} tela={tela} ir={ir}/>}
+      <nav aria-label={"Menu — "+APP_NOME} className={(menuMob?"fixed inset-y-14 left-0 z-40 shadow-2xl block ":"hidden ")+(MODO_REG?"md:hidden ":"md:static md:block ")+"w-64 shrink-0 bg-white border-r border-slate-200 px-3 py-3.5 overflow-y-auto"}>
         {MENU.map(([gk,gn,itens],gi)=><div key={gk}>{gi>0&&<div className="h-px bg-slate-200 my-2 mx-1.5"/>}
           <div className="flex items-center gap-2 px-2.5 pt-1.5 pb-1 text-[13px] font-bold"><Svg size={16} className="text-brand shrink-0">{ICG[gk]}</Svg>{gn}</div>
           {itens.map(([k,r])=>k?<button key={r} onClick={()=>ir(k)} aria-current={tela===k?"page":undefined} className={"w-full text-left pl-[34px] pr-2.5 py-1.5 rounded-lg text-[13px] flex items-center gap-2 "+(tela===k?"bg-indigo-50 text-brand font-semibold":"text-slate-600 hover:bg-slate-50")}>
