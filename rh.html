@@ -1982,9 +1982,8 @@ const MODULOS=[
   ["planejamento","Planejamento estratégico (app do Braskim One)"],
   ["sst","Saúde e Segurança do Trabalho (app do Braskim One)"],
   ["regulatorio","Assuntos regulatórios (app do Braskim One)"],
-  ["comercial","Comercial (app do Braskim One)"],
 ];
-const MODULOS_FORA_RH=["planejamento","sst","regulatorio","comercial"]; // dão acesso a outros apps do Braskim One, não a telas do RH
+const MODULOS_FORA_RH=["planejamento","sst","regulatorio"]; // dão acesso a outros apps do Braskim One, não a telas do RH
 const ACESSO_COL="acessos";
 const REC_EMAIL_TABLET="reconhecimento@braskim.com.br"; // conta do tablet do Programa de Reconhecimento (sem colaborador)
 // nível por módulo: "" (sem acesso) | "ver" (só leitura) | "editar" (leitura e escrita)
@@ -5596,7 +5595,7 @@ function RelogioTopo(){ const [agora,setAgora]=useState(()=>new Date());
   return <div className="hidden md:flex items-center gap-3 text-sm text-slate-300 pl-3 lg:pl-4 border-l border-white/15 whitespace-nowrap">
     <span className="hidden xl:inline"><span className="capitalize">{dia}</span>, {data}</span><span className="xl:hidden capitalize">{curta}</span>
     <span className="text-white font-semibold tabular-nums">{hora}</span>
-    <span className="px-2 py-0.5 rounded bg-white/10 text-white text-xs font-medium" title="Semana do ano (padrão ISO)">Semana {semanaISO(agora)}</span><span className="ml-2 text-[10px] text-white/40" title="Versão do sistema carregada neste navegador">v594</span></div>; }
+    <span className="px-2 py-0.5 rounded bg-white/10 text-white text-xs font-medium" title="Semana do ano (padrão ISO)">Semana {semanaISO(agora)}</span><span className="ml-2 text-[10px] text-white/40" title="Versão do sistema carregada neste navegador">v595</span></div>; }
 
 function PessoasView({pessoas,setPessoas,eventos,commit,role,busca,notify,cargos,departamentos,configs,navGuardRef,onCriarPessoa,onExcluirPessoa,onExcluirRegistro,pessoaFoco,limparPessoaFoco}){
   const isRH=role==="RH";
@@ -15947,15 +15946,32 @@ const sincronizarOjtPessoa=async(fb,p,usuario,motivo)=>{ if(!fb||!p||p.status===
         ojtId:o.id,ojtCodigo:o.codigo||"",ojtNome:o.nome,cargaHoraria:o.cargaHoraria||"",motivo:motivo||"cadastro",status:"pendente",criadoEm:ag,criadoPor:(usuario&&usuario.email)||"",historico:[{em:ag,acao:"OJT gerado",obs:MOT_OJT[motivo]||motivo||""}]}); n++; }
     if(n&&window.__bskNotify) window.__bskNotify(`${n} OJT gerado(s) para ${p.nome} — ficha disponível em Treinamentos › OJT`); return n; }catch(e){ console.warn("[ojt] sincronização",e); return 0; } };
 // ficha de OJT preenchida com os dados do colaborador (modelo do cadastro mestre) ou link do modelo
+// tabela de atividades da ficha de OJT (data, treinador e assinaturas por linha; avaliação do gestor no fim)
+const tabelaAtividadesOjt=(o,cad)=>{ const lst=(cad&&cad.atividades)||[]; if(!lst.length) return ""; const E=_esc, reg=(o&&o.atividades)||{};
+  return `<style>table.ojt{width:100%;border-collapse:collapse;font-size:10.5px;margin-top:10px}table.ojt th,table.ojt td{border:1px solid #cbd5e1;padding:6px;text-align:left;vertical-align:top}table.ojt th{background:#eef2ff;color:#0b1d4d;font-size:9.5px;text-transform:uppercase}table.ojt tr{break-inside:avoid}table.ojt td.ass{height:26px;width:17%}.ojtav{margin-top:14px;font-size:11px}.ojtav td{border:1px solid #cbd5e1;padding:8px;height:30px}</style>
+  <h2 style="font-size:13px;margin:14px 0 4px;color:#0b1d4d">ATIVIDADES DO OJT</h2>
+  <table class="ojt"><thead><tr><th style="width:4%">Nº</th><th>Atividade</th><th style="width:7%">Carga (h)</th><th style="width:11%">Data</th><th style="width:16%">Treinador</th><th>Assinatura do treinador</th><th>Assinatura do colaborador</th></tr></thead><tbody>
+  ${lst.map((a,i)=>{ const r=reg[a.id]||{}; return `<tr><td>${i+1}</td><td>${E(a.descricao)}</td><td>${a.horas||""}</td><td>${r.data?brDate(r.data):""}</td><td>${E(r.treinador||o.treinador||"")}</td><td class="ass"></td><td class="ass"></td></tr>`; }).join("")}</tbody></table>
+  <table class="ojtav" style="width:100%;border-collapse:collapse"><tr><td style="width:34%"><b>Resultado:</b> ☐ Apto &nbsp; ☐ Não apto</td><td style="width:33%"><b>Avaliador (gestor):</b> ${E(o.avaliador||"")}</td><td><b>Assinatura e data:</b></td></tr></table>`; };
 const imprimirFichaOjt=async(fb,o,cad,notify)=>{ if(!cad){ notify("Cadastro do OJT não encontrado."); return; }
+  const tabAtv=tabelaAtividadesOjt(o,cad);
   if(cad.fichaDocId){ try{ const db=fb.db; const md=await db.collection("proc_rh").doc(cad.fichaDocId).get(); if(!md.exists) throw new Error("documento da ficha não encontrado");
       const m={id:md.id,...md.data()}; if(!m.revVigente) throw new Error("a ficha não tem revisão vigente"); const rd=await db.collection("doc_revisoes").doc(m.revVigente.id).get(); const rev={id:rd.id,...rd.data()};
       const ed=await db.collection("doc_config").doc("empresa").get(); const emp=ed.exists?ed.data():{};
       const p=(window.__bskPessoas||[]).find(x=>x.id===o.pessoaId)||{nome:o.pessoaNome,vinculo:{cargo:o.cargo}};
       if(!(rev.modelo&&rev.modelo.corpo)){ if(rev.arquivoUrl||m.link){ window.open(rev.arquivoUrl||m.link,"_blank"); return; } throw new Error("a revisão vigente da ficha não tem texto (termo) cadastrado"); }
-      abrirImpressao(htmlPagina(m.nome,montarPaginaDoc(m,rev,p,emp,{},new Date()),null)); return; }catch(e){ notify("Ficha: "+String(e.message||e).slice(0,120)); if(!cad.fichaLink) return; } }
+      abrirImpressao(htmlPagina(m.nome,montarPaginaDoc(m,rev,p,emp,{},new Date())+tabAtv,null)); return; }catch(e){ notify("Ficha: "+String(e.message||e).slice(0,120)); if(!cad.fichaLink&&!tabAtv) return; } }
+  if(tabAtv){ const E=_esc; // ficha própria do sistema quando o OJT tem atividades
+    const corpo=`<div class="cab" data-tema="escuro" data-tipo="Ficha de OJT" data-rev=""><span class="t">${E((cad.codigo?cad.codigo+" · ":"")+cad.nome)}</span></div>
+      <h1>FICHA DE OJT — ${E(cad.nome)}</h1>
+      <div class="docinfo"><span><b>Colaborador:</b> ${E(o.pessoaNome||"")}</span><span><b>Cargo:</b> ${E(o.cargo||"")}</span><span><b>Setor:</b> ${E(o.setor||"")}</span><span><b>Código:</b> ${E(cad.codigo||"")}</span><span><b>Início:</b> ${o.dataInicio?brDate(o.dataInicio):"____/____/______"}</span><span><b>Conclusão:</b> ${o.dataConclusao?brDate(o.dataConclusao):"____/____/______"}</span><span><b>Treinador:</b> ${E(o.treinador||"")}</span><span><b>Carga total:</b> ${cad.atividades.reduce((t,a)=>t+(Number(a.horas)||0),0)||cad.cargaHoraria||""} h</span></div>
+      ${cad.descricao?`<p style="font-size:11px">${E(cad.descricao)}</p>`:""}${tabAtv}`;
+    abrirImpressao(htmlPagina("Ficha de OJT",corpo,null)); return; }
   if(cad.fichaLink){ window.open(cad.fichaLink,"_blank"); return; } notify("Cadastre a ficha modelo no OJT (Cadastro › OJT › Ficha de OJT)."); };
 
+// progresso das atividades do OJT de um colaborador: o.atividades = {[idAtividade]:{data,treinador,ok}}
+const progressoOjt=(o,cad)=>{ const lst=((cad&&cad.atividades)||[]); const reg=(o&&o.atividades)||{}; const feitas=lst.filter(a=>reg[a.id]&&reg[a.id].ok&&reg[a.id].data).length;
+  const datas=lst.map(a=>reg[a.id]&&reg[a.id].data).filter(Boolean).sort(); return {total:lst.length,feitas,primeira:datas[0]||"",ultima:datas[datas.length-1]||""}; };
 function OjtColaboradores({X}){
   const {fb,notify,pessoas,cads,usuario}=X; const db=fb.db; const base=useBaseTreino(fb);
   const [fSt,setFSt]=useState("abertos"), [fOjt,setFOjt]=useState(""), [q,setQ]=useState(""), [ed,setEd]=useState(null), [novo,setNovo]=useState(null), [busy,setBusy]=useState(false);
@@ -15967,8 +15983,9 @@ function OjtColaboradores({X}){
   const gerarTodos=async()=>{ if(!window.confirm("Gerar OJT pendente para todos os colaboradores ativos que estão no público-alvo de algum OJT e ainda não têm?")) return; setBusy(true); let n=0;
     for(const p of pessoas.filter(x=>x.status!=="DESLIGADO")) n+=await sincronizarOjtPessoa(fb,p,usuario,"sincronizacao"); setBusy(false); notify(n?`${n} OJT gerado(s) ✓`:"Nada a gerar: todos já têm OJT para os seus cargos."); };
   const salvar=async()=>{ const o=ed; const ag=new Date().toISOString(), por=(usuario&&usuario.email)||""; const cad=cadDe(o)||{};
+    const atv=progressoOjt(o,cad); if(o.status==="apto"&&atv.total&&atv.feitas<atv.total){ notify(`Para concluir como Apto, todas as atividades precisam estar feitas (${atv.feitas} de ${atv.total}).`); return; }
     if(o.status==="apto"&&!o.dataConclusao){ notify("Informe a data de conclusão."); return; }
-    try{ const up={treinador:o.treinador||"",avaliador:o.avaliador||"",dataInicio:o.dataInicio||"",dataConclusao:o.dataConclusao||"",status:o.status,obs:o.obs||"",fichaAssinadaLink:linkOk(o.fichaAssinadaLink),atualizadoEm:ag};
+    try{ const up={treinador:o.treinador||"",avaliador:o.avaliador||"",dataInicio:o.dataInicio||"",dataConclusao:o.dataConclusao||"",status:o.status,obs:o.obs||"",fichaAssinadaLink:linkOk(o.fichaAssinadaLink),atividades:o.atividades||{},atualizadoEm:ag};
       const antes=base.ojts.find(x=>x.id===o.id)||{};
       if(o.status==="apto"&&!antes.partId){ const pr=db.collection("rh_treinos_part").doc();
         await pr.set({pessoaId:o.pessoaId,pessoaNome:o.pessoaNome,treinamentoId:o.ojtId,categoria:"ojt",eventoId:"",eventoNome:o.ojtNome,data:o.dataConclusao,cargaHoraria:Number(cad.cargaHoraria)||0,
@@ -16000,7 +16017,7 @@ function OjtColaboradores({X}){
       <thead><tr className="bg-slate-50 text-slate-500 text-[11px] uppercase tracking-wide text-left"><th className="px-4 py-2">Colaborador</th><th className="px-2">OJT</th><th className="px-2">Motivo</th><th className="px-2">Treinador</th><th className="px-2">Avaliador (gestor)</th><th className="px-2">Início</th><th className="px-2">Conclusão</th><th className="px-2">Situação</th><th className="px-2">Ficha</th><th/></tr></thead>
       <tbody className="divide-y divide-slate-100">{lista.map(o=>{ const cad=cadDe(o); return <tr key={o.id} className="hover:bg-slate-50">
         <td className="px-4 py-2"><div className="font-medium text-navy">{o.pessoaNome}</div><div className="text-[11px] text-slate-500">{o.cargo||"—"}{o.setor?` · ${o.setor}`:""}</div></td>
-        <td className="px-2 py-2"><span className="font-mono text-xs text-teal-700">{o.ojtCodigo}</span> <span className="text-slate-700">{o.ojtNome}</span></td>
+        <td className="px-2 py-2"><span className="font-mono text-xs text-teal-700">{o.ojtCodigo}</span> <span className="text-slate-700">{o.ojtNome}</span>{(()=>{ const pr=progressoOjt(o,cad); return pr.total?<div className="flex items-center gap-1.5 mt-1"><div className="w-20 h-1.5 rounded-full bg-slate-200"><div className="h-1.5 rounded-full bg-teal-600" style={{width:pr.feitas/pr.total*100+"%"}}/></div><span className="text-[11px] text-slate-500">{pr.feitas}/{pr.total} atividades</span></div>:null; })()}</td>
         <td className="px-2 py-2 text-xs text-slate-600 whitespace-nowrap">{MOT_OJT[o.motivo]||o.motivo||"—"}<div className="text-slate-400">{brDate(String(o.criadoEm||"").slice(0,10))}</div></td>
         <td className="px-2 py-2 text-slate-600">{o.treinador||"—"}</td><td className="px-2 py-2 text-slate-600">{o.avaliador||"—"}</td>
         <td className="px-2 py-2 whitespace-nowrap">{o.dataInicio?brDate(o.dataInicio):"—"}</td><td className="px-2 py-2 whitespace-nowrap">{o.dataConclusao?brDate(o.dataConclusao):"—"}</td>
@@ -16011,7 +16028,7 @@ function OjtColaboradores({X}){
           {!o.partId&&<button onClick={()=>excluir(o)} className="text-red-600 hover:underline">Excluir</button>}</td></tr>; })}
         {!lista.length&&<tr><td colSpan="10" className="px-4 py-10 text-center text-slate-400">Nenhum OJT com esses filtros.</td></tr>}</tbody></table></div>
     {ed&&<div className="fixed inset-0 z-50 flex items-center justify-center p-4"><div className="absolute inset-0 bg-navy/40" onClick={()=>setEd(null)}/>
-      <div className="relative bg-white rounded-2xl shadow-2xl w-full max-w-2xl max-h-[90vh] flex flex-col">
+      <div className="relative bg-white rounded-2xl shadow-2xl w-full max-w-4xl max-h-[90vh] flex flex-col">
         <div className="px-5 py-4 border-b border-slate-200"><div className="text-xs text-teal-700 font-mono">{ed.ojtCodigo}</div><div className="text-lg font-bold text-navy">{ed.ojtNome}</div><div className="text-sm text-slate-500">{ed.pessoaNome} · {ed.cargo}</div></div>
         <div className="p-5 overflow-y-auto grid md:grid-cols-2 gap-3">
           <L t="Treinador (colaborador experiente)"><select value={ed.treinador||""} onChange={e=>setEd(o=>({...o,treinador:e.target.value}))} className={inp}><option value="">—</option>{nomesAtivos.filter(n=>n!==ed.pessoaNome).map(n=><option key={n}>{n}</option>)}</select></L>
@@ -16020,6 +16037,20 @@ function OjtColaboradores({X}){
           <L t="Data de conclusão"><input type="date" value={ed.dataConclusao||""} onChange={e=>setEd(o=>({...o,dataConclusao:e.target.value}))} className={inp}/></L>
           <L t="Situação"><select value={ed.status} onChange={e=>setEd(o=>({...o,status:e.target.value}))} className={inp}>{Object.entries(ST_OJT).map(([k,[r]])=><option key={k} value={k}>{r}</option>)}</select></L>
           <L t="Ficha assinada (link)"><input value={ed.fichaAssinadaLink||""} onChange={e=>setEd(o=>({...o,fichaAssinadaLink:e.target.value}))} placeholder="https://…" className={inp}/></L>
+          {(()=>{ const cad=cadDe(ed)||{}; const lst=cad.atividades||[]; if(!lst.length) return <p className="md:col-span-2 text-[11px] text-slate-500 bg-slate-50 border border-slate-200 rounded-md px-2 py-1.5">Este OJT não tem atividades cadastradas. Para acompanhar dia a dia, cadastre as atividades em Cadastro › {ed.ojtCodigo||"OJT"} › Atividades do OJT.</p>;
+            const reg=ed.atividades||{}; const pr=progressoOjt(ed,cad);
+            const marcar=(id,patch)=>setEd(o=>{ const at={...(o.atividades||{}),[id]:{...((o.atividades||{})[id]||{}),...patch}}; const n={...o,atividades:at}; const p=progressoOjt(n,cad);
+              if(p.primeira&&(!n.dataInicio||p.primeira<n.dataInicio)) n.dataInicio=p.primeira; if(n.status==="pendente"&&p.primeira) n.status="em_andamento";
+              if(p.total&&p.feitas===p.total&&p.ultima) n.dataConclusao=n.dataConclusao&&n.dataConclusao>=p.ultima?n.dataConclusao:p.ultima; return n; });
+            return <div className="md:col-span-2 space-y-2"><div className="flex items-center gap-3"><span className="text-[11px] uppercase tracking-wide text-teal-700 font-semibold">Atividades</span>
+                <div className="flex-1 h-2 rounded-full bg-slate-200"><div className="h-2 rounded-full bg-teal-600" style={{width:(pr.total?pr.feitas/pr.total*100:0)+"%"}}/></div><span className="text-xs text-slate-600 tabular-nums">{pr.feitas} de {pr.total}</span></div>
+              <table className="w-full text-sm"><thead><tr className="text-left text-[11px] uppercase tracking-wide text-slate-500"><th className="py-1 w-8">Nº</th><th>Atividade</th><th className="w-36">Data</th><th className="w-44">Treinador</th><th className="w-14 text-center">Feita</th></tr></thead>
+                <tbody>{lst.map((a,i)=>{ const r=reg[a.id]||{}; return <tr key={a.id} className={"align-top border-t border-slate-100 "+(r.ok?"bg-emerald-50/40":"")}>
+                  <td className="py-1.5 text-slate-500 tabular-nums">{i+1}</td><td className="py-1.5 pr-2">{a.descricao}{a.horas?<span className="text-xs text-slate-400"> · {a.horas} h</span>:null}</td>
+                  <td className="py-1 pr-2"><input type="date" aria-label={`Data da atividade ${i+1}`} value={r.data||""} onChange={e=>marcar(a.id,{data:e.target.value})} className={inp}/></td>
+                  <td className="py-1 pr-2"><select aria-label={`Treinador da atividade ${i+1}`} value={r.treinador||""} onChange={e=>marcar(a.id,{treinador:e.target.value})} className={inp}><option value="">{ed.treinador?`${ed.treinador} (padrão)`:"—"}</option>{nomesAtivos.filter(n=>n!==ed.pessoaNome).map(n=><option key={n}>{n}</option>)}</select></td>
+                  <td className="py-1.5 text-center"><input type="checkbox" aria-label={`Atividade ${i+1} feita`} checked={!!r.ok} onChange={e=>marcar(a.id,{ok:e.target.checked,data:r.data||(e.target.checked?hoje():"")})} className="w-4 h-4 accent-teal-600 mt-1"/></td></tr>; })}</tbody></table>
+              <p className="text-[11px] text-slate-500">Ao marcar a primeira atividade, o OJT passa para "Em andamento" e a data de início é preenchida. Com todas feitas, a data de conclusão sugerida é a da última atividade.</p></div>; })()}
           <div className="md:col-span-2"><L t="Observações da avaliação"><textarea rows="2" value={ed.obs||""} onChange={e=>setEd(o=>({...o,obs:e.target.value}))} className={inp}/></L></div>
           <p className="md:col-span-2 text-[11px] text-slate-500">Ao salvar como <b>Apto</b>, o OJT entra como treinamento realizado na ficha do colaborador e na matriz.</p></div>
         <div className="px-5 py-3 border-t border-slate-200 flex justify-end gap-2"><button onClick={()=>imprimirFichaOjt(fb,ed,cadDe(ed),notify)} className="px-3 py-2 text-sm text-teal-700 mr-auto">Gerar ficha</button>
@@ -16523,7 +16554,7 @@ function TreinCadastro({X}){
   const docDe=id=>{ const m=mestreDe(id); return {documentoId:m?m.id:"",documentoNome:m?m.nome:"",documentoCodigo:m?(m.codigo||""):"",revId:m&&m.revVigente?m.revVigente.id:"",revRotulo:m&&m.revVigente?revRot(m.revVigente.numero,m.controleRevisao):""}; };
   const novo=cat=>setFc({cat,nome:"",area:"",ativo:true,dataCadastro:hoje(),origem:cat==="evento"?"Informativo":"Procedimento",tipo:cat==="evento"?"":"Técnico",periodicidade:cat==="evento"?"Pontual":"Anual",
     publico:{tipo:"todos"},certificado:false,avaliacao:cat==="ojt",responsavelCad:"",responsavel:"",documentoId:"",cargaHoraria:"",descricao:"",observacao:"",materialLink:"",horario:"",local:""});
-  const salvar=async()=>{ if(!String(fc.nome||"").trim()){ notify("Informe o nome."); return; } const {id,cat,_col,...d}=fc; d.nome=d.nome.trim(); d.materialLink=linkOk(d.materialLink); d.fichaLink=linkOk(d.fichaLink);
+  const salvar=async()=>{ if(!String(fc.nome||"").trim()){ notify("Informe o nome."); return; } const {id,cat,_col,...d}=fc; d.nome=d.nome.trim(); if(Array.isArray(d.atividades)) d.atividades=d.atividades.filter(a=>String(a.descricao||"").trim()).map(a=>({id:a.id,descricao:String(a.descricao).trim(),horas:a.horas===""||a.horas==null?"":Number(a.horas)||0})); d.materialLink=linkOk(d.materialLink); d.fichaLink=linkOk(d.fichaLink);
     const col=cat==="evento"?"doc_eventos_cad":"doc_treinamentos";
     if(cads.some(x=>x.id!==id&&x.cat===cat&&normTrein(x.nome)===normTrein(d.nome))){ notify("Já existe um cadastro com este nome."); return; }
     if(cat!=="evento") d.categoria=cat;
@@ -16581,6 +16612,16 @@ function TreinCadastro({X}){
             <div className="flex gap-2 items-end"><div className="flex-1"><L t="ou link da ficha modelo"><input value={fc.fichaLink||""} onChange={e=>set({fichaLink:e.target.value})} placeholder="https://…" className={inp}/></L></div>
               {String(fc.fichaLink||"").trim()&&<a href={linkOk(fc.fichaLink)} target="_blank" rel="noreferrer" className="px-3 py-1.5 text-sm rounded-md border border-brand text-brand hover:bg-brand/5">Abrir ↗</a>}</div></div>
           <p className="text-[11px] text-amber-700 bg-amber-50 border border-amber-200 rounded-md px-2 py-1">Próxima etapa: gerar a ficha preenchida automaticamente na admissão ou na mudança para um cargo que exige este OJT.</p></div>}
+        {fc.cat==="ojt"&&<div className="p-5 space-y-3">{sec("Atividades do OJT")}
+          <p className="text-xs text-slate-500">O OJT acontece ao longo de um período: cada atividade é feita num dia. No OJT de cada colaborador, as atividades viram um checklist com data, treinador e visto; o OJT só pode ser concluído como Apto com todas feitas.</p>
+          {(fc.atividades||[]).length>0&&<table className="w-full text-sm"><thead><tr className="text-left text-[11px] uppercase tracking-wide text-slate-500"><th className="py-1 w-10">Nº</th><th>Atividade</th><th className="w-28">Carga (h)</th><th className="w-24"/></tr></thead>
+            <tbody>{fc.atividades.map((a,i)=>{ const up=patch=>set({atividades:fc.atividades.map((x,j)=>j===i?{...x,...patch}:x)}); const mv=d=>{ const l=[...fc.atividades]; const [it]=l.splice(i,1); l.splice(i+d,0,it); set({atividades:l}); };
+              return <tr key={a.id} className="align-top"><td className="py-1 pr-2 text-slate-500 tabular-nums pt-2.5">{i+1}</td>
+                <td className="py-1 pr-2"><input aria-label={`Atividade ${i+1}`} value={a.descricao||""} onChange={e=>up({descricao:e.target.value})} placeholder="Ex.: Pesagem das matérias-primas" className={inp}/></td>
+                <td className="py-1 pr-2"><input aria-label={`Carga horária da atividade ${i+1}`} type="number" min="0" step="0.5" value={a.horas??""} onChange={e=>up({horas:e.target.value})} className={inp}/></td>
+                <td className="py-1 whitespace-nowrap text-right"><button type="button" disabled={i===0} onClick={()=>mv(-1)} aria-label="Subir atividade" className="px-1.5 py-1.5 text-slate-400 hover:text-brand disabled:opacity-25">▲</button><button type="button" disabled={i===fc.atividades.length-1} onClick={()=>mv(1)} aria-label="Descer atividade" className="px-1.5 py-1.5 text-slate-400 hover:text-brand disabled:opacity-25">▼</button><button type="button" onClick={()=>set({atividades:fc.atividades.filter((_,j)=>j!==i)})} aria-label="Remover atividade" className="px-1.5 py-1.5 text-slate-400 hover:text-red-600">×</button></td></tr>; })}</tbody></table>}
+          <div className="flex items-center gap-3"><button type="button" onClick={()=>set({atividades:[...(fc.atividades||[]),{id:"at_"+Date.now().toString(36)+Math.random().toString(36).slice(2,5),descricao:"",horas:""}]})} className="text-sm text-teal-700 hover:underline">+ Atividade</button>
+            {(fc.atividades||[]).length>0&&<span className="text-xs text-slate-500">{fc.atividades.length} {fc.atividades.length===1?"atividade":"atividades"} · {fc.atividades.reduce((t,a)=>t+(Number(a.horas)||0),0).toLocaleString("pt-BR")} h no total</span>}</div></div>}
         <div className="p-5 space-y-3">{sec("Público-alvo")}
           {!ev&&<label className="flex items-center gap-2 text-sm text-slate-700 cursor-pointer"><input type="checkbox" checked={fc.obrigatorio!==false} onChange={e=>set({obrigatorio:e.target.checked})} className="accent-brand w-4 h-4"/>
             Obrigatório: gera pendência na matriz para quem está no público-alvo{fc.cat==="ojt"?" e cria o OJT na admissão / mudança de cargo":""}</label>}
