@@ -787,10 +787,10 @@ function ItemModal({i0,D,pode,db,usuario,notify,ir,onClose}){
   const abertasOutras=D.acoes.filter(a=>!ligada(a)&&(acaoAberta(a)||a.status==="con"));
   const [destino,setDestino]=useState("nova");
   const salvar=async()=>{ if(i0.custom&&!f.texto.trim()) return notify("Escreva a pergunta.");
-    if(f.status==="ok"&&!f.evidencias.length) return notify("Para marcar como conforme, adicione ao menos uma evidência.");
+    if(f.status==="ok"&&!f.evidencias.length&&!f.justificativa.trim()) return notify("Para marcar como conforme, justifique a conformidade, vincule um documento ou adicione outra evidência.");
     if(f.status==="na"&&!f.justificativa.trim()) return notify("Justifique por que a pergunta não se aplica.");
     const hoje=hojeISO(), mudou=f.status!==((i0.inicial?"":i0.status)||"")||i0.inicial;
-    const dados={status:f.status,prazo:f.prazo,obs:f.obs,evidencias:f.evidencias,justificativa:f.status==="na"?f.justificativa.trim():"",
+    const dados={status:f.status,prazo:f.prazo,obs:f.obs,evidencias:f.evidencias,justificativa:(f.status==="na"||f.status==="ok")?f.justificativa.trim():"",
       atualizadoEm:agoraISO(),atualizadoPor:usuario.email,atualizadoPorNome:usuario.displayName||usuario.email};
     const aud=D.geral.auditoria;
     if(f.status){ Object.assign(dados,{avaliadoEm:aud&&aud.data?aud.data:hoje,avaliadoPor:usuario.email,avaliadoPorNome:usuario.displayName||usuario.email,auditoriaId:aud?aud.id:"",auditor:aud?aud.auditor:""}); }
@@ -829,6 +829,7 @@ function ItemModal({i0,D,pode,db,usuario,notify,ir,onClose}){
       <div className="pb-2 text-sm text-slate-600">Criticidade: <Chip cls={CRIT[i0.crit][1]}>{CRIT[i0.crit][0]}</Chip></div>
 </div>
     {i0.inicial&&<p className="text-xs text-slate-500">Situação e observação vieram da planilha inicial. Ao salvar, passam a ser uma avaliação registrada.</p>}
+    {f.status==="ok"&&<Campo rot={f.evidencias.length?"Justificativa da conformidade (opcional)":"Justificativa da conformidade — ou vincule um documento ou adicione outra evidência abaixo"}><textarea rows={2} disabled={dis} value={f.justificativa} onChange={e=>setF({...f,justificativa:e.target.value})} className={txa} placeholder="Como a conformidade foi constatada (ex.: verificado em campo com o supervisor; procedimento em uso, sem registro escrito)"/></Campo>}
     {f.status==="na"&&<Campo rot="Justificativa (obrigatória)"><textarea rows={2} disabled={dis} value={f.justificativa} onChange={e=>setF({...f,justificativa:e.target.value})} className={txa} placeholder="Por que a condição não ocorre e com qual fundamento"/></Campo>}
     {(f.status==="nao"||f.status==="par"||f.status==="ver")&&<div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
       <Campo rot={f.status==="ver"?"Prazo para verificar":"Prazo de regularização"}><input type="date" disabled={dis} value={f.prazo} onChange={e=>setF({...f,prazo:e.target.value})} className={inp}/></Campo>
@@ -876,7 +877,7 @@ function relatorioHTML(D,normasSel,usuario){
     <td><b style="color:${x.criticas?"#b91c1c":"#166534"}">${x.criticas}</b>NC críticas<small>${x.nao} não conformes · ${x.par} parciais</small></td></tr></table>`; };
   const stTxt=i=>i.escopo!=="apl"&&!i.status?"Aplicabilidade a avaliar":i.status?ST_ITEM[i.status][0]:"Sem avaliação";
   const linha=i=>{ const ev=(i.evidencias||[]).map(e=>escH(e.descricao||e.nomeArquivo)+(e.data?` (${brData(e.data)})`:"")+(e.link?`<br><a href="${escH(e.link)}">${escH(e.link)}</a>`:"")).join("<br>");
-    const extra=[i.obs&&escH(i.obs),i.status==="na"&&i.justificativa&&"Justificativa: "+escH(i.justificativa),(i.status==="nao"||i.status==="par"||i.status==="ver")&&i.prazo&&"Prazo: "+brData(i.prazo)].filter(Boolean).join("<br>");
+    const extra=[i.obs&&escH(i.obs),(i.status==="na"||i.status==="ok")&&i.justificativa&&"Justificativa: "+escH(i.justificativa),(i.status==="nao"||i.status==="par"||i.status==="ver")&&i.prazo&&"Prazo: "+brData(i.prazo)].filter(Boolean).join("<br>");
     return `<tr><td class="cod">${escH(i.id)}</td><td>${escH(i.texto)}${i.cond&&i.cond!=="Geral"?`<div class="sm">Condição: ${escH(i.cond)}</div>`:""}</td><td class="c">${CRIT[i.crit][0]}</td>
       <td><span class="st" style="color:${COR_ST[i.status||""]}">${stTxt(i)}</span>${i.avaliadoEm?`<div class="sm">${brData(i.avaliadoEm)}</div>`:""}</td>
       <td>${ev||`<span class="sm">Esperada: ${escH(i.evid||"—")}</span>`}${extra?`<div class="sm">${extra}</div>`:""}</td></tr>`; };
