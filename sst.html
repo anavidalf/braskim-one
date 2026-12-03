@@ -4,6 +4,7 @@
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
 <title>Braskim One · Saúde e Segurança do Trabalho</title>
+<script>if(/^\/regulatorio/.test(location.pathname)) document.title="Braskim One · Assuntos regulatórios";</script>
 <link rel="icon" href="/favicon.svg" type="image/svg+xml">
 <link rel="alternate icon" href="/favicon.ico">
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -262,6 +263,7 @@ const ICG={
   saude:<><path d="M12 20s-7.5-4.6-7.5-10A4.3 4.3 0 0 1 12 7a4.3 4.3 0 0 1 7.5 3c0 5.4-7.5 10-7.5 10z"/><path d="M7 12h3l1.5-2.5L13.5 14l1.5-2H17"/></>,
   seg:<><path d="M4 17h16"/><path d="M5 17v-3a7 7 0 0 1 14 0v3"/><path d="M10 7.5V11"/><path d="M14 7.5V11"/><path d="M3 17v1.5h18V17"/></>,
   pessoas:<><circle cx="9" cy="8" r="3.2"/><path d="M3 20c0-3.3 2.7-6 6-6s6 2.7 6 6"/><circle cx="17" cy="9" r="2.6"/><path d="M16 14.2c2.8.3 5 2.6 5 5.8"/></>,
+  areas:<><path d="M4 21V8l8-5 8 5v13"/><path d="M9 21v-6h6v6"/><path d="M8 11h.01M16 11h.01"/></>,
   legal:<><path d="M12 4v16"/><path d="M7 20h10"/><path d="M5 7h14"/><path d="M5 7l-3 6a3 3 0 0 0 6 0z"/><path d="M19 7l-3 6a3 3 0 0 0 6 0z"/></>,
   config:<><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></>,
 };
@@ -1527,27 +1529,41 @@ function GheModal({g0,D,db,usuario,notify,onClose}){
     <Campo rot="Nº de trabalhadores"><input value={f.nTrab==null?"":f.nTrab} onChange={e=>setF({...f,nTrab:e.target.value})} inputMode="numeric" className={inp}/></Campo>
   </Modal>;
 }
-const EmBreve=({nome})=><div><Titulo t={nome}/><Card><p className="text-sm text-slate-600">Esta parte entra nas próximas fases do módulo de SST.</p></Card></div>;
+const EmBreve=({nome})=><div><Titulo t={nome}/><Card><p className="text-sm text-slate-600">Esta parte entra nas próximas fases do módulo.</p></Card></div>;
 
 // =====================================================================
 // CASCO DO APP
 // =====================================================================
+// O mesmo arquivo serve dois apps do portal: /sst (Saúde e Segurança do Trabalho) e /regulatorio (Assuntos regulatórios).
+// Os dados são os mesmos (coleções sst_*); muda o menu, o acesso (perfis.modulos.sst × perfis.modulos.regulatorio) e a tela inicial.
+const MODO_REG=/^\/regulatorio/.test(location.pathname||"");
+const APP_NOME=MODO_REG?"Assuntos regulatórios":"Saúde e Segurança do Trabalho";
+const APP_MOD=MODO_REG?"regulatorio":"sst";
+const TELAS_REG=["check","quest","aplic","aud"];
 // [tela, rótulo] — tela null = em breve
-const MENU=[
+const MENU_REG=[
+  ["legal","Requisitos legais",[["check","Checklist de conformidade"],["aplic","Matriz de aplicabilidade"],["aud","Histórico de auditorias"],["quest","Questionário de auditoria"]]],
+  ["areas","Áreas regulatórias",[[null,"ANVISA — saneantes e laboratório"],[null,"Ambiental — CETESB e resíduos"],[null,"Bombeiros — AVCB e brigada"],[null,"Trabalhista e LGPD"],[null,"Documentos e licenças"]]],
+];
+const MENU_SST=[
   ["visao","Visão geral",[["painel","Painel SST"],["alertas","Central de alertas"],["cal","Calendário de obrigações"]]],
   ["riscos","Gerenciamento de riscos",[["nr01","GRO / PGR — NR-01"],["inv","Inventário de riscos"],["psi","Riscos psicossociais"],["erg","Ergonomia — NR-17"],["acoes","Plano de ação"]]],
   ["saude","Saúde ocupacional",[["pcmso","PCMSO"],[null,"ASO e exames"],[null,"Afastamentos e restrições"]]],
   ["seg","Segurança do trabalho",[[null,"EPI e EPC"],[null,"Acidentes, incidentes e CAT"],[null,"Inspeções"],[null,"Permissões de trabalho"],[null,"Emergências"]]],
   ["pessoas","Pessoas e prevenção",[[null,"Treinamentos obrigatórios"],[null,"CIPA e assédio"],[null,"Canal de denúncias"],[null,"Terceiros"]]],
-  ["legal","Conformidade legal",[["check","Checklist de conformidade"],["quest","Questionário de auditoria"],["aplic","Matriz de aplicabilidade"],["aud","Histórico de auditorias"],["docs","Documentos e laudos"],[null,"eSocial SST e PPP"],[null,"Relatórios e indicadores"]]],
+  ["legal","Documentação",[["docs","Documentos e laudos"],[null,"eSocial SST e PPP"],[null,"Relatórios e indicadores"]]],
 ];
-const TELAS=MENU.flatMap(g=>g[2]).map(x=>x[0]).filter(Boolean).concat(["config"]);
+const MENU=MODO_REG?MENU_REG:MENU_SST;
+const TELAS=MENU.flatMap(g=>g[2]).map(x=>x[0]).filter(Boolean).concat(MODO_REG?[]:["config"]);
+const TELA_INICIAL=MODO_REG?"check":"painel";
 function SST({db,usuario,nivel}){
   const D=useDados(db);
-  const lerTela=()=>{ const h=(location.hash||"").replace(/^#\/?/,""); return TELAS.includes(h)?h:"painel"; };
-  const [tela,setTelaS]=useState(lerTela), [abrir,setAbrir]=useState(null), [msg,setMsg]=useState(""), [menuMob,setMenuMob]=useState(false);
+  const lerTela=()=>{ const h=(location.hash||"").replace(/^#\/?/,""); return TELAS.includes(h)?h:TELA_INICIAL; };
+  const [tela,setTelaS]=useState(lerTela), [abrir,setAbrir]=useState(()=>{ try{ const a=sessionStorage.getItem("bo_sst_abrir"); sessionStorage.removeItem("bo_sst_abrir"); return a?JSON.parse(a):null; }catch(e){ return null; } }), [msg,setMsg]=useState(""), [menuMob,setMenuMob]=useState(false);
   useEffect(()=>{ const f=()=>setTelaS(lerTela()); window.addEventListener("hashchange",f); return ()=>window.removeEventListener("hashchange",f); },[]);
-  const ir=(k,ab)=>{ if(location.hash!=="#/"+k) location.hash="/"+k; setTelaS(k); setAbrir(ab||null); setMenuMob(false); window.scrollTo&&window.scrollTo(0,0); };
+  const ir=(k,ab)=>{ // tela do outro app (ex.: SST → checklist, Regulatório → plano de ação): abre lá, levando o item a abrir
+    if(!TELAS.includes(k)&&k!=="config"){ try{ ab&&sessionStorage.setItem("bo_sst_abrir",JSON.stringify(ab)); }catch(e){} location.href=(TELAS_REG.includes(k)?"/regulatorio#/":"/sst#/")+k; return; }
+    if(location.hash!=="#/"+k) location.hash="/"+k; setTelaS(k); setAbrir(ab||null); setMenuMob(false); window.scrollTo&&window.scrollTo(0,0); };
   const notify=t=>{ setMsg(t); clearTimeout(window.__sstT); window.__sstT=setTimeout(()=>setMsg(""),3500); };
   const pode=nivel==="editar";
   const alertas=useMemo(()=>D.carregando?[]:montarAlertas(D),[D]);
@@ -1557,17 +1573,18 @@ function SST({db,usuario,nivel}){
     <header className="bg-navy text-white h-14 px-4 md:px-6 flex items-center gap-3 shrink-0">
       <button onClick={()=>setMenuMob(v=>!v)} aria-label="Menu" className="md:hidden w-9 h-9 rounded-lg hover:bg-white/10 flex items-center justify-center"><Svg><path d="M4 6h16M4 12h16M4 18h16"/></Svg></button>
       <a href="/" title="Voltar ao Braskim One" className="flex items-center gap-2.5 hover:opacity-90"><IcLogo/><span className="text-[17px]"><b>Braskim</b> <span className="font-medium text-indigo-300">One</span></span></a>
-      <span className="text-slate-400 text-[15px] hidden sm:inline">· Saúde e Segurança do Trabalho</span>
+      <span className="text-slate-400 text-[15px] hidden sm:inline">· {APP_NOME}</span>
       <span className="ml-auto text-xs text-slate-400 hidden sm:inline">{usuario.displayName||usuario.email}{pode?" · edição":" · consulta"}</span></header>
     <div className="flex-1 flex min-h-0">
-      <nav aria-label="Menu do SST" className={(menuMob?"fixed inset-y-14 left-0 z-40 shadow-2xl block ":"hidden ")+"md:static md:block w-64 shrink-0 bg-white border-r border-slate-200 px-3 py-3.5 overflow-y-auto"}>
+      <nav aria-label={"Menu — "+APP_NOME} className={(menuMob?"fixed inset-y-14 left-0 z-40 shadow-2xl block ":"hidden ")+"md:static md:block w-64 shrink-0 bg-white border-r border-slate-200 px-3 py-3.5 overflow-y-auto"}>
         {MENU.map(([gk,gn,itens],gi)=><div key={gk}>{gi>0&&<div className="h-px bg-slate-200 my-2 mx-1.5"/>}
           <div className="flex items-center gap-2 px-2.5 pt-1.5 pb-1 text-[13px] font-bold"><Svg size={16} className="text-brand shrink-0">{ICG[gk]}</Svg>{gn}</div>
           {itens.map(([k,r])=>k?<button key={r} onClick={()=>ir(k)} aria-current={tela===k?"page":undefined} className={"w-full text-left pl-[34px] pr-2.5 py-1.5 rounded-lg text-[13px] flex items-center gap-2 "+(tela===k?"bg-indigo-50 text-brand font-semibold":"text-slate-600 hover:bg-slate-50")}>
               <span className="flex-1">{r}</span>{k==="alertas"&&nAlert>0&&<span className="text-[11px] font-bold bg-red-600 text-white rounded-full px-1.5 min-w-[20px] text-center">{nAlert}</span>}</button>
             :<div key={r} className="pl-[34px] pr-2.5 py-1.5 text-[13px] text-slate-400" title="Em breve: próximas fases">{r}</div>)}</div>)}
+        {!MODO_REG&&<><div className="h-px bg-slate-200 my-2 mx-1.5"/><a href="/regulatorio" className="w-full text-left px-2.5 py-1.5 rounded-lg text-[13px] text-slate-600 hover:bg-slate-50 flex items-center gap-2"><Svg size={16} className="text-brand shrink-0">{ICG.legal}</Svg><span className="flex-1">Normas e auditorias</span><span className="text-[11px] text-slate-400">Assuntos regulatórios ↗</span></a></>}
         <p className="px-2.5 pt-3 text-[11px] text-slate-400">Itens em cinza entram nas próximas fases.</p>
-        {pode&&<><div className="h-px bg-slate-200 my-2 mx-1.5"/><button onClick={()=>ir("config")} aria-current={tela==="config"?"page":undefined} className={"w-full text-left px-2.5 py-1.5 rounded-lg text-[13px] font-bold flex items-center gap-2 "+(tela==="config"?"bg-indigo-50 text-brand":"hover:bg-slate-50")}><Svg size={16} className="text-brand">{ICG.config}</Svg>Configurações</button></>}
+        {pode&&!MODO_REG&&<><div className="h-px bg-slate-200 my-2 mx-1.5"/><button onClick={()=>ir("config")} aria-current={tela==="config"?"page":undefined} className={"w-full text-left px-2.5 py-1.5 rounded-lg text-[13px] font-bold flex items-center gap-2 "+(tela==="config"?"bg-indigo-50 text-brand":"hover:bg-slate-50")}><Svg size={16} className="text-brand">{ICG.config}</Svg>Configurações</button></>}
       </nav>
       <main className="flex-1 min-w-0 overflow-y-auto px-5 md:px-8 py-7">
         {D.erro&&<div className="mb-4 rounded-xl bg-red-50 border border-red-200 px-4 py-3 text-sm text-red-800">{D.erro}</div>}
@@ -1604,7 +1621,7 @@ function App(){
         if(!u){ setSt({fase:"fora"}); return; }
         const em=String(u.email||"").toLowerCase();
         if(em===ADMIN_EMAIL){ setSt({fase:"ok",db,usuario:u,nivel:"editar"}); return; }
-        let nivel=""; try{ const pf=await db.collection("perfis").doc(em).get(); nivel=pf.exists?(((pf.data().modulos||{}).sst)||""):""; }catch(e){ console.warn("[perfis]",e&&e.code); }
+        let nivel=""; try{ const pf=await db.collection("perfis").doc(em).get(); nivel=pf.exists?(((pf.data().modulos||{})[APP_MOD])||""):""; }catch(e){ console.warn("[perfis]",e&&e.code); }
         setSt(nivel?{fase:"ok",db,usuario:u,nivel}:{fase:"sem"});
       });
     }catch(e){ console.error(e); setSt({fase:"erro"}); }
@@ -1613,8 +1630,8 @@ function App(){
     <div className="flex justify-center mb-4"><span className="bg-navy rounded-xl p-2.5"><IcLogo s={32}/></span></div><h1 className="text-xl font-bold">{t}</h1><p className="mt-2 text-sm text-slate-600">{s}</p>
     <a href="/" className="mt-5 inline-flex h-10 px-5 items-center rounded-xl bg-brand text-white text-sm font-semibold hover:bg-navy">Ir para o Braskim One</a></div></div>;
   if(st.fase==="carregando") return <div className="min-h-screen flex items-center justify-center text-slate-500 text-sm">Carregando…</div>;
-  if(st.fase==="fora") return aviso("Entre pelo Braskim One","Faça login no portal e abra Saúde e Segurança do Trabalho de lá.");
-  if(st.fase==="sem") return aviso("Sem acesso ao SST","O módulo de Saúde e Segurança do Trabalho é restrito. Peça o acesso à administradora.");
+  if(st.fase==="fora") return aviso("Entre pelo Braskim One",`Faça login no portal e abra ${APP_NOME} de lá.`);
+  if(st.fase==="sem") return aviso(`Sem acesso a ${APP_NOME}`,`O módulo ${APP_NOME} é restrito. Peça o acesso à administradora.`);
   if(st.fase==="erro") return aviso("Não foi possível carregar","Verifique a internet e recarregue a página.");
   return <SST db={st.db} usuario={st.usuario} nivel={st.nivel}/>;
 }

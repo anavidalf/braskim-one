@@ -55,6 +55,7 @@ const ICONES={
   procedimentos:<Svg><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5"/><path d="M8.5 12.5h7"/><path d="M8.5 16h5"/></Svg>,
   planejamento:<Svg><circle cx="12" cy="12" r="8.5"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1.5"/><path d="M12 3.5V2"/><path d="M20.5 12H22"/></Svg>,
   sst:<Svg><path d="M12 3l8 3v6c0 4.5-3.4 8.2-8 9-4.6-.8-8-4.5-8-9V6z"/><path d="M9 12l2 2 4-4"/></Svg>,
+  regulatorio:<Svg><path d="M12 4v16"/><path d="M7 20h10"/><path d="M5 7h14"/><path d="M5 7l-3 6a3 3 0 0 0 6 0z"/><path d="M19 7l-3 6a3 3 0 0 0 6 0z"/></Svg>,
   comercial:<Svg><path d="M4 19h16"/><path d="M7 15v-3"/><path d="M11 15V9"/><path d="M15 15v-5"/><path d="M19 15V6"/><path d="M6 8.5l4-3 4 2.5 5-4"/></Svg>,
   roadmap:<Svg><circle cx="6" cy="18" r="2.2"/><circle cx="18" cy="6" r="2.2"/><path d="M8.2 18H15a3 3 0 0 0 0-6H9a3 3 0 0 1 0-6h6.8"/></Svg>,
   qualidade:<Svg><path d="M9.5 3h5"/><path d="M10.5 3v6L5 18.5A1.7 1.7 0 0 0 6.5 21h11a1.7 1.7 0 0 0 1.5-2.5L13.5 9V3"/><path d="M7.5 15h9"/></Svg>,
@@ -65,7 +66,7 @@ const IcoSair=()=><Svg size={18} sw={2}><path d="M15 4h3a2 2 0 0 1 2 2v12a2 2 0 
 // liberado(ctx) decide se a pessoa vê o app como disponível. Apps sem "href" ainda não existem.
 const APPS=[
   {id:"rh",nome:"Recursos Humanos",desc:"Colaboradores, férias, avaliações, PDI e reconhecimento.",href:"/rh",
-   liberado:({admin,modulos})=>admin||Object.entries(modulos||{}).some(([k,v])=>v&&!["planejamento","sst"].includes(k))},
+   liberado:({admin,modulos})=>admin||Object.entries(modulos||{}).some(([k,v])=>v&&!["planejamento","sst","regulatorio"].includes(k))},
   {id:"tarefas",nome:"Tarefas",desc:"Tarefas e rotinas de todas as áreas num só lugar."},
   {id:"procedimentos",nome:"Procedimentos",desc:"Procedimentos, revisões e aprovações.",href:"/procedimentos",
    liberado:({admin,modulos})=>admin||!!((modulos||{}).docs||(modulos||{}).procedimentos)},
@@ -73,6 +74,8 @@ const APPS=[
    liberado:({admin,modulos})=>admin||!!(modulos||{}).planejamento},
   {id:"sst",nome:"Saúde e Segurança do Trabalho",desc:"NR-01, riscos, plano de ação, documentos e prazos de SST.",href:"/sst",
    liberado:({admin,modulos})=>admin||!!(modulos||{}).sst},
+  {id:"regulatorio",nome:"Assuntos regulatórios",desc:"Normas e requisitos legais, matriz de aplicabilidade, checklists e auditorias.",href:"/regulatorio",
+   liberado:({admin,modulos})=>admin||!!(modulos||{}).regulatorio},
   {id:"comercial",nome:"Comercial",desc:"Clientes, contatos e negociações."},
   {id:"qualidade",nome:"Qualidade",desc:"Laboratório e controle de qualidade."},
   {id:"roadmap",nome:"Roadmap",desc:"Ideias de melhoria para o Braskim One.",href:"#/roadmap",soAdmin:true,
