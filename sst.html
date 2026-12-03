@@ -422,6 +422,44 @@ function TelaPainel({D,ir,alertas}){
   </div>;
 }
 
+// Painel das Normas Regulamentadoras (app Assuntos regulatórios)
+function TelaPainelReg({D,ir,alertas,pode}){
+  const lista=requisitos(D); const ind=indicadores(lista);
+  const nApl=NORMAS.filter(([n])=>aplicDe(D,n).st==="apl").length, nAval=NORMAS.filter(([n])=>aplicDe(D,n).st==="aval").length;
+  const normas=normasComItens(lista).filter(n=>aplicDe(D,n).st==="apl").map(n=>[n,indicadores(lista.filter(i=>i.normas.includes(n)))]).filter(([,x])=>x.aplic);
+  const aud=D.geral.auditoria||null; const ultima=(D.auditorias||[]).slice().sort((a,b)=>String(b.encerradaEm||b.data||"").localeCompare(String(a.encerradaEm||a.data||"")))[0];
+  const an=D.geral.aplicAnalise||null;
+  const pend=alertas.filter(a=>TELAS_REG.includes(a.tela)).slice(0,8);
+  const lin=(r,v)=><div className="flex gap-3 text-sm py-1"><span className="w-28 shrink-0 text-slate-500">{r}</span><span className="flex-1">{v||"—"}</span></div>;
+  return <div>
+    <Titulo t="Painel das Normas Regulamentadoras" sub="Visão geral da conformidade com as NRs, da matriz de aplicabilidade e das auditorias."/>
+    {ind.criticas>0&&<button onClick={()=>ir("check",{tipo:"sit",id:"nao"})} className="w-full text-left mb-4 rounded-xl bg-red-50 border border-red-200 px-4 py-3 text-sm text-red-900"><b>{ind.criticas} não conformidade{ind.criticas>1?"s":""} crítica{ind.criticas>1?"s":""}.</b> Trate antes de olhar o percentual: uma única condição perigosa vale mais que o indicador geral.</button>}
+    <div className="grid grid-cols-2 lg:grid-cols-4 gap-3.5 mb-4">
+      <Kpi rot="Conformidade" v={pct(ind.conf)} sub={`${ind.ok} conformes de ${ind.aplic} aplicáveis${ind.pend?" · preliminar":""}`} cor={corPct(ind.conf)}/>
+      <Kpi rot="Cobertura" v={pct(ind.cob)} sub={`${ind.sem} sem avaliação · ${ind.ver} a verificar`}/>
+      <Kpi rot="Não conformidades críticas" v={ind.criticas} sub={`${ind.nao} não conformes · ${ind.par} parciais`} cor={ind.criticas?"#991b1b":"#166534"}/>
+      <Kpi rot="Normas aplicáveis" v={nApl} sub={nAval?`${nAval} ainda a avaliar na matriz`:"matriz decidida"} cor={nAval?"#92400e":"#0f172a"}/></div>
+    <div className="flex flex-wrap gap-4 items-start">
+      <Card className="flex-[1_1_380px]" titulo="Conformidade por norma" acao={<Btn tipo="sec" peq onClick={()=>ir("aplic")}>Matriz</Btn>} sub="Só normas aplicáveis. Parcial não pontua.">
+        {normas.length===0?<Vazio>Defina na Matriz de aplicabilidade quais normas valem para a Braskim.</Vazio>:normas.map(([n,x])=><button key={n} onClick={()=>ir("check",{tipo:"norma",id:n})} className="block w-full text-left py-2 hover:bg-slate-50 rounded-lg px-1">
+            <div className="flex justify-between text-[13px]"><span>{n} — {nomeNorma(n)}</span><span className="font-semibold">{x.ok}/{x.aplic}{x.criticas?<span className="ml-1.5 text-red-700">· {x.criticas} crítica{x.criticas>1?"s":""}</span>:""}</span></div>
+            <div className="mt-1 h-2 rounded-full bg-slate-200"><div className="h-2 rounded-full" style={{width:x.conf+"%",background:x.conf>=80?"#16a34a":x.conf>=50?"#d97706":"#dc2626"}}/></div></button>)}</Card>
+      <div className="flex-[999_1_480px] min-w-0 space-y-4">
+        <Card titulo={aud?"Auditoria em andamento":"Auditoria"} acao={<Btn tipo="sec" peq onClick={()=>ir(aud?"check":"aud")}>{aud?"Ir para o checklist":"Histórico"}</Btn>}>
+          {aud?<>{lin("Auditoria",aud.nome)}{lin("Data",brData(aud.data))}{lin("Auditor",aud.auditor)}{lin("Auditado",aud.auditado)}{lin("Normas",(aud.normas||[]).join(", "))}</>
+          :ultima?<>{lin("Última",ultima.nome)}{lin("Encerrada em",brData(ultima.encerradaEm||ultima.data))}{lin("Auditor",ultima.auditor)}{lin("Conformidade",ultima.ind?pct(ultima.ind.conf):"—")}
+            <p className="text-xs text-slate-500 mt-2">Nenhuma auditoria em andamento.{pode?" Inicie uma no Checklist de conformidade.":""}</p></>
+          :<Vazio>Nenhuma auditoria registrada ainda.{pode?" Inicie a primeira no Checklist de conformidade.":""}</Vazio>}</Card>
+        <Card titulo="Matriz de aplicabilidade" acao={<Btn tipo="sec" peq onClick={()=>ir("aplic")}>Abrir matriz</Btn>}>
+          {lin("Aplicáveis",`${nApl} de ${NORMAS.length} normas`)}{lin("A avaliar",nAval?`${nAval} ${nAval===1?"norma":"normas"}`:"nenhuma")}
+          {lin("Análise",an?`concluída em ${brData(an.em)}${an.porNome?" por "+an.porNome:""}`:"ainda não concluída")}{an&&an.proxima&&lin("Refazer em",brData(an.proxima))}</Card>
+        <Card titulo="Pendências" sub="O que falta decidir, avaliar ou refazer nas normas.">
+          {pend.length===0?<Vazio>Nenhuma pendência.</Vazio>:<ul className="divide-y divide-slate-100">{pend.map(a=><li key={a.id}><button onClick={()=>ir(a.tela,a.abrir)} className="w-full text-left py-2.5 flex items-center gap-3 hover:bg-slate-50 rounded-lg px-1">
+            <span className="flex-1 min-w-0"><span className="block text-sm font-semibold">{a.titulo}</span><span className="block text-xs text-slate-500">{a.origem}</span></span>
+            {a.dias!=null&&<Chip cls={a.dias<0?"bg-red-100 text-red-800":a.dias<=30?"bg-amber-100 text-amber-800":"bg-green-100 text-green-800"}>{a.dias<0?"vencido":a.dias===0?"hoje":brData(a.data)}</Chip>}</button></li>)}</ul>}</Card></div></div>
+  </div>;
+}
+
 // =====================================================================
 // CENTRAL DE ALERTAS
 // =====================================================================
@@ -1539,10 +1577,10 @@ const EmBreve=({nome})=><div><Titulo t={nome}/><Card><p className="text-sm text-
 const MODO_REG=/^\/regulatorio/.test(location.pathname||"");
 const APP_NOME=MODO_REG?"Assuntos regulatórios":"Saúde e Segurança do Trabalho";
 const APP_MOD=MODO_REG?"regulatorio":"sst";
-const TELAS_REG=["check","quest","aplic","aud"];
+const TELAS_REG=["rpainel","check","quest","aplic","aud"];
 // [tela, rótulo] — tela null = em breve
 const MENU_REG=[
-  ["legal","Normas Regulamentadoras",[["aplic","Matriz de aplicabilidade"],["check","Checklist de conformidade"],["aud","Histórico de auditorias"],["quest","Questionário de auditoria"]]],
+  ["legal","Normas Regulamentadoras",[["rpainel","Painel"],["aplic","Matriz de aplicabilidade"],["check","Checklist de conformidade"],["aud","Histórico de auditorias"],["quest","Questionário de auditoria"]]],
   ["areas","Áreas regulatórias",[[null,"ANVISA — saneantes e laboratório"],[null,"Ambiental — CETESB e resíduos"],[null,"Bombeiros — AVCB e brigada"],[null,"Trabalhista e LGPD"],[null,"Documentos e licenças"]]],
 ];
 const MENU_SST=[
@@ -1555,7 +1593,7 @@ const MENU_SST=[
 ];
 const MENU=MODO_REG?MENU_REG:MENU_SST;
 const TELAS=MENU.flatMap(g=>g[2]).map(x=>x[0]).filter(Boolean).concat(MODO_REG?[]:["config"]);
-const TELA_INICIAL=MODO_REG?"aplic":"painel";
+const TELA_INICIAL=MODO_REG?"rpainel":"painel";
 // Menu lateral no padrão do RH: trilho de ícones que abre ao passar o mouse (ou fica fixo), grupos que expandem
 function MenuTrilho({menu,tela,ir}){
   const grupoAtual=(menu.find(g=>g[2].some(x=>x[0]===tela))||[])[0];
@@ -1616,6 +1654,7 @@ function SST({db,usuario,nivel}){
         {D.erro&&<div className="mb-4 rounded-xl bg-red-50 border border-red-200 px-4 py-3 text-sm text-red-800">{D.erro}</div>}
         {D.carregando?<p className="text-slate-500">Carregando…</p>:<>
           {tela==="painel"&&<TelaPainel {...props}/>}
+          {tela==="rpainel"&&<TelaPainelReg {...props}/>}
           {tela==="alertas"&&<TelaAlertas {...props}/>}
           {tela==="cal"&&<TelaCalendario {...props}/>}
           {tela==="nr01"&&<TelaChecklist {...props} normaFixa="NR-01"/>}
