@@ -5602,7 +5602,7 @@ function RelogioTopo(){ const [agora,setAgora]=useState(()=>new Date());
   return <div className="hidden md:flex items-center gap-3 text-sm text-slate-300 pl-3 lg:pl-4 border-l border-white/15 whitespace-nowrap">
     <span className="hidden xl:inline"><span className="capitalize">{dia}</span>, {data}</span><span className="xl:hidden capitalize">{curta}</span>
     <span className="text-white font-semibold tabular-nums">{hora}</span>
-    <span className="px-2 py-0.5 rounded bg-white/10 text-white text-xs font-medium" title="Semana do ano (padrão ISO)">Semana {semanaISO(agora)}</span><span className="ml-2 text-[10px] text-white/40" title="Versão do sistema carregada neste navegador">v609</span></div>; }
+    <span className="px-2 py-0.5 rounded bg-white/10 text-white text-xs font-medium" title="Semana do ano (padrão ISO)">Semana {semanaISO(agora)}</span><span className="ml-2 text-[10px] text-white/40" title="Versão do sistema carregada neste navegador">v610</span></div>; }
 
 function PessoasView({pessoas,setPessoas,eventos,commit,role,busca,notify,cargos,departamentos,configs,navGuardRef,onCriarPessoa,onExcluirPessoa,onExcluirRegistro,pessoaFoco,limparPessoaFoco}){
   const isRH=role==="RH";
@@ -15697,7 +15697,7 @@ function ProcessosView({pessoas,cargos,fb,usuario,notify}){
   </div></main>; }
 // ---------- Desenvolvimento → Treinamentos (cadastro e pendências) ----------
 function TreinamentosView({pessoas,cargos,fb,usuario,notify}){
-  const [aba,setAba]=useState("cadastro"), [pendV,setPendV]=useState("cad"), [preSel,setPreSel]=useState(null), [alvoReg,setAlvoReg]=useState(null), [eventos,setEventos]=useState([]), [listas,setListas]=useState([]), [treinos,setTreinos]=useState([]), [carr,setCarr]=useState({});
+  const [aba,setAba]=useState("cadastro"), [pendV,setPendV]=useState("matriz"), [listV,setListV]=useState("gerar"), [preSel,setPreSel]=useState(null), [alvoReg,setAlvoReg]=useState(null), [eventos,setEventos]=useState([]), [listas,setListas]=useState([]), [treinos,setTreinos]=useState([]), [carr,setCarr]=useState({});
   useEffect(()=>{ if(!fb) return; return fb.db.collection("doc_eventos").onSnapshot(s=>{ setEventos(s.docs.map(d=>({id:d.id,...d.data()}))); setCarr(c=>({...c,ev:1})); },()=>{}); },[fb]);
   useEffect(()=>{ if(!fb) return; return fb.db.collection("doc_listas").onSnapshot(s=>{ setListas(s.docs.map(d=>({id:d.id,...d.data()})).sort((a,b)=>String(b.criadoEm).localeCompare(String(a.criadoEm)))); setCarr(c=>({...c,li:1})); },()=>{}); },[fb]);
   useEffect(()=>{ if(!fb) return; return fb.db.collection("doc_treinamentos").onSnapshot(s=>{ setTreinos(s.docs.map(d=>({id:d.id,...d.data()}))); setCarr(c=>({...c,tr:1})); },()=>{}); },[fb]);
@@ -15707,7 +15707,7 @@ function TreinamentosView({pessoas,cargos,fb,usuario,notify}){
   const duplicar=l=>{ const ev=eventos.find(e=>e.id===l.eventoId); const ok=ev&&stEv(ev)==="agendada";
     setPreSel({k:Date.now(),dup:true,origem:l.tipo==="entrega"?l.descricao:((l.evento&&l.evento.nome)||""),tipo:l.tipo||"treinamento",evId:ok?l.eventoId:"",descricao:l.descricao||"",
       pessoas:(l.pessoas||[]).filter(id=>pessoas.some(p=>p.id===id&&p.status==="ATIVO")),colunas:l.colunas,linhasExtras:l.linhasExtras});
-    setAba("listas"); notify("Lista duplicada: confira e clique em Gerar PDF"); };
+    setListV("gerar"); setAba("listas"); notify("Lista duplicada: confira e clique em Gerar PDF"); };
   // migração: treinamentos antigos (um cadastro por data) viram cadastro único (agrupado pelo nome) + turmas; eventos ganham situação
   const migrando=useRef(false);
   useEffect(()=>{ if(!fb||!carr.ev||!carr.li||!carr.tr||!carr.ce||migrando.current) return;
@@ -15741,22 +15741,21 @@ function TreinamentosView({pessoas,cargos,fb,usuario,notify}){
   const cadDoReg=e=>e.tipo==="evento"?cads.find(c=>c.cat==="evento"&&c.id===e.eventoCadId):cads.find(c=>c.cat!=="evento"&&c.id===e.treinamentoId);
   const infoReg=e=>{ const pr=listas.filter(l=>l.eventoId===e.id&&l.presenca).sort((a,b)=>String(b.presenca.data).localeCompare(String(a.presenca.data)));
     return {reg:pr.length>0,dataReal:e.dataRealizada||(pr[0]&&pr[0].presenca.data)||"",linkLista:((pr.find(l=>l.presenca.linkLista)||{}).presenca||{}).linkLista||""}; };
-  const gerarLista=e=>{ setPreSel({tipo:e.tipo,evId:e.id,k:Date.now()}); setAba("listas"); };
+  const gerarLista=e=>{ setPreSel({tipo:e.tipo,evId:e.id,k:Date.now()}); setListV("gerar"); setAba("listas"); };
   const X={fb,notify,usuario,pessoas,cargos:cargos||[],treinos,cadEv,cads,eventos,listas,cadDoReg,infoReg,gerarLista,duplicar,
     irOjt:()=>setAba("ojt"), irRegistros:c=>{ setAlvoReg({cadId:c.id,k:Date.now()}); setAba("registros"); }, novoRegistro:c=>{ setAlvoReg({cadId:c.id,nova:true,k:Date.now()}); setAba("registros"); }};
   if(!fb) return <main className="flex-1 overflow-auto"><div className="px-8 py-10 text-slate-500">Este módulo exige conexão com o Firebase.</div></main>;
   return <main className="flex-1 overflow-auto"><div className="w-full px-8 py-6 space-y-4">
-    <div><h1 className="text-2xl font-bold text-navy">Treinamentos</h1><p className="text-sm text-slate-500">Cadastro de treinamentos, OJT e eventos, registros (turmas e encontros), cronograma anual, matriz, pendências e listas de presença.</p></div>
-    <div className="flex gap-1 border-b border-slate-200">{[["cadastro","Cadastro"],["registros","Registros"],["ojt","OJT"],["cronograma","Cronograma"],["matriz","Matriz"],["pendencias","Pendências"],["listas","Listas de assinatura"],["geradas","Listas geradas"]].map(([k,r])=><button key={k} onClick={()=>setAba(k)} className={"px-4 py-2 text-sm font-medium border-b-2 "+(aba===k?"border-brand text-brand":"border-transparent text-slate-500 hover:text-slate-700")}>{r}</button>)}</div>
+    <div><h1 className="text-2xl font-bold text-navy">Treinamentos</h1><p className="text-sm text-slate-500">Cadastre treinamentos, OJT e eventos; agende as turmas; acompanhe o OJT de cada colaborador; veja o calendário com os vencimentos previstos, a matriz, as pendências e as listas de presença.</p></div>
+    <div className="flex gap-1 border-b border-slate-200">{[["cadastro","Cadastro"],["cronograma","Calendário"],["registros","Turmas"],["ojt","OJT"],["pendencias","Matriz e pendências"],["listas","Listas de assinatura"]].map(([k,r])=><button key={k} onClick={()=>setAba(k)} className={"px-4 py-2 text-sm font-medium border-b-2 "+(aba===k?"border-brand text-brand":"border-transparent text-slate-500 hover:text-slate-700")}>{r}</button>)}</div>
     {aba==="cadastro"&&<TreinCadastro X={X}/>}
     {aba==="registros"&&<TreinRegistros key={alvoReg?alvoReg.k:"r"} X={X} alvo={alvoReg}/>}
     {aba==="cronograma"&&<TreinCronograma X={X}/>}
     {aba==="ojt"&&<OjtColaboradores X={X}/>}
-    {aba==="listas"&&<DocListas key={preSel?preSel.k:"l"} inicial={preSel} {...{pessoas,fb,usuario,notify,eventos,listas,treinos,cadEv,duplicar,irEventos:()=>{ setAlvoReg({nova:true,k:Date.now()}); setAba("registros"); }}}/>}
-    {aba==="geradas"&&<DocListas historico {...{pessoas,fb,usuario,notify,eventos,listas,treinos,duplicar,irEventos:()=>setAba("cadastro")}}/>}
-    {aba==="pendencias"&&<div className="space-y-3"><div className="flex rounded-lg border border-slate-200 bg-white p-0.5 w-fit">{[["cad","Pelo cadastro (público-alvo e periodicidade)"],["doc","Pelos documentos (revisões)"]].map(([k,r])=><button key={k} onClick={()=>setPendV(k)} className={"px-3.5 py-1.5 text-sm rounded-md "+(pendV===k?"bg-brand text-white font-medium":"text-slate-600 hover:bg-slate-50")}>{r}</button>)}</div>
-      {pendV==="cad"?<PendCadastroTreino {...{pessoas,cargos:cargos||[],fb,X}}/>:<PendTreinoLista {...{pessoas,fb,usuario,notify}}/>}</div>}
-    {aba==="matriz"&&<MatrizTreinamentos {...{pessoas,cargos:cargos||[],fb,X}}/>}
+    {aba==="listas"&&<div className="space-y-3"><div className="flex rounded-lg border border-slate-200 bg-white p-0.5 w-fit">{[["gerar","Gerar lista"],["geradas","Listas geradas"]].map(([k,r])=><button key={k} onClick={()=>setListV(k)} className={"px-3.5 py-1.5 text-sm rounded-md "+(listV===k?"bg-brand text-white font-medium":"text-slate-600 hover:bg-slate-50")}>{r}</button>)}</div>
+      {listV==="gerar"?<DocListas key={preSel?preSel.k:"l"} inicial={preSel} {...{pessoas,fb,usuario,notify,eventos,listas,treinos,cadEv,duplicar,irEventos:()=>{ setAlvoReg({nova:true,k:Date.now()}); setAba("registros"); }}}/>:<DocListas historico {...{pessoas,fb,usuario,notify,eventos,listas,treinos,duplicar,irEventos:()=>setAba("cadastro")}}/>}</div>}
+    {aba==="pendencias"&&<div className="space-y-3"><div className="flex rounded-lg border border-slate-200 bg-white p-0.5 w-fit">{[["matriz","Matriz"],["cad","Pendências pelo cadastro"],["doc","Pendências pelos documentos"]].map(([k,r])=><button key={k} onClick={()=>setPendV(k)} className={"px-3.5 py-1.5 text-sm rounded-md "+(pendV===k?"bg-brand text-white font-medium":"text-slate-600 hover:bg-slate-50")}>{r}</button>)}</div>
+      {pendV==="matriz"?<MatrizTreinamentos {...{pessoas,cargos:cargos||[],fb,X}}/>:pendV==="cad"?<PendCadastroTreino {...{pessoas,cargos:cargos||[],fb,X}}/>:<PendTreinoLista {...{pessoas,fb,usuario,notify}}/>}</div>}
   </div></main>; }
 // =====================================================================
 // PÚBLICO-ALVO DO TREINAMENTO (por revisão): todos, departamentos (+cargos), cargos, liderança (+cargos) ou colaboradores específicos.
@@ -16540,13 +16539,13 @@ function DocListas({pessoas,fb,usuario,notify,eventos,listas,irEventos,historico
       {inicial&&inicial.dup&&<div className="text-sm bg-amber-50 border border-amber-200 text-amber-800 rounded-lg px-3 py-2">Duplicando a lista <b>{inicial.origem||"—"}</b>: tipo, {inicial.tipo==="entrega"?"item":"turma/evento"}, colaboradores e colunas já vieram preenchidos{inicial.tipo!=="entrega"&&!inicial.evId?". A turma/evento original já foi encerrado: selecione uma turma agendada":""}{inicial.tipo==="entrega"?". Confira a data da entrega":""}. Ajuste o que precisar e gere.</div>}
       <div><div className="text-[11px] uppercase tracking-wide text-brand font-semibold mb-2">1 · Tipo de lista</div>
         <div className="flex gap-2 flex-wrap">{Object.entries(rotTipo).map(([k,r])=><button key={k} onClick={()=>{ setTipo(k); setEvId(""); if(k==="treinamento") setCols(c=>({...c,cargo:false})); }} className={"px-4 py-2 text-sm rounded-lg border-2 "+(tipo===k?"border-brand bg-brand/5 text-brand font-semibold":"border-slate-200 text-slate-600 hover:border-slate-300")}>{r}</button>)}</div></div>
-      <div><div className="text-[11px] uppercase tracking-wide text-brand font-semibold mb-2">2 · {tipo==="entrega"?"O que está sendo entregue":tipo==="treinamento"?"Registro (treinamento ou OJT)":"Registro do evento"}</div>
+      <div><div className="text-[11px] uppercase tracking-wide text-brand font-semibold mb-2">2 · {tipo==="entrega"?"O que está sendo entregue":tipo==="treinamento"?"Turma do treinamento":"Turma do evento"}</div>
         {tipo==="entrega"?<div className="grid sm:grid-cols-[1fr_180px] gap-3">
             <L t="Descrição *"><input value={desc} onChange={e=>setDesc(e.target.value)} placeholder="Ex.: Cesta de Natal 2026" className="w-full text-sm border border-slate-300 rounded-md px-2.5 py-1.5"/></L>
             <L t="Data"><input type="date" value={data} onChange={e=>setData(e.target.value)} className="w-full text-sm border border-slate-300 rounded-md px-2.5 py-1.5"/></L></div>
           :<div className="flex items-center gap-2 flex-wrap"><select value={evId} onChange={e=>setEvId(e.target.value)} className="flex-1 min-w-[260px] text-sm border border-slate-300 rounded-md px-2.5 py-1.5">
-              <option value="">{evs.length?(tipo==="treinamento"?"Selecione o registro do treinamento/OJT…":"Selecione o registro do evento…"):"Nenhum registro agendado"}</option>{evs.map(e=><option key={e.id} value={e.id}>{e.registroCodigo?e.registroCodigo+" · ":""}{e.nome} · {brDate(e.data)}{e.horario?` · ${e.horario}`:""}</option>)}</select>
-            <button onClick={irEventos} className="text-sm text-brand hover:underline">+ Novo registro</button>
+              <option value="">{evs.length?(tipo==="treinamento"?"Selecione a turma do treinamento…":"Selecione a turma do evento…"):"Nenhuma turma agendada"}</option>{evs.map(e=><option key={e.id} value={e.id}>{e.registroCodigo?e.registroCodigo+" · ":""}{e.nome} · {brDate(e.data)}{e.horario?` · ${e.horario}`:""}</option>)}</select>
+            <button onClick={irEventos} className="text-sm text-brand hover:underline">+ Nova turma</button>
             {ev&&<div className="w-full text-xs text-slate-500 bg-slate-50 rounded-md px-3 py-2">{brDate(ev.data)}{ev.horario?` · ${ev.horario}`:""} · {ev.local||"local não informado"} · {tipo==="treinamento"?"instrutor":"responsável"}: {ev.responsavel||"—"}{ev.cargaHoraria?` · ${ev.cargaHoraria} h`:""}</div>}</div>}</div>
       <div><div className="text-[11px] uppercase tracking-wide text-brand font-semibold mb-2">3 · Colaboradores</div>
         {tipo==="treinamento"&&ev&&ev.documentoId&&(()=>{ const ids=[...new Set(pendT.filter(x=>x.documentoId===ev.documentoId).map(x=>x.pessoaId))].filter(id=>pessoas.some(p=>p.id===id&&p.status==="ATIVO"));
@@ -16697,9 +16696,10 @@ function TreinCadastro({X}){
           {(ev||fc.obrigatorio!==false)&&<PublicoTreinoEditor pub={fc.publico} onChange={v=>set({publico:v})} cargos={cargos} pessoas={pessoas}/>}
           {(fc.cargosVinculados||[]).length>0&&<div className="text-xs text-slate-600 bg-slate-50 border border-slate-200 rounded-md px-3 py-2">Também vinculado pelo cadastro do cargo: <b>{fc.cargosVinculados.join(", ")}</b> <span className="text-slate-400">(para desvincular, abra o cargo › Treinamentos)</span></div>}</div>
         <div className="p-5 space-y-3">{sec("Observação")}<textarea rows="2" value={fc.observacao||""} onChange={e=>set({observacao:e.target.value})} className={inp}/></div>
-        {fc.id&&<div className="p-5 space-y-2"><div className="flex items-center gap-3">{sec(`Registros (${regs.length})`)}<span className="flex-1"/>
-            {fc.ativo!==false&&<button onClick={()=>novoRegistro(fc)} className={"px-3 py-1.5 rounded-md text-white text-xs font-medium "+C.btn}>+ Novo registro</button>}
-            {regs.length>0&&<button onClick={()=>irRegistros(fc)} className="text-xs text-brand hover:underline">Ver na aba Registros →</button>}</div>
+        {fc.id&&fc.cat==="ojt"&&<div className="p-5 flex flex-wrap items-center gap-3">{sec("Acompanhamento")}<span className="text-sm text-slate-600 flex-1">OJT não tem turma: cada colaborador é acompanhado individualmente.</span><button onClick={()=>X.irOjt()} className="px-3 py-1.5 rounded-md text-white text-xs font-medium bg-teal-600 hover:bg-teal-700">Ir para a aba OJT →</button></div>}
+        {fc.id&&fc.cat!=="ojt"&&<div className="p-5 space-y-2"><div className="flex items-center gap-3">{sec(`Turmas (${regs.length})`)}<span className="flex-1"/>
+            {fc.ativo!==false&&<button onClick={()=>novoRegistro(fc)} className={"px-3 py-1.5 rounded-md text-white text-xs font-medium "+C.btn}>+ Nova turma</button>}
+            {regs.length>0&&<button onClick={()=>irRegistros(fc)} className="text-xs text-brand hover:underline">Ver na aba Turmas →</button>}</div>
           {regs.length?<table className="w-full text-sm"><thead><tr className="text-left text-[11px] uppercase tracking-wide text-slate-500"><th className="py-1">Registro</th><th>Data</th><th>Local</th><th>{ev?"Responsável":"Instrutor"}</th><th>Situação</th></tr></thead>
             <tbody className="divide-y divide-slate-100">{regs.map(e=><tr key={e.id}><td className="py-1.5 font-mono text-xs text-slate-500">{e.registroCodigo||"—"}</td><td className="whitespace-nowrap">{brDate(e.data)}{e.horario?` · ${e.horario}`:""}</td><td className="text-slate-600">{e.local||"—"}</td><td className="text-slate-600">{e.responsavel||"—"}</td><td><BadgeSt e={e}/></td></tr>)}</tbody></table>
             :<p className="text-sm text-slate-400">Nenhum registro ainda.</p>}</div>}
@@ -16761,46 +16761,46 @@ function TreinRegistros({X,alvo}){
     const {id,_cad,repetir,ate,...d}=fr; d.arquivoLink=linkOk(d.arquivoLink);
     const reg=c.cat==="evento"?{...d,tipo:"evento",nome:c.nome,eventoCadId:c.id,eventoCodigo:c.codigo||""}:{...d,tipo:"treinamento",...camposCadTr(c),treinamentoId:c.id,descricao:c.descricao||""};
     if(c.cat!=="evento") reg.observacao=d.observacao||"";
-    try{ if(id){ await db.collection("doc_eventos").doc(id).set(reg,{merge:true}); notify("Registro salvo ✓"); setFr(null); return; }
+    try{ if(id){ await db.collection("doc_eventos").doc(id).set(reg,{merge:true}); notify("Turma salva ✓"); setFr(null); return; }
       const datas=[d.data]; if(repetir){ if(!ate||ate<d.data){ notify("Informe até quando repetir."); return; } datas.length=0; for(let x=d.data;x<=ate&&datas.length<60;x=somaDias(x,7)) datas.push(x); }
       const cods=eventos.map(e=>e.registroCodigo); const b=db.batch(); const novos=[];
       datas.forEach((x,i)=>{ const rc=proxCodTr("RT",cods); cods.push(rc); novos.push(rc); b.set(db.collection("doc_eventos").doc(),{...reg,data:x,descricao:c.cat==="evento"&&i?"":reg.descricao,registroCodigo:rc,status:"agendada",criadoEm:agora()}); });
-      await b.commit(); notify(novos.length>1?`${novos.length} registros criados (${novos[0]} a ${novos[novos.length-1]}) ✓`:`${novos[0]} registrado ✓`); setFr(null); }catch(e){ err(e); } };
+      await b.commit(); notify(novos.length>1?`${novos.length} turmas criadas (${novos[0]} a ${novos[novos.length-1]}) ✓`:`${novos[0]} registrado ✓`); setFr(null); }catch(e){ err(e); } };
   const setStatus=async(e,st)=>{ const tx={encerrada:"Marcar como realizado",agendada:"Reabrir",cancelada:"Cancelar"}[st];
     if(!window.confirm(`${tx} o registro ${e.registroCodigo||""} (${e.nome} · ${brDate(e.data)})?${st==="encerrada"?" Ele sai da seleção para novas listas de assinatura.":""}`)) return;
     try{ const up={status:st,[st+"Em"]:agora()}; if(st==="encerrada"&&!infoReg(e).dataReal) up.dataRealizada=e.data; await db.collection("doc_eventos").doc(e.id).set(up,{merge:true}); notify("Atualizado ✓"); }catch(er){ err(er); } };
-  const excluirR=async e=>{ if(nListas(e)){ notify("Há listas geradas para este registro. Exclua as listas ou use Cancelar."); return; }
+  const excluirR=async e=>{ if(nListas(e)){ notify("Há listas geradas para esta turma. Exclua as listas ou use Cancelar."); return; }
     if(!window.confirm(`Excluir o registro ${e.registroCodigo||""}?`)) return; try{ await db.collection("doc_eventos").doc(e.id).delete(); notify("Excluído"); }catch(er){ err(er); } };
   const catReg=e=>{ const c=cadDoReg(e); return c?c.cat:(e.tipo==="evento"?"evento":(e.categoria||"treinamento")); };
   const anos=[...new Set([anoAt,...eventos.map(e=>String(e.data||"").slice(0,4)).filter(Boolean)])].sort().reverse();
   const qq=normTrein(q);
-  const vis=eventos.filter(e=>(e.tipo==="treinamento"||e.tipo==="evento")&&(fCat==="todos"||catReg(e)===fCat)&&(fAno==="todos"||String(e.data||"").startsWith(fAno))&&(!fSt||stEv(e)===fSt)&&(!fCad||e.treinamentoId===fCad||e.eventoCadId===fCad)
+  const vis=eventos.filter(e=>(e.tipo==="treinamento"||e.tipo==="evento")&&catReg(e)!=="ojt"&&(fCat==="todos"||catReg(e)===fCat)&&(fAno==="todos"||String(e.data||"").startsWith(fAno))&&(!fSt||stEv(e)===fSt)&&(!fCad||e.treinamentoId===fCad||e.eventoCadId===fCad)
     &&(!qq||normTrein(`${e.registroCodigo||""} ${e.nome} ${(cadDoReg(e)||{}).codigo||""}`).includes(qq)))
     .sort((a,b)=>String(a.data).localeCompare(String(b.data))||String(a.registroCodigo||"").localeCompare(String(b.registroCodigo||""),"pt-BR",{numeric:true}));
   const cadF=fCad&&cads.find(c=>c.id===fCad);
   const formR=()=>{ const c=fr._cad, ev=c&&c.cat==="evento"; const set=p=>setFr(o=>({...o,...p}));
     return <div className="bg-white rounded-xl border border-brand/30 shadow-sm p-5 space-y-3">
-      <div className="flex items-center gap-2"><div className="text-base font-semibold text-navy flex-1">{fr.id?`Editar registro ${fr.registroCodigo||""}`:"Novo registro"}</div>{c&&<BadgeCat cat={c.cat}/>}</div>
+      <div className="flex items-center gap-2"><div className="text-base font-semibold text-navy flex-1">{fr.id?`Editar registro ${fr.registroCodigo||""}`:"Nova turma"}</div>{c&&<BadgeCat cat={c.cat}/>}</div>
       {c&&c.cat==="ojt"&&!fr.id&&<div className="rounded-lg border border-teal-200 bg-teal-50 px-4 py-3 text-sm text-teal-900 flex flex-wrap items-center gap-3"><span className="flex-1 min-w-[260px]"><b>OJT é acompanhado por colaborador, ao longo de um período.</b> Na aba OJT, cada colaborador tem o checklist das atividades (uma por dia), com data, treinador e visto, e a ficha sai com todas elas. Use Registros só se quiser marcar um encontro em grupo.</span>
         <button onClick={()=>{ setFr(null); X.irOjt&&X.irOjt(); }} className="px-3 py-1.5 text-sm font-medium rounded-md bg-teal-600 hover:bg-teal-700 text-white">Ir para a aba OJT</button></div>}
       <div className="grid md:grid-cols-4 gap-3">
         <div className="md:col-span-2"><L t="Treinamento / OJT / evento *">{fr.id?<input value={c?`${c.codigo||""} · ${c.nome}`:fr.nome} readOnly className={inp+" bg-slate-50"}/>
           :<select value={c?c._col+"|"+c.id:""} onChange={e=>{ const [col,id]=e.target.value.split("|"); const n=cads.find(x=>x._col===col&&x.id===id); if(n){ const keep={...fr}; abrirNovo(n); setFr(o=>({...o,data:keep.data||o.data})); } else set({_cad:null}); }} className={inp}>
-            <option value="">Selecione…</option>{["treinamento","ojt","evento"].map(k=><optgroup key={k} label={CAT_TR[k].pl}>{cads.filter(x=>x.cat===k&&x.ativo!==false).sort((a,b)=>String(a.codigo).localeCompare(String(b.codigo),"pt-BR",{numeric:true})).map(x=><option key={x.id} value={x._col+"|"+x.id}>{x.codigo} · {x.nome}</option>)}</optgroup>)}</select>}</L></div>
+            <option value="">Selecione…</option>{["treinamento","evento"].map(k=><optgroup key={k} label={CAT_TR[k].pl}>{cads.filter(x=>x.cat===k&&x.ativo!==false).sort((a,b)=>String(a.codigo).localeCompare(String(b.codigo),"pt-BR",{numeric:true})).map(x=><option key={x.id} value={x._col+"|"+x.id}>{x.codigo} · {x.nome}</option>)}</optgroup>)}</select>}</L></div>
         <L t="Data agendada *"><input type="date" value={fr.data||""} onChange={e=>set({data:e.target.value})} className={inp}/></L>
         <L t="Data realizada"><input type="date" value={fr.dataRealizada||""} onChange={e=>set({dataRealizada:e.target.value})} className={inp}/></L>
         <L t="Horário"><input value={fr.horario||""} onChange={e=>set({horario:e.target.value})} placeholder="Ex.: 08h às 12h" className={inp}/></L>
         <L t="Local"><input value={fr.local||""} onChange={e=>set({local:e.target.value})} className={inp}/></L>
         <CampoInstrutor inp={inp} rot={ev?"Responsável":c&&c.cat==="ojt"?"Treinador":"Instrutor"} rotExt={ev?"Externo":"Externo"} valor={fr.responsavel} externo={fr.responsavelExterno} onChange={v=>set({...v,modalidade:v.responsavelExterno?"Externo":"Interno"})}/>
         <L t="Tipo"><select value={fr.modalidade||"Interno"} onChange={e=>set({modalidade:e.target.value})} className={inp}><option>Interno</option><option>Externo</option></select></L>
-        <div className="md:col-span-2 flex gap-2 items-end"><div className="flex-1"><L t="Arquivo do registro (link)"><input value={fr.arquivoLink||""} onChange={e=>set({arquivoLink:e.target.value})} placeholder="Lista assinada digitalizada, fotos, avaliação…" className={inp}/></L></div>
+        <div className="md:col-span-2 flex gap-2 items-end"><div className="flex-1"><L t="Arquivo da turma (link)"><input value={fr.arquivoLink||""} onChange={e=>set({arquivoLink:e.target.value})} placeholder="Lista assinada digitalizada, fotos, avaliação…" className={inp}/></L></div>
           {String(fr.arquivoLink||"").trim()&&<a href={linkOk(fr.arquivoLink)} target="_blank" rel="noreferrer" className="px-3 py-1.5 text-sm rounded-md border border-brand text-brand">Abrir ↗</a>}</div>
         {ev?<div className="md:col-span-2"><L t={fr.repetir?"Pauta do primeiro encontro":"Pauta"}><textarea rows="2" value={fr.descricao||""} onChange={e=>set({descricao:e.target.value})} placeholder="Assuntos tratados neste dia. Sai na lista de presença." className={inp}/></L></div>
           :<div className="md:col-span-2"><L t="Observação"><input value={fr.observacao||""} onChange={e=>set({observacao:e.target.value})} className={inp}/></L></div>}
         {!fr.id&&<div className="md:col-span-4 flex flex-wrap items-center gap-3 text-sm text-slate-700">
           <label className="flex items-center gap-1.5 cursor-pointer"><input type="checkbox" checked={!!fr.repetir} onChange={e=>set({repetir:e.target.checked})} className="accent-brand"/>Repetir toda semana</label>
           {fr.repetir&&<><span>até</span><input type="date" value={fr.ate||""} min={fr.data} onChange={e=>set({ate:e.target.value})} className="text-sm border border-slate-300 rounded-md px-2.5 py-1.5"/>
-            <span className="text-xs text-slate-500">{fr.ate&&fr.ate>=fr.data?`${Math.floor((new Date(fr.ate)-new Date(fr.data))/(7*864e5))+1} registro(s), um código RT para cada.${ev?" A pauta das outras semanas fica em branco.":""}`:""}</span></>}</div>}</div>
+            <span className="text-xs text-slate-500">{fr.ate&&fr.ate>=fr.data?`${Math.floor((new Date(fr.ate)-new Date(fr.data))/(7*864e5))+1} turma(s), um código RT para cada.${ev?" A pauta das outras semanas fica em branco.":""}`:""}</span></>}</div>}</div>
       <div className="flex justify-end gap-2"><button onClick={()=>setFr(null)} className="px-4 py-2 text-sm text-slate-500">Cancelar</button><button onClick={salvar} className="px-4 py-2 text-sm font-medium rounded-md bg-brand hover:bg-navy text-white">{fr.id?"Salvar":"Registrar"}</button></div></div>; };
   const modalListas=verL&&(()=>{ const e=eventos.find(x=>x.id===verL.id)||verL;
     return <div className="fixed inset-0 z-40 flex items-center justify-center p-4"><div className="absolute inset-0 bg-navy/40" onClick={()=>setVerL(null)}/>
@@ -16810,21 +16810,21 @@ function TreinRegistros({X,alvo}){
           {stEv(e)==="agendada"&&<button onClick={()=>{ setVerL(null); gerarLista(e); }} className="px-3 py-1.5 text-sm rounded-md bg-brand hover:bg-navy text-white">+ Gerar nova lista</button>}
           <button onClick={()=>setVerL(null)} className="text-slate-400 hover:text-slate-600 text-xl leading-none px-1">×</button></div>
         <div className="overflow-y-auto">{listas.some(l=>l.eventoId===e.id)?<DocListas historico soEvento={e.id} {...{pessoas,fb,usuario,notify,eventos,listas,treinos,cadEv}} duplicar={l=>{ setVerL(null); duplicar(l); }}/>
-          :<p className="p-6 text-center text-sm text-slate-400">Nenhuma lista para este registro.</p>}</div></div></div>; })();
+          :<p className="p-6 text-center text-sm text-slate-400">Nenhuma lista para esta turma.</p>}</div></div></div>; })();
   const th="px-2 py-2 whitespace-nowrap", td="px-2 py-2";
   return <div className="space-y-3">
     {modalListas}{presL&&<RegistrarPresencaModal lista={presL} evento={eventos.find(x=>x.id===presL.eventoId)} pessoas={pessoas} fb={fb} usuario={usuario} notify={notify} onClose={()=>setPresL(null)}/>}
     <div className="flex flex-wrap items-center gap-2">
-      <div className="flex rounded-lg border border-slate-200 bg-white p-0.5">{[["todos","Todos"],["treinamento","Treinamentos"],["ojt","OJT"],["evento","Eventos"]].map(([k,r])=><button key={k} onClick={()=>setFCat(k)} className={"px-3.5 py-1.5 text-sm rounded-md "+(fCat===k?"bg-brand text-white font-medium":"text-slate-600 hover:bg-slate-50")}>{r}</button>)}</div>
+      <div className="flex rounded-lg border border-slate-200 bg-white p-0.5">{[["todos","Todos"],["treinamento","Treinamentos"],["evento","Eventos"]].map(([k,r])=><button key={k} onClick={()=>setFCat(k)} className={"px-3.5 py-1.5 text-sm rounded-md "+(fCat===k?"bg-brand text-white font-medium":"text-slate-600 hover:bg-slate-50")}>{r}</button>)}</div>
       <input value={q} onChange={e=>setQ(e.target.value)} placeholder="Buscar RT, código ou nome…" className="flex-1 min-w-[180px] text-sm border border-slate-300 rounded-md px-2.5 py-1.5"/>
       <select value={fAno} onChange={e=>setFAno(e.target.value)} className="text-sm border border-slate-300 rounded-md px-2.5 py-1.5"><option value="todos">Todos os anos</option>{anos.map(a=><option key={a}>{a}</option>)}</select>
       <select value={fSt} onChange={e=>setFSt(e.target.value)} className="text-sm border border-slate-300 rounded-md px-2.5 py-1.5"><option value="">Todas as situações</option><option value="agendada">Agendadas</option><option value="encerrada">Realizadas</option><option value="cancelada">Canceladas</option></select>
-      <button onClick={()=>abrirNovo(null)} className="px-4 py-2 text-sm font-medium rounded-md bg-brand hover:bg-navy text-white">+ Novo registro</button></div>
-    {cadF&&<div className="flex items-center gap-2 text-sm"><span className="text-slate-500">Mostrando os registros de</span><span className="px-2 py-0.5 rounded-full bg-brand/10 text-brand font-medium">{cadF.codigo} · {cadF.nome} <button onClick={()=>setFCad("")} className="ml-1 hover:text-red-600">×</button></span></div>}
+      <button onClick={()=>abrirNovo(null)} className="px-4 py-2 text-sm font-medium rounded-md bg-brand hover:bg-navy text-white">+ Nova turma</button></div>
+    {cadF&&<div className="flex items-center gap-2 text-sm"><span className="text-slate-500">Mostrando as turmas de</span><span className="px-2 py-0.5 rounded-full bg-brand/10 text-brand font-medium">{cadF.codigo} · {cadF.nome} <button onClick={()=>setFCad("")} className="ml-1 hover:text-red-600">×</button></span></div>}
     {fr&&<div ref={el=>{ if(el&&!el.dataset.vis){ el.dataset.vis="1"; el.scrollIntoView({behavior:"smooth",block:"start"}); } }}>{formR()}</div>}
     <div className="bg-white rounded-xl border border-slate-200 shadow-sm overflow-x-auto"><table className="w-full text-xs">
       <thead><tr className="bg-navy text-white uppercase tracking-wide text-left text-[10.5px]">
-        <th className={th+" pl-4"}>Registro</th><th className={th}>Área</th><th className={th}>Código</th><th className={th}>Treinamento / evento</th><th className={th}>Procedimento</th><th className={th}>Revisão</th><th className={th}>Data agendada</th><th className={th}>Data realizada</th><th className={th}>Tipo</th><th className={th}>Instrutor</th><th className={th+" text-center"}>Lista assinada?</th><th className={th}>Links</th><th className={th+" text-center"}>Listas</th><th className={th}>Situação</th><th className={th}/></tr></thead>
+        <th className={th+" pl-4"}>Turma</th><th className={th}>Área</th><th className={th}>Código</th><th className={th}>Treinamento / evento</th><th className={th}>Procedimento</th><th className={th}>Revisão</th><th className={th}>Data agendada</th><th className={th}>Data realizada</th><th className={th}>Tipo</th><th className={th}>Instrutor</th><th className={th+" text-center"}>Lista assinada?</th><th className={th}>Links</th><th className={th+" text-center"}>Listas</th><th className={th}>Situação</th><th className={th}/></tr></thead>
       <tbody className="divide-y divide-slate-100">{vis.map(e=>{ const c=cadDoReg(e)||{}, I=infoReg(e), cat=catReg(e);
         return <tr key={e.id} className="hover:bg-slate-50">
           <td className={td+" pl-4 font-mono text-slate-600 whitespace-nowrap"}>{e.registroCodigo||"—"}</td>
@@ -16837,7 +16837,7 @@ function TreinRegistros({X,alvo}){
           <td className={td+" whitespace-nowrap"}>{I.dataReal?brDate(I.dataReal):"—"}</td>
           <td className={td+" text-slate-600"}>{e.modalidade||(e.responsavelExterno?"Externo":"Interno")}</td>
           <td className={td+" text-slate-600 min-w-[130px]"}>{e.responsavel||"—"}</td>
-          <td className={td+" text-center"}>{I.reg?<button onClick={()=>I.linkLista?window.open(I.linkLista,"_blank"):setVerL(e)} title={I.linkLista?"Abrir a lista assinada":"Abrir as listas deste registro"} className="px-2 py-0.5 rounded bg-emerald-100 text-emerald-800 font-medium hover:bg-emerald-600 hover:text-white underline-offset-2 hover:underline">Sim{I.linkLista?" ↗":""}</button>:<span className="text-slate-400">Não</span>}</td>
+          <td className={td+" text-center"}>{I.reg?<button onClick={()=>I.linkLista?window.open(I.linkLista,"_blank"):setVerL(e)} title={I.linkLista?"Abrir a lista assinada":"Abrir as listas desta turma"} className="px-2 py-0.5 rounded bg-emerald-100 text-emerald-800 font-medium hover:bg-emerald-600 hover:text-white underline-offset-2 hover:underline">Sim{I.linkLista?" ↗":""}</button>:<span className="text-slate-400">Não</span>}</td>
           <td className={td+" whitespace-nowrap"}>{I.linkLista&&<a href={I.linkLista} target="_blank" rel="noreferrer" className="text-brand hover:underline mr-2">Lista ↗</a>}{e.arquivoLink&&<a href={e.arquivoLink} target="_blank" rel="noreferrer" className="text-brand hover:underline">Arquivo ↗</a>}{!I.linkLista&&!e.arquivoLink&&<span className="text-slate-300">N/A</span>}</td>
           <td className={td+" text-center"}>{nListas(e)?<button onClick={()=>setVerL(e)} className="px-2 py-0.5 rounded-full bg-brand/10 text-brand font-semibold hover:bg-brand hover:text-white" title="Ver listas">{nListas(e)}</button>
             :stEv(e)==="agendada"?<button onClick={()=>gerarLista(e)} className="text-brand hover:underline whitespace-nowrap">+ Gerar</button>:"—"}</td>
@@ -16849,13 +16849,22 @@ function TreinRegistros({X,alvo}){
             {stEv(e)==="agendada"&&<button onClick={()=>setStatus(e,"cancelada")} className="text-slate-500 hover:underline">Cancelar</button>}
             {stEv(e)!=="agendada"&&<button onClick={()=>setStatus(e,"agendada")} className="text-slate-500 hover:underline">Reabrir</button>}
             {!nListas(e)&&<button onClick={()=>excluirR(e)} className="text-red-600 hover:underline">Excluir</button>}</div></td></tr>; })}
-        {!vis.length&&<tr><td colSpan="15" className="px-4 py-10 text-center text-slate-400 text-sm">Nenhum registro com esses filtros.</td></tr>}</tbody></table></div>
-    <p className="text-[11px] text-slate-400">"Realizado" encerra o registro (sai da seleção de novas listas). Ao registrar a presença numa lista, a data realizada é preenchida e o sistema pergunta se quer encerrar.</p></div>; }
+        {!vis.length&&<tr><td colSpan="15" className="px-4 py-10 text-center text-slate-400 text-sm">Nenhuma turma com esses filtros.</td></tr>}</tbody></table></div>
+    <p className="text-[11px] text-slate-400">"Realizado" encerra a turma (sai da seleção de novas listas). Ao registrar a presença numa lista, a data realizada é preenchida e o sistema pergunta se quer encerrar.</p></div>; }
 
 // ---------------- CRONOGRAMA ----------------
 function TreinCronograma({X}){
   const {cads,eventos,cadDoReg,infoReg}=X; const anoAt=new Date().getFullYear();
-  const [ano,setAno]=useState(anoAt), [modo,setModo]=useState("calendario"), [fCat,setFCat]=useState("todos"), [dia,setDia]=useState(null);
+  const [ano,setAno]=useState(anoAt), [modo,setModo]=useState("calendario"), [fCat,setFCat]=useState("todos"), [dia,setDia]=useState(null), [verPrev,setVerPrev]=useState(true);
+  const base=useBaseTreino(X.fb);
+  // vencimentos previstos: pela periodicidade de cada cadastro, data em que o treinamento de cada colaborador vence (agrupado por dia e treinamento)
+  const prevPorDia=useMemo(()=>{ const out={}; if(!verPrev||base.ms===null||!(fCat==="todos"||fCat==="treinamento")) return out;
+    const cargos=X.cargos||[], pessoas=X.pessoas||[];
+    const ativos=pessoas.filter(p=>p.status!=="DESLIGADO"&&!soOrganograma(p,cargos));
+    colunasMatriz(base,cads,eventos,cargos,pessoas).filter(c=>c.cat==="treinamento").forEach(c=>{ ativos.forEach(p=>{ const r=c.cel(p); if(!r||!r.venc||!String(r.venc).startsWith(String(ano))) return;
+      const l=(out[r.venc]=out[r.venc]||[]); let g=l.find(x=>x.key===c.key); if(!g){ g={key:c.key,cod:c.cod,nome:c.nome,ps:[]}; l.push(g); } g.ps.push(p.nome); }); });
+    return out; },[verPrev,base,cads,eventos,X.cargos,X.pessoas,ano,fCat]);
+  const nPrev=Object.values(prevPorDia).reduce((t,l)=>t+l.reduce((u,g)=>u+g.ps.length,0),0);
   const catReg=e=>{ const c=cadDoReg(e); return c?c.cat:(e.tipo==="evento"?"evento":"treinamento"); };
   const dataEf=e=>{ const I=infoReg(e); return I.dataReal||e.data; };
   const regs=eventos.filter(e=>(e.tipo==="treinamento"||e.tipo==="evento")&&String(dataEf(e)||"").startsWith(String(ano))&&(fCat==="todos"||catReg(e)===fCat));
@@ -16868,14 +16877,14 @@ function TreinCronograma({X}){
     return <span key={e.id} title={`${e.registroCodigo||""} · ${e.nome} · ${brDate(e.data)} · ${ST_EV[st][0]}`} className={"inline-block rounded-full "+(grande?"w-3 h-3":"w-1.5 h-1.5")}
       style={st==="encerrada"?{background:C.cor}:st==="cancelada"?{background:"#cbd5e1"}:{border:`1.5px solid ${C.cor}`,background:"white"}}/>; };
   const mesCal=m=>{ const ini=new Date(ano,m,1), nd=new Date(ano,m+1,0).getDate(), off=(ini.getDay()+6)%7; const cel=[...Array(off).fill(null),...Array.from({length:nd},(_,i)=>i+1)];
-    const nMes=regs.filter(e=>Number(String(dataEf(e)).slice(5,7))===m+1).length;
+    const nMes=regs.filter(e=>Number(String(dataEf(e)).slice(5,7))===m+1).length, nPv=Object.keys(prevPorDia).filter(d=>Number(d.slice(5,7))===m+1).reduce((t,d)=>t+prevPorDia[d].reduce((u,g)=>u+g.ps.length,0),0);
     return <div key={m} className="bg-white rounded-xl border border-slate-200 p-3">
-      <div className="flex items-center mb-2"><span className="font-semibold text-navy text-sm capitalize flex-1">{ini.toLocaleDateString("pt-BR",{month:"long"})}</span>{nMes>0&&<span className="text-[11px] px-1.5 rounded bg-brand/10 text-brand font-medium">{nMes}</span>}</div>
+      <div className="flex items-center mb-2"><span className="font-semibold text-navy text-sm capitalize flex-1">{ini.toLocaleDateString("pt-BR",{month:"long"})}</span>{nPv>0&&<span title="Vencimentos previstos no mês (pessoas)" className="text-[11px] px-1.5 rounded bg-amber-100 text-amber-800 font-medium mr-1">{nPv} venc.</span>}{nMes>0&&<span className="text-[11px] px-1.5 rounded bg-brand/10 text-brand font-medium">{nMes}</span>}</div>
       <div className="grid grid-cols-7 gap-y-0.5 text-center text-[10px] text-slate-400 mb-1">{["S","T","Q","Q","S","S","D"].map((d,i)=><div key={i}>{d}</div>)}</div>
-      <div className="grid grid-cols-7 gap-y-0.5 text-center">{cel.map((d,i)=>{ if(!d) return <div key={i}/>; const iso=`${ano}-${String(m+1).padStart(2,"0")}-${String(d).padStart(2,"0")}`; const es=porDia[iso]||[]; const fds=(i%7)>=5;
-        return <button key={i} onClick={()=>es.length&&setDia(iso)} className={"h-8 rounded-md flex flex-col items-center justify-start pt-0.5 text-[11px] "+(dia===iso?"bg-brand text-white":es.length?"hover:bg-brand/10 font-semibold text-navy":fds?"text-slate-300":"text-slate-600")+(iso===hj&&dia!==iso?" ring-1 ring-brand":"")}>
-          <span>{d}</span>{es.length>0&&<span className="flex gap-0.5 mt-0.5">{es.slice(0,3).map(e=>marca(e))}</span>}</button>; })}</div></div>; };
-  const selDia=dia&&(porDia[dia]||[]);
+      <div className="grid grid-cols-7 gap-y-0.5 text-center">{cel.map((d,i)=>{ if(!d) return <div key={i}/>; const iso=`${ano}-${String(m+1).padStart(2,"0")}-${String(d).padStart(2,"0")}`; const es=porDia[iso]||[], pv=prevPorDia[iso]||[]; const fds=(i%7)>=5; const tem=es.length||pv.length;
+        return <button key={i} onClick={()=>tem&&setDia(iso)} className={"h-8 rounded-md flex flex-col items-center justify-start pt-0.5 text-[11px] "+(dia===iso?"bg-brand text-white":tem?"hover:bg-brand/10 font-semibold text-navy":fds?"text-slate-300":"text-slate-600")+(iso===hj&&dia!==iso?" ring-1 ring-brand":"")}>
+          <span>{d}</span>{tem>0&&<span className="flex gap-0.5 mt-0.5 items-center">{es.slice(0,3).map(e=>marca(e))}{pv.length>0&&<span key="pv" className={"inline-block w-1.5 h-1.5 rotate-45 "+(iso<hj?"bg-red-500":"bg-amber-500")}/>}</span>}</button>; })}</div></div>; };
+  const selDia=dia&&(porDia[dia]||[]), selPrev=dia&&(prevPorDia[dia]||[]);
   // tabela por treinamento (como a planilha)
   const linhasT=cads.map(c=>({c,rs:regs.filter(e=>cadDoReg(e)===c)})).filter(x=>x.rs.length).sort((a,b)=>({treinamento:0,ojt:1,evento:2}[a.c.cat]-{treinamento:0,ojt:1,evento:2}[b.c.cat])||String(a.c.codigo).localeCompare(String(b.c.codigo),"pt-BR",{numeric:true}));
   return <div className="space-y-3">
@@ -16887,14 +16896,19 @@ function TreinCronograma({X}){
       <div className="flex rounded-lg border border-slate-200 bg-white p-0.5">{[["todos","Todos"],["treinamento","Treinamentos"],["ojt","OJT"],["evento","Eventos"]].map(([k2,r])=><button key={k2} onClick={()=>setFCat(k2)} className={"px-3 py-1.5 text-sm rounded-md "+(fCat===k2?"bg-slate-700 text-white":"text-slate-600 hover:bg-slate-50")}>{r}</button>)}</div>
       <div className="flex-1"/>
       <div className="flex items-center gap-3 text-xs text-slate-600">{["treinamento","ojt","evento"].map(c=><span key={c} className="flex items-center gap-1"><span className="w-2.5 h-2.5 rounded-full" style={{background:CAT_TR[c].cor}}/>{CAT_TR[c].pl}</span>)}
-        <span className="flex items-center gap-1"><span className="w-2.5 h-2.5 rounded-full border-[1.5px] border-slate-500"/>agendado</span><span className="flex items-center gap-1"><span className="w-2.5 h-2.5 rounded-full bg-slate-500"/>realizado</span></div></div>
-    <div className="grid grid-cols-2 md:grid-cols-5 gap-2">{[["Registros no ano",k.tot,"text-navy"],["Realizados",k.real,"text-emerald-700"],["Agendados",k.ag,"text-sky-700"],["Agendados com data vencida",atras,atras?"text-red-600":"text-slate-400"],["Cancelados",k.canc,"text-slate-500"]].map(([r,v,c])=><div key={r} className="bg-white rounded-xl border border-slate-200 px-4 py-2.5"><div className="text-[11px] text-slate-500">{r}</div><div className={"text-xl font-bold "+c}>{v}</div></div>)}</div>
+        <span className="flex items-center gap-1"><span className="w-2.5 h-2.5 rounded-full border-[1.5px] border-slate-500"/>agendado</span><span className="flex items-center gap-1"><span className="w-2.5 h-2.5 rounded-full bg-slate-500"/>realizado</span><span className="flex items-center gap-1"><span className="w-2 h-2 rotate-45 bg-amber-500"/>vencimento previsto</span></div></div>
+    <label className="flex items-center gap-2 text-sm text-slate-600 w-fit cursor-pointer"><input type="checkbox" checked={verPrev} onChange={e=>setVerPrev(e.target.checked)}/> Mostrar os vencimentos previstos (pela periodicidade de cada treinamento){verPrev&&base.ms===null?<span className="text-xs text-slate-400">carregando…</span>:null}</label>
+    <div className={"grid grid-cols-2 gap-2 "+(verPrev?"md:grid-cols-6":"md:grid-cols-5")}>{[["Turmas no ano",k.tot,"text-navy"],["Realizados",k.real,"text-emerald-700"],["Agendados",k.ag,"text-sky-700"],["Agendados com data vencida",atras,atras?"text-red-600":"text-slate-400"],["Cancelados",k.canc,"text-slate-500"],...(verPrev?[["Vencimentos previstos (pessoas)",nPrev,nPrev?"text-amber-700":"text-slate-400"]]:[])].map(([r,v,c])=><div key={r} className="bg-white rounded-xl border border-slate-200 px-4 py-2.5"><div className="text-[11px] text-slate-500">{r}</div><div className={"text-xl font-bold "+c}>{v}</div></div>)}</div>
     {modo==="calendario"?<>
       <div className="grid sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-3">{Array.from({length:12},(_,m)=>mesCal(m))}</div>
-      {selDia&&<div className="bg-white rounded-xl border border-brand/30 shadow-sm p-4"><div className="flex items-center mb-2"><div className="font-semibold text-navy flex-1">{new Date(dia+"T12:00:00").toLocaleDateString("pt-BR",{weekday:"long",day:"2-digit",month:"long",year:"numeric"})}</div><button onClick={()=>setDia(null)} className="text-slate-400 hover:text-slate-600">×</button></div>
+      {dia&&<div className="bg-white rounded-xl border border-brand/30 shadow-sm p-4"><div className="flex items-center mb-2"><div className="font-semibold text-navy flex-1">{new Date(dia+"T12:00:00").toLocaleDateString("pt-BR",{weekday:"long",day:"2-digit",month:"long",year:"numeric"})}</div><button onClick={()=>setDia(null)} className="text-slate-400 hover:text-slate-600">×</button></div>
         <div className="divide-y divide-slate-100">{selDia.map(e=>{ const c=cadDoReg(e)||{}; return <div key={e.id} className="flex items-center gap-3 py-1.5 text-sm">{marca(e,true)}<span className="font-mono text-xs text-slate-500 w-14">{e.registroCodigo||""}</span>
           <span className="flex-1 text-navy">{c.codigo?`${c.codigo} - `:""}{e.nome}{e.horario?<span className="text-slate-500"> · {e.horario}</span>:""}{e.descricao&&catReg(e)==="evento"?<span className="text-slate-500"> · {e.descricao}</span>:""}</span>
-          <span className="text-xs text-slate-500">{e.responsavel||""}</span><BadgeSt e={e}/></div>; })}</div></div>}</>
+          <span className="text-xs text-slate-500">{e.responsavel||""}</span><BadgeSt e={e}/></div>; })}</div>
+        {selPrev.length>0&&<div className="mt-3 rounded-lg border border-amber-200 bg-amber-50/60 px-3 py-2"><div className="text-xs font-semibold uppercase tracking-wide text-amber-800 mb-1">{dia<hj?"Vencidos nesta data":"Vencimentos previstos"}</div>
+          {selPrev.map(g=><div key={g.key} className="py-1 text-sm"><span className="font-mono text-xs text-slate-500 mr-2">{g.cod}</span><span className="text-navy font-medium">{g.nome}</span> <span className="text-amber-800">· {g.ps.length} {g.ps.length===1?"pessoa":"pessoas"}</span>
+            <div className="text-xs text-slate-600 mt-0.5">{g.ps.slice().sort((x,y)=>x.localeCompare(y,"pt-BR")).join(" · ")}</div></div>)}
+          <p className="text-[11px] text-slate-500 mt-1">Para cumprir, agende uma turma desse treinamento na aba Turmas antes da data.</p></div>}</div>}</>
     :<div className="bg-white rounded-xl border border-slate-200 shadow-sm overflow-x-auto"><table className="w-full text-xs">
       <thead><tr className="bg-navy text-white text-[10.5px] uppercase tracking-wide"><th className="px-3 py-2 text-left">Código</th><th className="px-3 py-2 text-left">Treinamento / evento</th><th className="px-3 py-2 text-left">Área</th>{MESES_TR.map(m=><th key={m} className="px-1 py-2 w-11 text-center">{m}</th>)}<th className="px-2 py-2 text-center">Realiz.</th><th className="px-2 py-2 text-center">Agend.</th></tr></thead>
       <tbody className="divide-y divide-slate-100">{linhasT.map(({c,rs})=><tr key={c._col+c.id} className="hover:bg-slate-50"><td className="px-3 py-1.5 whitespace-nowrap"><span className="font-mono text-slate-600">{c.codigo}</span></td>
