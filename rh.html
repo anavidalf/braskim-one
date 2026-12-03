@@ -5602,7 +5602,7 @@ function RelogioTopo(){ const [agora,setAgora]=useState(()=>new Date());
   return <div className="hidden md:flex items-center gap-3 text-sm text-slate-300 pl-3 lg:pl-4 border-l border-white/15 whitespace-nowrap">
     <span className="hidden xl:inline"><span className="capitalize">{dia}</span>, {data}</span><span className="xl:hidden capitalize">{curta}</span>
     <span className="text-white font-semibold tabular-nums">{hora}</span>
-    <span className="px-2 py-0.5 rounded bg-white/10 text-white text-xs font-medium" title="Semana do ano (padrão ISO)">Semana {semanaISO(agora)}</span><span className="ml-2 text-[10px] text-white/40" title="Versão do sistema carregada neste navegador">v597</span></div>; }
+    <span className="px-2 py-0.5 rounded bg-white/10 text-white text-xs font-medium" title="Semana do ano (padrão ISO)">Semana {semanaISO(agora)}</span><span className="ml-2 text-[10px] text-white/40" title="Versão do sistema carregada neste navegador">v598</span></div>; }
 
 function PessoasView({pessoas,setPessoas,eventos,commit,role,busca,notify,cargos,departamentos,configs,navGuardRef,onCriarPessoa,onExcluirPessoa,onExcluirRegistro,pessoaFoco,limparPessoaFoco}){
   const isRH=role==="RH";
@@ -12657,12 +12657,14 @@ function DocMestreDetalhe({onClonar,todasRevs,rascAnexo,limparRascAnexo,onAnexoC
   const [aprovarRev,setAprovarRev]=useState(null), [devolverRev,setDevolverRev]=useState(null), [retroRev,setRetroRev]=useState(null), [cmpAberto,setCmpAberto]=useState(false);
   useEffect(()=>{ if(novo||!m.id) return; return fb.db.collection("rh_docs_gerados").where("documentoId","==",m.id).onSnapshot(s=>setGerados(s.docs.map(d=>({id:d.id,...d.data()})).sort((a,b)=>String(b.geradoEm).localeCompare(String(a.geradoEm))))); },[m.id]);
   const por=(usuario&&usuario.email)||"";
-  const ehAnexo=f.tipoDoc===TIPO_ANEXO;
+  const ehAnexo=f.tipoDoc===TIPO_ANEXO, ehIT=f.tipoDoc==="Instrução de Trabalho";
+  const itsDoProc=docs.filter(d=>d.tipoDoc==="Instrução de Trabalho"&&d.procedimentoId&&d.procedimentoId===m.id).sort(ordCodigo);
   const procs=docs.filter(d=>d.tipoDoc==="Procedimento"&&d.id!==m.id&&(d.ativo!==false||d.id===f.procedimentoId)).sort(ordCodigo);
   const anexos=docs.filter(d=>ehAnexoDoc(d)&&d.procedimentoId===m.id).sort(ordCodigo);
   const salvarDados=async()=>{ if(!f.nome.trim()){ notify("Informe o nome."); return; }
     if(ehAnexo){ if(!f.procedimentoId){ notify("Escolha o procedimento ao qual o anexo pertence."); return; }
       if(f.incluiAssinaturas==null){ notify("Responda se o anexo inclui assinaturas no final."); return; } }
+    if(ehIT&&novo&&!f.procedimentoId){ notify("Escolha o procedimento ao qual a instrução de trabalho está vinculada."); return; }
     if(novo&&!ehAnexo&&f.exigeTermo===null){ notify("Responda se é necessário termo de responsabilidade."); return; }
     if(novo&&!ehAnexo&&f.exigeCiencia===null){ notify("Responda se é necessária ciência de leitura do documento."); return; }
     if(novo&&!ehAnexo&&f.exigeTreino===null){ notify("Responda se é necessário treinamento."); return; }
@@ -12674,10 +12676,10 @@ function DocMestreDetalhe({onClonar,todasRevs,rascAnexo,limparRascAnexo,onAnexoC
     const cod=(f.codigo||"").trim()||(ehAnexo?proximoAnexo(docs,f.procedimentoId):proximoCodigo(docs,f.tipoDoc));
     // anexos: o código só precisa ser único dentro do procedimento (cada procedimento tem seu ANEXO 01)
     if(docs.some(d=>d.id!==m.id&&String(d.codigo).toLowerCase()===cod.toLowerCase()&&(ehAnexo?(ehAnexoDoc(d)&&d.procedimentoId===f.procedimentoId):!ehAnexoDoc(d)))){ notify(`O código ${cod} já está em uso${ehAnexo?" neste procedimento":""}.`); return; }
-    const proc=ehAnexo?docs.find(d=>d.id===f.procedimentoId):null;
+    const proc=(ehAnexo||ehIT)&&f.procedimentoId?docs.find(d=>d.id===f.procedimentoId):null;
     const pastaPadrao=((pCfg||{}).ren||{})[f.tipoDoc]||f.tipoDoc; const pastaF=String(f.pasta||"").trim();
     const d={nome:f.nome.trim(),codigo:cod,tipoDoc:f.tipoDoc,pasta:ehAnexo?"":(pastaF&&pastaF!==pastaPadrao?pastaF:""),descricao:f.descricao||"",responsavel:f.responsavel||"",area:ehAnexo?"":(f.area||""),aprovadorEmail:ehAnexo?"":(f.aprovadorEmail||""),aprovadorNome:ehAnexo||!f.aprovadorEmail?"":nomeDoUsuario(f.aprovadorEmail,f.aprovadorNome),ativo:f.ativo!==false,controleRevisao:f.controleRevisao!==false,mestre:true,
-      procedimentoId:ehAnexo?f.procedimentoId:null,procCodigo:ehAnexo&&proc?(proc.codigo||""):null,incluiAssinaturas:ehAnexo?f.incluiAssinaturas!==false:null,paraCandidato:ehAnexo&&!!f.paraCandidato};
+      procedimentoId:(ehAnexo||ehIT)?(f.procedimentoId||null):null,procCodigo:(ehAnexo||ehIT)&&proc?(proc.codigo||""):null,incluiAssinaturas:ehAnexo?f.incluiAssinaturas!==false:null,paraCandidato:ehAnexo&&!!f.paraCandidato};
     const agora=new Date().toISOString();
     try{ if(novo){ const ref=fb.db.collection("proc_rh").doc(); await ref.set({...d,tipo:f.tipoDoc==="Procedimento"?"Procedimento":"Diretriz",status:"em-utilizacao",criadoEm:agora,historico:[{em:agora,por,acao:"documento criado"}]}); const srcClone=f._cloneDe&&!ehAnexo?docs.find(x=>x.id===f._cloneDe):null;
       if(srcClone){ const r=await clonarConteudo({fb,src:srcClone,novoId:ref.id,novoCod:cod,controleRevisao:d.controleRevisao,todasRevs:todasRevs||[],docs,por,copiarAnexos:f._cloneAnexos!==false});
@@ -12734,7 +12736,7 @@ function DocMestreDetalhe({onClonar,todasRevs,rascAnexo,limparRascAnexo,onAnexoC
       {!novo&&vig&&vig.conteudo&&<button onClick={()=>wordDocumento(m,vig)} className="px-4 py-2 text-sm font-medium rounded-md border border-brand text-brand hover:bg-brand/5" title="Baixa o documento em Word (.doc)">⬇ Word</button>}
       {!novo&&!ehAnexoDoc(m)&&onClonar&&<button onClick={()=>onClonar(m)} className="px-4 py-2 text-sm font-medium rounded-md border border-brand text-brand hover:bg-brand/5" title="Cria um documento novo a partir deste">Clonar</button>}
       {!novo&&vig&&vig.exigeAssinatura&&m.ativo!==false&&<button onClick={()=>setGerar(true)} className="px-4 py-2 text-sm font-medium rounded-md bg-brand hover:bg-navy text-white">{m.paraCandidato?"Gerar para candidato":"Gerar para colaboradores"}</button>}</div>
-    {!novo&&<div className="flex gap-1 border-b border-slate-200">{[["dados","Dados"],...(anexoDeProc?[]:[["revisoes",`Revisões (${revs.length})`]]),...(m.tipoDoc==="Procedimento"||anexos.length?[["anexos",`Anexos (${anexos.length})`]]:[]),["gerados",`Documentos gerados (${gerados.length})`],["historico","Histórico"]].map(([k,r])=><button key={k} onClick={()=>setAba(k)} className={"px-4 py-2 text-sm font-medium border-b-2 "+(aba===k?"border-brand text-brand":"border-transparent text-slate-500 hover:text-slate-700")}>{r}</button>)}</div>}
+    {!novo&&<div className="flex gap-1 border-b border-slate-200">{[["dados","Dados"],...(anexoDeProc?[]:[["revisoes",`Revisões (${revs.length})`]]),...(m.tipoDoc==="Procedimento"||anexos.length||itsDoProc.length?[["anexos",itsDoProc.length?`Anexos e ITs (${anexos.length+itsDoProc.length})`:`Anexos (${anexos.length})`]]:[]),["gerados",`Documentos gerados (${gerados.length})`],["historico","Histórico"]].map(([k,r])=><button key={k} onClick={()=>setAba(k)} className={"px-4 py-2 text-sm font-medium border-b-2 "+(aba===k?"border-brand text-brand":"border-transparent text-slate-500 hover:text-slate-700")}>{r}</button>)}</div>}
     {aba==="dados"&&anexoDeProc&&!novo&&<div className="max-w-4xl rounded-xl border border-violet-200 bg-violet-50/60 p-4 flex flex-wrap items-center gap-3">
       <div className="flex-1 min-w-[260px] text-sm text-slate-700"><b className="text-navy">Este anexo não tem revisão própria.</b> O modelo dele é editado na revisão do procedimento <b>{anexoDeProc.codigo} · {anexoDeProc.nome}</b> (aba 9. Anexos) e é publicado junto, com o mesmo número de revisão{m.revVigente?<> — hoje: <b>{revRot(m.revVigente.numero,true)}</b></>:""}.</div>
       <button onClick={()=>abrirDoc&&abrirDoc(anexoDeProc.id,null,{anexoId:m.id})} className="px-4 py-2 text-sm font-medium rounded-md bg-violet-600 hover:bg-violet-700 text-white">Editar o modelo no procedimento</button></div>}
@@ -12757,14 +12759,16 @@ function DocMestreDetalhe({onClonar,todasRevs,rascAnexo,limparRascAnexo,onAnexoC
         <div className="md:col-span-2"><L t="Tipo"><select value={f.tipoDoc} onChange={e=>setF(p=>({...p,tipoDoc:e.target.value}))} className={inp}>{[...TIPOS_DOC,...(f.tipoDoc&&!TIPOS_DOC.includes(f.tipoDoc)?[f.tipoDoc]:[])].map(t=><option key={t}>{t}</option>)}</select></L></div>
         {ehAnexo?<div className="md:col-span-2"><L t="Procedimento vinculado *"><select value={f.procedimentoId||""} onChange={e=>setF(p=>({...p,procedimentoId:e.target.value}))} className={inp}>
             <option value="">Escolha o procedimento…</option>{procs.map(x=><option key={x.id} value={x.id}>{x.codigo} · {x.nome}</option>)}</select></L></div>
-        :<div className="md:col-span-2"><L t="Pasta">{(()=>{ const padrao=((pCfg||{}).ren||{})[f.tipoDoc]||f.tipoDoc; const ops=[...(nomesPastas||[])]; if(f.pasta&&!ops.includes(f.pasta)) ops.push(f.pasta);
+        :<>{ehIT&&<div className="md:col-span-2"><L t={"Procedimento vinculado"+(novo?" *":"")}><select value={f.procedimentoId||""} onChange={e=>{ const pr=procs.find(x=>x.id===e.target.value); setF(p=>({...p,procedimentoId:e.target.value,procCodigo:pr?pr.codigo||"":""})); }} className={inp}>
+            <option value="">{novo?"Escolha o procedimento…":"Nenhum"}</option>{procs.map(x=><option key={x.id} value={x.id}>{x.codigo} · {x.nome}</option>)}</select></L></div>}
+        <div className="md:col-span-2"><L t="Pasta">{(()=>{ const padrao=((pCfg||{}).ren||{})[f.tipoDoc]||f.tipoDoc; const ops=[...(nomesPastas||[])]; if(f.pasta&&!ops.includes(f.pasta)) ops.push(f.pasta);
             return <select value={f.pasta&&f.pasta!==padrao?f.pasta:""} onChange={e=>setF(p=>({...p,pasta:e.target.value}))} className={inp}>
               <option value="">{(nomesPastas||[]).includes(padrao)?rotPasta(padrao):`Pasta do tipo (${padrao})`}</option>
-              {ops.filter(n=>n!==padrao).map(n=><option key={n} value={n}>{rotPasta(n)}</option>)}</select>; })()}</L></div>}
+              {ops.filter(n=>n!==padrao).map(n=><option key={n} value={n}>{rotPasta(n)}</option>)}</select>; })()}</L></div></>}
         <div className="md:col-span-2"><L t="Responsável"><SelectOuOutro value={f.responsavel} onChange={v=>setF(p=>({...p,responsavel:v}))} opcoes={(pessoas||[]).filter(x=>x.status==="ATIVO").map(x=>x.nome).sort((a,b)=>String(a).localeCompare(String(b),"pt-BR"))} vazio="Escolha o responsável…" className={inp}/></L></div>
-        {!ehAnexo&&<div className="md:col-span-3"><L t="Área"><select value={f.area||""} onChange={e=>setF(p=>({...p,area:e.target.value}))} className={inp}>
+        {!ehAnexo&&<div className={ehIT?"md:col-span-2":"md:col-span-3"}><L t="Área"><select value={f.area||""} onChange={e=>setF(p=>({...p,area:e.target.value}))} className={inp}>
           <option value="">Sem área definida</option>{(()=>{ const ds=[...new Set((window.__bskDeptos||[]).map(nomeDep).filter(Boolean))]; if(f.area&&!ds.includes(f.area)) ds.push(f.area); return ds.sort((a,b)=>a.localeCompare(b,"pt-BR")).map(d=><option key={d}>{d}</option>); })()}</select></L></div>}
-        {!ehAnexo&&f.controleRevisao!==false&&<div className="md:col-span-3"><L t="Aprovador das revisões"><select value={f.aprovadorEmail||""} onChange={e=>{ const u=usuariosSistema().find(x=>x.email===e.target.value); setF(p=>({...p,aprovadorEmail:e.target.value,aprovadorNome:u?u.nome:""})); }} className={inp}>
+        {!ehAnexo&&f.controleRevisao!==false&&<div className={ehIT?"md:col-span-2":"md:col-span-3"}><L t="Aprovador das revisões"><select value={f.aprovadorEmail||""} onChange={e=>{ const u=usuariosSistema().find(x=>x.email===e.target.value); setF(p=>({...p,aprovadorEmail:e.target.value,aprovadorNome:u?u.nome:""})); }} className={inp}>
           <option value="">Escolha quem aprova…</option>{(()=>{ const us=usuariosSistema(); if(f.aprovadorEmail&&!us.some(x=>x.email===f.aprovadorEmail)) us.push({email:f.aprovadorEmail,nome:f.aprovadorNome||f.aprovadorEmail}); return us.map(u=><option key={u.email} value={u.email}>{u.nome}</option>); })()}</select>
           <span className="block text-[11px] text-slate-400 mt-1">Quem elaborou a revisão não pode aprová-la. Só aparecem pessoas que podem editar Documentos.</span></L></div>}
         <div className="md:col-span-6"><L t="Descrição"><textarea rows="4" value={f.descricao} onChange={e=>setF(p=>({...p,descricao:e.target.value}))} className={inp}/></L></div></div>
@@ -12804,6 +12808,11 @@ function DocMestreDetalhe({onClonar,todasRevs,rascAnexo,limparRascAnexo,onAnexoC
       <div className="flex justify-end gap-2">{novo&&<button onClick={onVoltar} className="px-4 py-2 text-sm text-slate-500">Cancelar</button>}<button onClick={salvarDados} className="px-4 py-2 text-sm font-medium rounded-md bg-brand hover:bg-navy text-white">{novo?"Criar documento":"Salvar dados"}</button></div></div>}
     {aba==="dados"&&!novo&&<ExcluirDocumento m={m} revs={revs} fb={fb} usuario={usuario} notify={notify} ehAdmin={ehAdmin} onExcluido={onVoltar}/>}
     {aba==="anexos"&&!novo&&<div className="space-y-3">
+      {itsDoProc.length>0&&<div className="bg-white rounded-xl border border-slate-200 shadow-sm overflow-x-auto"><div className="px-4 py-2.5 border-b border-slate-100 text-sm font-semibold text-navy">Instruções de trabalho vinculadas ({itsDoProc.length})</div>
+        <table className="w-full text-sm min-w-[620px]"><tbody>{itsDoProc.map(d=>{ const rv=d.revVigente; return <tr key={d.id} className="border-t border-slate-100 first:border-t-0">
+          <td className="px-4 py-2.5 font-mono text-xs text-slate-600 w-28">{d.codigo}</td><td className="px-3 py-2.5 font-medium text-navy">{d.nome}</td>
+          <td className="px-3 w-56">{rv?<span className="text-slate-700">{revRot(rv.numero,d.controleRevisao)} <span className="text-xs text-slate-400">desde {brDate(rv.dataVigencia)}</span></span>:<span className="text-amber-700 text-xs">sem revisão vigente</span>}</td>
+          <td className="px-3 text-right"><button onClick={()=>abrirDoc&&abrirDoc(d.id,m.id)} className="text-brand hover:underline text-sm">Abrir</button></td></tr>; })}</tbody></table></div>}
       <div className="flex items-center gap-2"><p className="text-sm text-slate-500 flex-1">{ehProcSecoes(m)?<>Anexos do procedimento. Cada anexo é um modelo preenchido com os dados do colaborador. <b>Não há revisão por anexo:</b> o modelo é editado na revisão do procedimento (aba 9. Anexos) e publicado junto, com o mesmo número de revisão.</>:"Anexos do procedimento. Cada anexo é um modelo preenchido com os dados do colaborador e tem revisão própria; ao publicar uma alteração de anexo, o sistema abre (ou completa) um rascunho de revisão deste procedimento."}</p>
         <button onClick={()=>novoAnexo&&novoAnexo(m)} className="px-4 py-2 text-sm font-medium rounded-md bg-brand hover:bg-navy text-white whitespace-nowrap">+ Novo anexo</button></div>
       <div className="bg-white rounded-xl border border-slate-200 shadow-sm overflow-x-auto"><table className="w-full text-sm min-w-[720px]">
