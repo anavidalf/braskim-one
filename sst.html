@@ -1179,8 +1179,8 @@ function AplicModal({n,D,db,usuario,notify,onClose}){
 // =====================================================================
 // HISTÓRICO DE AUDITORIAS
 // =====================================================================
-function TelaAuditorias({D,pode,ir,db,notify}){
-  const l=D.auditorias.slice().sort((a,b)=>String(a.em).localeCompare(String(b.em))); const [det,setDet]=useState(null);
+function TelaAuditorias({D,pode,ir,db,notify,usuario}){
+  const l=D.auditorias.slice().sort((a,b)=>String(a.em).localeCompare(String(b.em))); const [det,setDet]=useState(null), [edAud,setEdAud]=useState(null);
   const atual=indicadores(requisitos(D));
   return <div>
     <Titulo t="Histórico de auditorias" sub="Fotografias guardadas a cada ciclo de auditoria. Mostram a evolução da conformidade e ficam preservadas.">{pode&&<Btn onClick={()=>ir("check")}>Ir ao checklist</Btn>}</Titulo>
@@ -1192,13 +1192,36 @@ function TelaAuditorias({D,pode,ir,db,notify}){
     <section className="bg-white border border-slate-200 rounded-2xl overflow-x-auto"><table className="w-full text-sm min-w-[760px]"><thead><tr className="text-left text-[11px] uppercase tracking-wide text-slate-500"><th className="px-5 py-2.5">Auditoria</th><th className="px-3">Data</th><th className="px-3">Auditor</th><th className="px-3">Auditado</th><th className="px-3">Conformidade</th><th className="px-3">Cobertura</th><th className="px-3">Regularização</th><th className="px-3 pr-5">NC críticas</th></tr></thead>
       <tbody>{l.slice().reverse().map(a=><tr key={a.id} onClick={()=>setDet(a)} className="border-t border-slate-100 cursor-pointer hover:bg-slate-50"><td className="px-5 py-2.5 font-semibold">{a.nome}{a.ind.pend>0&&<span className="ml-2 text-[11px] font-normal text-amber-700">preliminar</span>}</td><td className="px-3">{brData(a.data)}</td><td className="px-3 text-slate-600">{a.auditor||a.fechadoPorNome||"—"}</td><td className="px-3 text-slate-600">{a.auditado||"—"}</td>
         <td className="px-3 font-semibold" style={{color:corPct(a.ind.conf)}}>{pct(a.ind.conf)}</td><td className="px-3">{pct(a.ind.cob)}</td><td className="px-3">{pct(a.ind.reg)}</td><td className="px-3 pr-5">{a.ind.criticas}</td></tr>)}</tbody></table></section></>}
-    {det&&<Modal largo titulo={det.nome} onClose={()=>setDet(null)} rodape={<Btn tipo="fant" onClick={()=>setDet(null)}>Fechar</Btn>}>
+    {edAud&&<EditarAudEncerradaModal a0={edAud} db={db} usuario={usuario} notify={notify} onClose={()=>setEdAud(null)} onSalvo={x=>{ setEdAud(null); setDet(x); }}/>}
+    {det&&!edAud&&<Modal largo titulo={det.nome} onClose={()=>setDet(null)} rodape={<>{pode&&<Btn tipo="sec" onClick={()=>setEdAud(det)}>Editar dados</Btn>}<span className="flex-1"/><Btn tipo="fant" onClick={()=>setDet(null)}>Fechar</Btn></>}>
       <p className="text-sm text-slate-600">Auditoria de {brData(det.data)}{det.auditor?` · auditor ${det.auditor}`:""}{det.auditado?` · auditado ${det.auditado}`:""}{det.avaliadas?` · ${det.avaliadas} perguntas avaliadas nela`:""}{(det.normas||[]).length?` · normas ${det.normas.join(", ")}`:""}. Encerrada por {det.fechadoPorNome}. {det.ind.aplic} requisitos aplicáveis: {det.ind.ok} conformes, {det.ind.par} parciais, {det.ind.nao} não conformes, {det.ind.sem} sem avaliação.{det.obs?" "+det.obs:""}</p>
       <table className="w-full text-sm"><thead><tr className="text-left text-[11px] uppercase tracking-wide text-slate-500"><th className="py-1.5">Norma</th><th className="px-3">Aplicáveis</th><th className="px-3">Conformes</th><th className="px-3">Não conformes</th><th className="px-3">Conformidade</th><th className="px-3">Hoje</th></tr></thead>
         <tbody>{Object.entries(det.porNorma||{}).sort((a,b)=>ordemNorma(a[0])-ordemNorma(b[0])).map(([n,x])=>{ const h=indicadores(requisitos(D).filter(i=>i.normas.includes(n)));
           return <tr key={n} className="border-t border-slate-100"><td className="py-2 font-semibold">{n}</td><td className="px-3">{x.aplic}</td><td className="px-3">{x.ok}</td><td className="px-3">{x.nao}</td><td className="px-3 font-semibold" style={{color:corPct(x.conf)}}>{pct(x.conf)}</td><td className="px-3 text-slate-500">{h.aplic?pct(h.conf):"—"}</td></tr>; })}</tbody></table>
     </Modal>}
   </div>;
+}
+
+// Auditoria encerrada: só os dados de identificação são editáveis; o resultado (indicadores por norma) é a fotografia do encerramento e não muda.
+function EditarAudEncerradaModal({a0,db,usuario,notify,onClose,onSalvo}){
+  const [f,setF]=useState({nome:a0.nome||"",data:a0.data||"",auditor:a0.auditor||"",auditado:a0.auditado||"",escopo:a0.escopo||"",obs:a0.obs||""}); const [ocup,setOcup]=useState(false);
+  const salvar=async()=>{ if(!f.nome.trim()) return notify("Dê um nome à auditoria."); if(!f.data) return notify("Informe a data.");
+    const campos=["nome","data","auditor","auditado","escopo","obs"]; const mud=campos.filter(k=>String(a0[k]||"").trim()!==String(f[k]||"").trim());
+    if(!mud.length) return onClose(); setOcup(true);
+    const dados=Object.fromEntries(campos.map(k=>[k,String(f[k]||"").trim()]));
+    const hist=[...(a0.edicoes||[]),{em:agoraISO(),por:usuario.displayName||usuario.email,campos:mud,antes:Object.fromEntries(mud.map(k=>[k,a0[k]||""]))}];
+    try{ await db.collection("sst_auditorias").doc(a0.id).set({...dados,edicoes:hist},{merge:true}); notify("Auditoria atualizada ✓"); onSalvo({...a0,...dados,edicoes:hist}); }
+    catch(e){ setOcup(false); notify("Não foi possível salvar: "+String((e&&e.message)||e)); } };
+  return <Modal titulo="Editar dados da auditoria" onClose={onClose} rodape={<><span className="flex-1"/><Btn tipo="fant" onClick={onClose}>Cancelar</Btn><Btn onClick={salvar} disabled={ocup}>Salvar</Btn></>}>
+    <p className="text-xs text-slate-500">O resultado guardado no encerramento (conformidade e situação de cada norma) não muda. A alteração fica registrada com data e autor.</p>
+    <Campo rot="Nome"><input value={f.nome} onChange={e=>setF({...f,nome:e.target.value})} className={inp}/></Campo>
+    <div className="grid grid-cols-1 sm:grid-cols-3 gap-3"><Campo rot="Data"><input type="date" value={f.data} onChange={e=>setF({...f,data:e.target.value})} className={inp}/></Campo>
+      <Campo rot="Auditor"><input value={f.auditor} onChange={e=>setF({...f,auditor:e.target.value})} className={inp}/></Campo>
+      <Campo rot="Auditado"><input value={f.auditado} onChange={e=>setF({...f,auditado:e.target.value})} className={inp}/></Campo></div>
+    <Campo rot="Escopo"><input value={f.escopo} onChange={e=>setF({...f,escopo:e.target.value})} className={inp}/></Campo>
+    <Campo rot="Observações"><textarea rows={3} value={f.obs} onChange={e=>setF({...f,obs:e.target.value})} className={txa}/></Campo>
+    {(a0.edicoes||[]).length>0&&<div><Rotulo>Alterações anteriores</Rotulo><ul className="mt-1 text-xs text-slate-600 space-y-0.5">{a0.edicoes.slice().reverse().map((h,i)=><li key={i}>{brData(h.em)} · {h.por} · {h.campos.join(", ")}</li>)}</ul></div>}
+  </Modal>;
 }
 
 // =====================================================================
