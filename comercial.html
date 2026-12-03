@@ -1,0 +1,581 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Braskim One · Comercial</title>
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<link rel="alternate icon" href="/favicon.ico">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=DM+Sans:opsz,wght@9..40,400;9..40,500;9..40,600;9..40,700&display=swap" rel="stylesheet">
+<script src="https://cdn.tailwindcss.com"></script>
+<script>
+  tailwind.config={theme:{extend:{
+    colors:{navy:'#0f172a',brand:'#1a2e8a'},
+    fontFamily:{sans:['"DM Sans"','system-ui','sans-serif']}
+  }}}
+</script>
+<style>body{font-family:"DM Sans",system-ui,sans-serif}</style>
+</head>
+<body class="bg-slate-100 text-navy">
+<div id="root"></div>
+
+<script type="importmap">
+{ "imports": {
+  "react":"https://esm.sh/react@18.2.0",
+  "react-dom/client":"https://esm.sh/react-dom@18.2.0/client"
+}}
+</script>
+<script src="https://cdn.jsdelivr.net/npm/@babel/standalone@7.24.7/babel.min.js"></script>
+
+<script type="text/babel" data-type="module" data-presets="react">
+import React,{useState,useEffect,useMemo} from "react";
+import {createRoot} from "react-dom/client";
+
+// =====================================================================
+// BRASKIM ONE — COMERCIAL
+// App próprio do Braskim One (/comercial). Mesmo projeto Firebase do portal e do RH.
+// Acesso: administradora ou quem tem o módulo "comercial" nos Perfis de Acesso (RH › Configurações)
+//   "ver"    = consulta a carteira de representantes (sem dados pessoais, bancários e documentos)
+//   "editar" = cadastra e altera tudo, inclusive dados pessoais, bancários e documentos
+// Coleções:
+//   com_representantes       dados de trabalho (empresa, contrato, CORE, atuação, status, histórico)
+//   com_representantes_priv  dados pessoais (LGPD): CPF, RG, nascimento, endereço, sócios, banco e documentos
+//   com_config/contadores    numeração sequencial (R001, R002…)
+// Lê do RH: acessos (pessoas que usam o sistema, para o campo "Gestão").
+// =====================================================================
+const FIREBASE_CFG={apiKey:"AIzaSyB0Y1wn5kWzGiWc"+"xDowbTIuztCERx6me2M",authDomain:"braskim---one.firebaseapp.com",projectId:"braskim---one",storageBucket:"braskim---one.firebasestorage.app",messagingSenderId:"1064753515954",appId:"1:1064753515954:web:b4d2a2fd48c3e8482da8ab"};
+const ADMIN_EMAIL="ana.vidal@braskim.com.br";
+const SDK="https://www.gstatic.com/firebasejs/10.12.2/";
+const COL="com_representantes", COL_PRIV="com_representantes_priv";
+
+const TIPOS={
+  representacao:{rot:"Representação comercial",sub:"Contrato de representação (Lei 4.886/65). Exige registro no CORE.",cor:"bg-indigo-100 text-brand"},
+  prestacao:{rot:"Prestação de serviços",sub:"Contrato de prestação de serviços. Sem registro no CORE.",cor:"bg-amber-100 text-amber-800"},
+};
+const STATUS={ativo:["Ativo","bg-green-100 text-green-800"],suspenso:["Suspenso","bg-amber-100 text-amber-800"],encerrado:["Encerrado","bg-slate-200 text-slate-600"]};
+const UFS=["AC","AL","AP","AM","BA","CE","DF","ES","GO","MA","MT","MS","MG","PA","PB","PR","PE","PI","RJ","RN","RS","RO","RR","SC","SP","SE","TO"];
+const CANAIS=["Distribuidores","Marca de terceiros","Varejo","Atacado","Canal 1,99"];
+const REGIMES=["Simples Nacional","MEI","Lucro Presumido","Lucro Real"];
+const BASES_COMISSAO=["Faturamento líquido (sem impostos)","Valor total da nota","Valor dos produtos (sem frete e IPI)","Outra (ver observações)"];
+const DEVIDA_QUANDO=["No pagamento pelo cliente","No faturamento","Outra (ver observações)"];
+const FORMAS_REM=["Percentual sobre vendas","Valor fixo mensal","Fixo + percentual","Por serviço / entrega"];
+const INICIATIVAS=["Braskim","Representante / prestador","Comum acordo"];
+const BANCOS_BR=["001 - Banco do Brasil","004 - Banco do Nordeste","021 - Banestes","033 - Santander","041 - Banrisul","047 - Banese","070 - BRB","077 - Banco Inter","104 - Caixa Econômica Federal","121 - Agibank","133 - Cresol","136 - Unicred","197 - Stone","208 - BTG Pactual","212 - Banco Original","237 - Bradesco","260 - Nubank","290 - PagBank (PagSeguro)","318 - Banco BMG","323 - Mercado Pago","336 - C6 Bank","341 - Itaú Unibanco","380 - PicPay","389 - Banco Mercantil do Brasil","403 - Cora","422 - Banco Safra","536 - Neon","623 - Banco Pan","655 - Banco Votorantim (BV)","707 - Banco Daycoval","748 - Sicredi","756 - Sicoob"];
+
+// documentos que o cadastro pede, conforme o tipo de contrato e se é empresa ou pessoa física
+const docsExigidos=r=>{ const l=[];
+  if(r.pessoa!=="PF") l.push(["cnpj","Cartão CNPJ"],["contratoSocial","Contrato social / última alteração"]);
+  l.push(["docPessoal","Documento pessoal do responsável (RG ou CNH)"],["endereco","Comprovante de endereço"],["contrato","Contrato assinado"]);
+  if(r.tipoContrato==="representacao") l.push(["core","Carteira / certidão do CORE"]);
+  return l; };
+
+// ---------- utilidades ----------
+const carregarScript=src=>new Promise((res,rej)=>{const s=document.createElement("script");s.src=src;s.onload=res;s.onerror=rej;document.head.appendChild(s);});
+const agoraISO=()=>new Date().toISOString();
+const hojeISO=()=>new Date().toISOString().slice(0,10);
+const brData=s=>s?String(s).slice(0,10).split("-").reverse().join("/"):"—";
+const diasAte=s=>{ if(!s) return null; return Math.round((new Date(String(s).slice(0,10)+"T12:00:00")-new Date(hojeISO()+"T12:00:00"))/864e5); };
+const so=v=>String(v||"").replace(/\D/g,"");
+const fmtCPF=v=>{ const d=so(v).slice(0,11); return d.length<=3?d:d.length<=6?`${d.slice(0,3)}.${d.slice(3)}`:d.length<=9?`${d.slice(0,3)}.${d.slice(3,6)}.${d.slice(6)}`:`${d.slice(0,3)}.${d.slice(3,6)}.${d.slice(6,9)}-${d.slice(9)}`; };
+const fmtCNPJ=v=>{ const d=so(v).slice(0,14); if(d.length<=2) return d; if(d.length<=5) return `${d.slice(0,2)}.${d.slice(2)}`; if(d.length<=8) return `${d.slice(0,2)}.${d.slice(2,5)}.${d.slice(5)}`; if(d.length<=12) return `${d.slice(0,2)}.${d.slice(2,5)}.${d.slice(5,8)}/${d.slice(8)}`; return `${d.slice(0,2)}.${d.slice(2,5)}.${d.slice(5,8)}/${d.slice(8,12)}-${d.slice(12)}`; };
+const fmtCEP=v=>{ const d=so(v).slice(0,8); return d.length<=2?d:d.length<=5?`${d.slice(0,2)}.${d.slice(2)}`:`${d.slice(0,2)}.${d.slice(2,5)}-${d.slice(5)}`; };
+const fmtTel=v=>{ const d=so(v).slice(0,11); if(d.length<=2) return d.length?`(${d}`:""; if(d.length<=6) return `(${d.slice(0,2)}) ${d.slice(2)}`; if(d.length<=10) return `(${d.slice(0,2)}) ${d.slice(2,6)}-${d.slice(6)}`; return `(${d.slice(0,2)}) ${d.slice(2,7)}-${d.slice(7)}`; };
+const cpfValido=v=>{ const d=so(v); if(d.length!==11||/^(\d)\1+$/.test(d)) return false; const dv=n=>{ let s=0; for(let i=0;i<n;i++) s+=Number(d[i])*(n+1-i); const r=(s*10)%11; return r===10?0:r; }; return dv(9)===Number(d[9])&&dv(10)===Number(d[10]); };
+const cnpjValido=v=>{ const d=so(v); if(d.length!==14||/^(\d)\1+$/.test(d)) return false; const dv=n=>{ const p=n===12?[5,4,3,2,9,8,7,6,5,4,3,2]:[6,5,4,3,2,9,8,7,6,5,4,3,2]; const s=p.reduce((a,x,i)=>a+Number(d[i])*x,0); const r=s%11; return r<2?0:11-r; }; return dv(12)===Number(d[12])&&dv(13)===Number(d[13]); };
+const lerNum=v=>{ if(v===""||v==null) return null; if(typeof v==="number") return isFinite(v)?v:null; let t=String(v).trim().replace(/\s|%|R\$/g,""); if(!t) return null;
+  if(t.includes(",")) t=t.replace(/\./g,"").replace(",","."); else if(/^\d{1,3}(\.\d{3})+$/.test(t)) t=t.replace(/\./g,""); const n=Number(t); return isFinite(n)?n:null; };
+const fmtNum=v=>v==null||v===""?"":Number(v).toLocaleString("pt-BR",{maximumFractionDigits:2});
+const fmtMoeda=v=>v==null||v===""?"—":Number(v).toLocaleString("pt-BR",{style:"currency",currency:"BRL"});
+const nomeRep=r=>r.pessoa==="PF"?((r.responsavel||{}).nome||"(sem nome)"):((r.empresa||{}).nomeFantasia||(r.empresa||{}).razaoSocial||(r.responsavel||{}).nome||"(sem nome)");
+const semAcento=s=>String(s||"").normalize("NFD").replace(/[̀-ͯ]/g,"").toLowerCase();
+const clone=o=>JSON.parse(JSON.stringify(o||{}));
+
+const novoRep=()=>({tipoContrato:"",pessoa:"PJ",status:"ativo",empresa:{},responsavel:{},core:{},contrato:{prazo:"indeterminado"},atuacao:{ufs:[],canais:[]},encerramento:{},observacoes:""});
+const novoPriv=()=>({pessoal:{},socios:[],banco:{},documentos:{}});
+
+// ---------- completude ----------
+// cada item: [ok, rótulo, seção]. Com priv=null (quem só consulta), conta só a parte de trabalho.
+const checagens=(r,p)=>{ const c=[]; const q=(ok,rot,sec)=>c.push([!!ok,rot,sec]);
+  const e=r.empresa||{}, rs=r.responsavel||{}, k=r.core||{}, ct=r.contrato||{}, at=r.atuacao||{}; const rep=r.tipoContrato==="representacao";
+  q(r.tipoContrato,"Tipo de contrato","tipo");
+  if(r.pessoa!=="PF"){ q(cnpjValido(e.cnpj),"CNPJ válido","empresa"); q(e.razaoSocial,"Razão social","empresa"); q(e.regime,"Regime tributário","empresa");
+    q(e.endereco,"Endereço da empresa","empresa"); q(e.cidade,"Cidade da empresa","empresa"); q(e.uf,"UF da empresa","empresa"); q(e.cep,"CEP da empresa","empresa"); }
+  q(rs.nome,"Nome do responsável","resp"); q(rs.telefone,"Telefone do responsável","resp"); q(rs.email,"E-mail do responsável","resp");
+  if(rep){ q(k.numero,"Número do registro no CORE","core"); q(k.uf,"UF do CORE","core"); q(k.validade,"Validade da anuidade do CORE","core"); }
+  q(ct.inicio,"Início do contrato","contrato"); if(ct.prazo==="determinado") q(ct.fim,"Fim do contrato","contrato");
+  if(rep){ q(lerNum(ct.comissaoPct)!=null,"Percentual de comissão","contrato"); q(ct.comissaoBase,"Base de cálculo da comissão","contrato"); q(ct.devidaQuando,"Quando a comissão é devida","contrato"); q(ct.prazoPagamento,"Prazo de pagamento da comissão","contrato"); }
+  else if(r.tipoContrato==="prestacao"){ q(ct.objeto,"Objeto do serviço","contrato"); q(ct.remForma,"Forma de remuneração","contrato"); q(ct.remValor,"Valor ou percentual da remuneração","contrato"); }
+  q((at.ufs||[]).length,"UFs de atuação","atuacao"); q((at.canais||[]).length,"Canais atendidos","atuacao"); q(at.gestaoEmail,"Gestão interna responsável","atuacao");
+  if(p){ const ps=p.pessoal||{}, b=p.banco||{}, d=p.documentos||{};
+    q(cpfValido(ps.cpf),"CPF válido do responsável","pessoal"); q(ps.rg,"RG do responsável","pessoal"); q(ps.nascimento,"Data de nascimento","pessoal");
+    q(ps.endereco,"Endereço do responsável","pessoal"); q(ps.cidade,"Cidade do responsável","pessoal"); q(ps.cep,"CEP do responsável","pessoal");
+    q(b.banco,"Banco","banco"); q(b.agencia,"Agência","banco"); q(b.conta,"Conta","banco"); q(b.pix,"Chave PIX","banco");
+    docsExigidos(r).forEach(([id,rot])=>q((d[id]||{}).link,"Documento: "+rot,"docs")); }
+  return c; };
+const pctDe=c=>c.length?Math.round(c.filter(x=>x[0]).length/c.length*100):100;
+
+// alertas da ficha: CORE e contrato vencendo
+const alertas=r=>{ const a=[]; if(r.status==="encerrado") return a;
+  if(r.tipoContrato==="representacao"){ const k=r.core||{}; if(!k.numero) a.push(["r","Sem registro no CORE"]); else { const d=diasAte(k.validade); if(d!=null&&d<0) a.push(["r","Anuidade do CORE vencida"]); else if(d!=null&&d<=30) a.push(["a",`CORE vence em ${d} dia${d===1?"":"s"}`]); } }
+  const ct=r.contrato||{}; if(ct.prazo==="determinado"&&ct.fim){ const d=diasAte(ct.fim); if(d<0) a.push(["r","Contrato vencido"]); else if(d<=60) a.push(["a",`Contrato vence em ${d} dia${d===1?"":"s"}`]); }
+  return a; };
+
+// ---------- histórico: compara antes/depois e descreve o que mudou ----------
+const ROTULOS={tipoContrato:"Tipo de contrato",pessoa:"Pessoa",status:"Status","empresa.cnpj":"CNPJ","empresa.razaoSocial":"Razão social","empresa.nomeFantasia":"Nome fantasia","empresa.ie":"Inscrição estadual","empresa.im":"Inscrição municipal","empresa.regime":"Regime tributário",
+  "empresa.endereco":"Endereço da empresa","empresa.cidade":"Cidade da empresa","empresa.uf":"UF da empresa","empresa.telefone":"Telefone da empresa","empresa.email":"E-mail da empresa",
+  "responsavel.nome":"Nome do responsável","responsavel.telefone":"Telefone do responsável","responsavel.email":"E-mail do responsável",
+  "core.numero":"Registro no CORE","core.uf":"UF do CORE","core.validade":"Validade do CORE",
+  "contrato.inicio":"Início do contrato","contrato.prazo":"Prazo do contrato","contrato.fim":"Fim do contrato","contrato.exclusividadeZona":"Exclusividade na zona","contrato.outrasRepresentadas":"Pode representar outras empresas",
+  "contrato.comissaoPct":"Comissão (%)","contrato.comissaoBase":"Base da comissão","contrato.devidaQuando":"Comissão devida","contrato.prazoPagamento":"Prazo de pagamento da comissão",
+  "contrato.objeto":"Objeto do serviço","contrato.remForma":"Forma de remuneração","contrato.remValor":"Remuneração",
+  "atuacao.ufs":"UFs de atuação","atuacao.regiao":"Cidades / região","atuacao.canais":"Canais","atuacao.linhas":"Linhas / marcas","atuacao.gestaoNome":"Gestão","atuacao.meta":"Meta mensal","atuacao.outrasEmpresas":"Outras empresas que representa",
+  "encerramento.data":"Data de encerramento","encerramento.iniciativa":"Iniciativa do encerramento","encerramento.motivo":"Motivo do encerramento","encerramento.avisoPrevio":"Aviso prévio","encerramento.indenizacao":"Indenização",observacoes:"Observações"};
+const valorLog=(k,v)=>{ if(v==null||v===""||(Array.isArray(v)&&!v.length)) return "vazio"; if(Array.isArray(v)) return v.join(", "); if(typeof v==="boolean") return v?"Sim":"Não";
+  if(k==="tipoContrato") return (TIPOS[v]||{}).rot||v; if(k==="status") return (STATUS[v]||[v])[0]; if(/\.(validade|inicio|fim|data)$/.test(k)) return brData(v); return String(v); };
+const pegar=(o,k)=>k.split(".").reduce((a,x)=>a==null?a:a[x],o);
+const descreverMudancas=(antes,depois,privAntes,privDepois)=>{ const l=[];
+  Object.keys(ROTULOS).forEach(k=>{ const a=pegar(antes,k), d=pegar(depois,k); if(JSON.stringify(a??"")!==JSON.stringify(d??"")&&!(k==="atuacao.gestaoNome")) l.push(`${ROTULOS[k]}: ${valorLog(k,a)} → ${valorLog(k,d)}`); });
+  if(pegar(antes,"atuacao.gestaoEmail")!==pegar(depois,"atuacao.gestaoEmail")) l.push(`Gestão: ${pegar(antes,"atuacao.gestaoNome")||"vazio"} → ${pegar(depois,"atuacao.gestaoNome")||"vazio"}`);
+  // dados pessoais e bancários: registra só que mudaram, sem os valores (LGPD)
+  if(privAntes&&privDepois){ const sec=[["pessoal","Dados pessoais do responsável"],["socios","Sócios"],["banco","Dados bancários"],["documentos","Documentos"]];
+    sec.forEach(([k,rot])=>{ if(JSON.stringify(privAntes[k]||{})!==JSON.stringify(privDepois[k]||{})) l.push(`${rot} alterados`); }); }
+  return l; };
+
+// ---------- ícones ----------
+const Svg=({children,size=20,sw=1.8})=><svg aria-hidden="true" width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={sw} strokeLinecap="round" strokeLinejoin="round">{children}</svg>;
+const IcLogo=({s=28})=><svg aria-hidden="true" width={s} height={s} viewBox="0 0 64 64"><rect x="5" y="5" width="34" height="34" rx="10" fill="none" stroke="#ffffff" strokeWidth="5"/><rect x="25" y="25" width="34" height="34" rx="10" fill="none" stroke="#7b8ff0" strokeWidth="5"/></svg>;
+const IcLink=()=><Svg size={15}><path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1"/><path d="M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1"/></Svg>;
+const IcCadeado=()=><Svg size={15}><rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></Svg>;
+
+// ---------- peças de interface ----------
+const Chip=({cls,children})=><span className={"text-xs font-semibold px-2.5 py-0.5 rounded-full whitespace-nowrap "+cls}>{children}</span>;
+const Titulo=({t,sub,children})=><div className="flex flex-wrap items-end justify-between gap-4 mb-6"><div><h1 className="text-[26px] font-bold tracking-tight">{t}</h1>{sub&&<p className="mt-1 text-sm text-slate-600">{sub}</p>}</div>{children&&<div className="flex flex-wrap items-center gap-2">{children}</div>}</div>;
+const Btn=({children,onClick,disabled,tipo,title})=><button type="button" title={title} disabled={disabled} onClick={onClick} className={"h-10 px-4 rounded-xl text-sm font-semibold disabled:opacity-40 "+(tipo==="sec"?"border border-slate-300 bg-white text-slate-700 hover:bg-slate-50":tipo==="perigo"?"border border-red-200 text-red-600 hover:bg-red-50":"bg-brand text-white hover:bg-navy")}>{children}</button>;
+const inp="w-full h-10 px-3 rounded-lg border border-slate-300 bg-white text-sm focus:outline-none focus:ring-2 focus:ring-brand/30 focus:border-brand disabled:bg-slate-50 disabled:text-slate-500";
+const Campo=({rot,children,dica,className,erro})=><label className={"block "+(className||"")}><span className="block text-xs font-semibold text-slate-600 mb-1">{rot}</span>{children}{erro?<span className="block text-[11px] text-red-600 mt-1">{erro}</span>:dica&&<span className="block text-[11px] text-slate-400 mt-1">{dica}</span>}</label>;
+const Secao=({titulo,sub,children,id,icone,acao})=><section id={id} className="bg-white rounded-2xl border border-slate-200 p-5 scroll-mt-4">
+  <div className="flex items-start gap-2 mb-4"><div className="flex-1"><h2 className="text-[15px] font-bold flex items-center gap-1.5">{icone}{titulo}</h2>{sub&&<p className="text-xs text-slate-500 mt-0.5">{sub}</p>}</div>{acao}</div>{children}</section>;
+const Barra=({p})=><div className="flex items-center gap-2"><div className="h-1.5 w-20 rounded-full bg-slate-200"><div className="h-1.5 rounded-full" style={{width:p+"%",background:p>=100?"#16a34a":p>=70?"#d97706":"#dc2626"}}/></div><span className="text-xs text-slate-600 tabular-nums">{p}%</span></div>;
+const Sel=({value,onChange,opcoes,disabled,vazio="Selecione"})=><select value={value||""} disabled={disabled} onChange={e=>onChange(e.target.value)} className={inp}><option value="">{vazio}</option>{opcoes.map(o=>Array.isArray(o)?<option key={o[0]} value={o[0]}>{o[1]}</option>:<option key={o}>{o}</option>)}</select>;
+const SimNao=({value,onChange,disabled})=><Sel value={value===true?"s":value===false?"n":""} disabled={disabled} onChange={v=>onChange(v==="s"?true:v==="n"?false:null)} opcoes={[["s","Sim"],["n","Não"]]}/>;
+function Marcar({opcoes,valor,onChange,disabled,compacto}){ const v=valor||[];
+  return <div className="flex flex-wrap gap-1.5">{opcoes.map(o=>{ const on=v.includes(o);
+    return <button key={o} type="button" disabled={disabled} aria-pressed={on} onClick={()=>onChange(on?v.filter(x=>x!==o):[...v,o])}
+      className={(compacto?"w-11 h-8 text-xs ":"h-8 px-3 text-xs ")+"rounded-lg border font-semibold disabled:cursor-default "+(on?"bg-brand border-brand text-white":"bg-white border-slate-300 text-slate-600 hover:border-brand")}>{o}</button>; })}</div>; }
+
+// ---------- dados do Firestore ----------
+function useDados(db){
+  const [d,setD]=useState({carregando:true,reps:[],acessos:[],erro:""});
+  useEffect(()=>{ if(!db) return;
+    const u=[db.collection(COL).onSnapshot(s=>setD(x=>({...x,carregando:false,reps:s.docs.map(y=>({id:y.id,...y.data()}))})),
+        e=>setD(x=>({...x,carregando:false,erro:`Sem permissão para ler os representantes (${String(e.code||e.message||e).slice(0,40)}). Confira as regras do Firestore.`}))),
+      db.collection("acessos").onSnapshot(s=>setD(x=>({...x,acessos:s.docs.map(y=>({id:y.id,...y.data()}))})),()=>{})];
+    return ()=>u.forEach(f=>f&&f()); },[db]);
+  return d;
+}
+
+// =====================================================================
+// LISTA DE REPRESENTANTES
+// =====================================================================
+function TelaLista({D,pode,abrir,usuarios}){
+  const [busca,setBusca]=useState(""), [fSt,setFSt]=useState("ativos"), [fTipo,setFTipo]=useState(""), [fUf,setFUf]=useState(""), [fGest,setFGest]=useState("");
+  const lista=useMemo(()=>{ const b=semAcento(busca).trim(), bd=so(busca);
+    return D.reps.filter(r=>{
+      if(fSt==="ativos"&&r.status==="encerrado") return false; if(fSt&&fSt!=="ativos"&&r.status!==fSt) return false;
+      if(fTipo&&r.tipoContrato!==fTipo) return false; if(fUf&&!((r.atuacao||{}).ufs||[]).includes(fUf)) return false; if(fGest&&(r.atuacao||{}).gestaoEmail!==fGest) return false;
+      if(!b) return true; const txt=semAcento([r.codigo,nomeRep(r),(r.empresa||{}).razaoSocial,(r.responsavel||{}).nome,(r.atuacao||{}).regiao].join(" "));
+      return txt.includes(b)||(bd.length>=3&&so((r.empresa||{}).cnpj).includes(bd)); })
+      .sort((a,b)=>nomeRep(a).localeCompare(nomeRep(b),"pt-BR")); },[D.reps,busca,fSt,fTipo,fUf,fGest]);
+  const ativos=D.reps.filter(r=>r.status!=="encerrado");
+  const comAlerta=ativos.filter(r=>alertas(r).length);
+  const exportar=async()=>{ if(!window.XLSX) await carregarScript("https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js");
+    const linhas=lista.map(r=>{ const e=r.empresa||{}, c=r.contrato||{}, a=r.atuacao||{}, k=r.core||{};
+      return {"Código":r.codigo||"","Nome":nomeRep(r),"Tipo de contrato":(TIPOS[r.tipoContrato]||{}).rot||"","Pessoa":r.pessoa==="PF"?"Pessoa física":"Empresa","Status":(STATUS[r.status]||[""])[0],
+        "CNPJ":e.cnpj||"","Razão social":e.razaoSocial||"","Responsável":(r.responsavel||{}).nome||"","Telefone":(r.responsavel||{}).telefone||"","E-mail":(r.responsavel||{}).email||"",
+        "CORE":k.numero?`${k.numero}/${k.uf||""}`:"","Validade CORE":k.validade?brData(k.validade):"","Início do contrato":c.inicio?brData(c.inicio):"","Fim do contrato":c.prazo==="determinado"?brData(c.fim):"Indeterminado",
+        "Comissão / remuneração":r.tipoContrato==="representacao"?(c.comissaoPct!=null&&c.comissaoPct!==""?fmtNum(lerNum(c.comissaoPct))+"%":""):[c.remForma,c.remValor].filter(Boolean).join(" · "),
+        "UFs":(a.ufs||[]).join(", "),"Canais":(a.canais||[]).join(", "),"Gestão":a.gestaoNome||"","Cadastro completo":(r.completude??0)+"%"}; });
+    const ws=window.XLSX.utils.json_to_sheet(linhas); const wb=window.XLSX.utils.book_new(); window.XLSX.utils.book_append_sheet(wb,ws,"Representantes"); window.XLSX.writeFile(wb,`representantes-${hojeISO()}.xlsx`); };
+  return <div>
+    <Titulo t="Representantes" sub="Representantes comerciais e prestadores de serviço que atendem os clientes da Braskim.">
+      <Btn tipo="sec" onClick={exportar} disabled={!lista.length}>Exportar Excel</Btn>
+      {pode&&<Btn onClick={()=>abrir("novo")}>+ Novo representante</Btn>}</Titulo>
+    <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 mb-5">
+      {[["Ativos",ativos.filter(r=>r.status==="ativo").length,""],["Representação comercial",ativos.filter(r=>r.tipoContrato==="representacao").length,""],["Prestação de serviços",ativos.filter(r=>r.tipoContrato==="prestacao").length,""],
+        ["Com alerta (CORE ou contrato)",comAlerta.length,comAlerta.length?"text-red-600":""]].map(([r,v,c])=>
+        <div key={r} className="bg-white border border-slate-200 rounded-2xl px-4 py-3"><div className="text-xs text-slate-500">{r}</div><div className={"text-2xl font-bold mt-0.5 "+c}>{v}</div></div>)}</div>
+    <div className="bg-white border border-slate-200 rounded-2xl">
+      <div className="p-3 flex flex-wrap gap-2 border-b border-slate-100">
+        <input value={busca} onChange={e=>setBusca(e.target.value)} placeholder="Buscar por nome, código, CNPJ ou região…" aria-label="Buscar" className={inp+" flex-1 min-w-[220px]"}/>
+        <select aria-label="Status" value={fSt} onChange={e=>setFSt(e.target.value)} className={inp+" w-auto"}><option value="ativos">Ativos e suspensos</option><option value="">Todos</option>{Object.entries(STATUS).map(([k,v])=><option key={k} value={k}>{v[0]}</option>)}</select>
+        <select aria-label="Tipo de contrato" value={fTipo} onChange={e=>setFTipo(e.target.value)} className={inp+" w-auto"}><option value="">Todos os contratos</option>{Object.entries(TIPOS).map(([k,v])=><option key={k} value={k}>{v.rot}</option>)}</select>
+        <select aria-label="UF" value={fUf} onChange={e=>setFUf(e.target.value)} className={inp+" w-auto"}><option value="">Todas as UFs</option>{UFS.map(u=><option key={u}>{u}</option>)}</select>
+        <select aria-label="Gestão" value={fGest} onChange={e=>setFGest(e.target.value)} className={inp+" w-auto"}><option value="">Toda a gestão</option>{usuarios.map(u=><option key={u.email} value={u.email}>{u.nome}</option>)}</select>
+      </div>
+      {!lista.length?<p className="py-10 text-center text-sm text-slate-500">{D.reps.length?"Nenhum representante com esses filtros.":"Nenhum representante cadastrado ainda."}</p>:
+      <div className="overflow-x-auto"><table className="w-full text-sm">
+        <thead><tr className="text-left text-xs text-slate-500 border-b border-slate-100">{["Código","Representante","Contrato","UFs","Gestão","Status","Cadastro",""].map((h,i)=><th key={i} className="px-4 py-2.5 font-semibold">{h}</th>)}</tr></thead>
+        <tbody>{lista.map(r=>{ const al=alertas(r); const a=r.atuacao||{};
+          return <tr key={r.id} onClick={()=>abrir(r.id)} className="border-b border-slate-50 last:border-0 hover:bg-slate-50 cursor-pointer">
+            <td className="px-4 py-3 text-slate-500 tabular-nums">{r.codigo||"—"}</td>
+            <td className="px-4 py-3"><div className="font-semibold">{nomeRep(r)}</div><div className="text-xs text-slate-500">{r.pessoa==="PF"?"Pessoa física":(r.empresa||{}).cnpj||"CNPJ não informado"}{(r.responsavel||{}).nome&&r.pessoa!=="PF"?" · "+r.responsavel.nome:""}</div></td>
+            <td className="px-4 py-3">{r.tipoContrato?<Chip cls={TIPOS[r.tipoContrato].cor}>{r.tipoContrato==="representacao"?"Representação":"Prestação de serviços"}</Chip>:<span className="text-slate-400">—</span>}</td>
+            <td className="px-4 py-3 text-slate-600 max-w-[180px]">{(a.ufs||[]).length>6?(a.ufs.slice(0,6).join(", ")+` +${a.ufs.length-6}`):(a.ufs||[]).join(", ")||"—"}</td>
+            <td className="px-4 py-3 text-slate-600">{a.gestaoNome||"—"}</td>
+            <td className="px-4 py-3"><Chip cls={(STATUS[r.status]||STATUS.ativo)[1]}>{(STATUS[r.status]||STATUS.ativo)[0]}</Chip></td>
+            <td className="px-4 py-3"><Barra p={r.completude??0}/></td>
+            <td className="px-4 py-3">{al.map(([t,x])=><div key={x} className={"text-xs font-semibold whitespace-nowrap "+(t==="r"?"text-red-600":"text-amber-700")}>{x}</div>)}</td>
+          </tr>; })}</tbody></table></div>}
+    </div>
+  </div>;
+}
+
+// =====================================================================
+// FICHA DO REPRESENTANTE
+// =====================================================================
+function TelaFicha({id,D,db,usuario,pode,admin,usuarios,notify,voltar,abrir,setSujo}){
+  const novo=id==="novo"; const salvo=D.reps.find(r=>r.id===id);
+  const [f,setF]=useState(null), [p,setP]=useState(null), [orig,setOrig]=useState(null), [origP,setOrigP]=useState(null), [tab,setTab]=useState("cadastro"), [salvando,setSalvando]=useState(false), [verBanco,setVerBanco]=useState(false);
+  // carrega a ficha só ao abrir (atualizações de outros usuários não apagam o que está sendo digitado)
+  useEffect(()=>{ let vivo=true;
+    if(novo){ const r=novoRep(), pv=novoPriv(); setF(r); setOrig(clone(r)); setP(pv); setOrigP(clone(pv)); return; }
+    if(!salvo){ setF(null); return; }
+    const r={...novoRep(),...clone(salvo)}; delete r.id; setF(r); setOrig(clone(r));
+    if(pode) db.collection(COL_PRIV).doc(id).get().then(s=>{ if(!vivo) return; const pv={...novoPriv(),...(s.exists?s.data():{})}; setP(pv); setOrigP(clone(pv)); })
+      .catch(e=>{ console.warn("[priv]",e); if(vivo){ setP(null); notify("Sem permissão para os dados pessoais. Confira as regras do Firestore."); } });
+    return ()=>{ vivo=false; }; },[id,!!salvo]);
+  const sujo=!!f&&(JSON.stringify(f)!==JSON.stringify(orig)||(p&&JSON.stringify(p)!==JSON.stringify(origP)));
+  useEffect(()=>{ setSujo(sujo); return ()=>setSujo(false); },[sujo]);
+  useEffect(()=>{ const h=e=>{ if(sujo){ e.preventDefault(); e.returnValue=""; } }; window.addEventListener("beforeunload",h); return ()=>window.removeEventListener("beforeunload",h); },[sujo]);
+
+  if(!novo&&!salvo) return <div><button onClick={voltar} className="text-sm text-brand hover:underline">← Representantes</button><p className="mt-6 text-slate-500">Representante não encontrado.</p></div>;
+  if(!f) return <p className="text-slate-500">Carregando…</p>;
+
+  const dis=!pode; const rep=f.tipoContrato==="representacao", prest=f.tipoContrato==="prestacao", pj=f.pessoa!=="PF";
+  const up=(sec,k,v)=>setF(x=>({...x,[sec]:{...(x[sec]||{}),[k]:v}}));
+  const upP=(sec,k,v)=>setP(x=>({...x,[sec]:{...(x[sec]||{}),[k]:v}}));
+  const e=f.empresa||{}, rs=f.responsavel||{}, k=f.core||{}, ct=f.contrato||{}, at=f.atuacao||{}, en=f.encerramento||{};
+  const ps=(p&&p.pessoal)||{}, b=(p&&p.banco)||{}, docs=(p&&p.documentos)||{};
+  const chk=checagens(f,pode?p:null); const pct=pctDe(chk); const falta=chk.filter(x=>!x[0]); const al=alertas(f);
+  const nome=novo&&!nomeRep(f).trim()?"Novo representante":nomeRep(f);
+
+  const salvar=async()=>{
+    if(!f.tipoContrato) return notify("Escolha o tipo de contrato.");
+    if(pj&&!String(e.razaoSocial||"").trim()) return notify("Informe a razão social.");
+    if(!pj&&!String(rs.nome||"").trim()) return notify("Informe o nome do representante.");
+    if(pj&&e.cnpj&&!cnpjValido(e.cnpj)) return notify("O CNPJ informado não é válido.");
+    if(ps.cpf&&!cpfValido(ps.cpf)) return notify("O CPF do responsável não é válido.");
+    if(pj&&e.cnpj){ const dup=D.reps.find(r=>r.id!==id&&so((r.empresa||{}).cnpj)===so(e.cnpj)); if(dup) return notify(`Este CNPJ já está cadastrado em ${dup.codigo||""} ${nomeRep(dup)}.`); }
+    if(f.status==="encerrado"&&!en.data) return notify("Informe a data de encerramento.");
+    setSalvando(true);
+    try{
+      const g=usuarios.find(u=>u.email===at.gestaoEmail);
+      const dados={...f,atuacao:{...at,gestaoNome:g?g.nome:(at.gestaoEmail?at.gestaoNome:"")},nomeBusca:semAcento(nomeRep(f)),
+        completude:pctDe(checagens(f,p||null)),atualizadoEm:agoraISO(),atualizadoPor:usuario.email};
+      if(!rep) dados.core={};
+      if(f.status!=="encerrado") dados.encerramento={};
+      let ref, codigo=f.codigo;
+      if(novo){
+        ref=db.collection(COL).doc();
+        codigo=await db.runTransaction(async t=>{ const cr=db.collection("com_config").doc("contadores"); const s=await t.get(cr); const n=((s.exists&&s.data().representantes)||0)+1; t.set(cr,{representantes:n},{merge:true}); return "R"+String(n).padStart(3,"0"); });
+        dados.codigo=codigo; dados.criadoEm=agoraISO(); dados.criadoPor=usuario.email; dados.log=[{em:agoraISO(),por:usuario.email,txt:"Cadastro criado"}];
+      } else {
+        ref=db.collection(COL).doc(id);
+        const mud=descreverMudancas(orig,dados,origP,p);
+        if(mud.length) dados.log=[...(orig.log||[]),{em:agoraISO(),por:usuario.email,txt:mud.join("\n")}].slice(-300);
+      }
+      await ref.set(dados);
+      if(p) await db.collection(COL_PRIV).doc(ref.id).set({...p,atualizadoEm:agoraISO(),atualizadoPor:usuario.email});
+      setOrig(clone(dados)); setF(clone(dados)); if(p) setOrigP(clone(p)); setSujo(false);
+      notify(novo?`Representante ${codigo} cadastrado ✓`:"Alterações salvas ✓");
+      if(novo) setTimeout(()=>abrir(ref.id,true),0);
+    }catch(err){ console.error(err); notify("Não foi possível salvar: "+String(err.code||err.message||err).slice(0,60)); }
+    setSalvando(false); };
+  const excluir=async()=>{ if(!confirm(`Excluir ${f.codigo||""} ${nomeRep(f)} e todos os dados dele? Isso não pode ser desfeito.\n\nSe ele só parou de atender a Braskim, prefira mudar o status para "Encerrado".`)) return;
+    await db.collection(COL).doc(id).delete(); await db.collection(COL_PRIV).doc(id).delete().catch(()=>{}); setSujo(false); notify("Representante excluído."); voltar(true); };
+
+  const tabs=[["cadastro","Cadastro"],...(pode?[["docs","Documentos"]]:[]),["hist","Histórico"]];
+  const irPara=sec=>{ setTab(sec==="docs"?"docs":"cadastro"); setTimeout(()=>{ const el=document.getElementById("sec-"+sec); if(el) el.scrollIntoView({behavior:"smooth",block:"start"}); },50); };
+
+  return <div>
+    <button onClick={()=>voltar()} className="text-sm text-brand hover:underline">← Representantes</button>
+    <div className="mt-2 mb-5 flex flex-wrap items-center gap-3">
+      <div className="flex-1 min-w-[260px]">
+        <h1 className="text-[26px] font-bold tracking-tight flex flex-wrap items-center gap-2">{f.codigo&&<span className="text-slate-400 font-semibold">{f.codigo}</span>}{nome}</h1>
+        <div className="mt-1 flex flex-wrap items-center gap-2">
+          {f.tipoContrato&&<Chip cls={TIPOS[f.tipoContrato].cor}>{TIPOS[f.tipoContrato].rot}</Chip>}
+          <Chip cls={(STATUS[f.status]||STATUS.ativo)[1]}>{(STATUS[f.status]||STATUS.ativo)[0]}</Chip>
+          {al.map(([t,x])=><Chip key={x} cls={t==="r"?"bg-red-100 text-red-700":"bg-amber-100 text-amber-800"}>{x}</Chip>)}
+        </div></div>
+      {pode&&<><Btn onClick={salvar} disabled={salvando||(!sujo&&!novo)}>{salvando?"Salvando…":novo?"Cadastrar":"Salvar alterações"}</Btn>
+        {admin&&!novo&&<Btn tipo="perigo" onClick={excluir}>Excluir</Btn>}</>}
+    </div>
+    <div className="flex gap-1 border-b border-slate-200 mb-5">{tabs.map(([kk,l])=><button key={kk} onClick={()=>setTab(kk)} className={"px-3 py-2 text-sm font-medium border-b-2 -mb-px "+(tab===kk?"border-brand text-brand":"border-transparent text-slate-500 hover:text-slate-700")}>{l}
+      {kk==="docs"&&p&&<span className="ml-1.5 text-[11px] text-slate-400">{docsExigidos(f).filter(([d])=>(docs[d]||{}).link).length}/{docsExigidos(f).length}</span>}</button>)}</div>
+
+    <div className="flex flex-col xl:flex-row gap-6 items-start">
+    <div className="flex-1 min-w-0 max-w-5xl space-y-5 w-full">
+
+    {tab==="cadastro"&&<>
+      {/* 1 — TIPO DE CONTRATO */}
+      <Secao id="sec-tipo" titulo="Tipo de contrato" sub="Define o que o cadastro pede. O registro no CORE só aparece para representação comercial.">
+        <div className="grid md:grid-cols-2 gap-3">{Object.entries(TIPOS).map(([kk,t])=>{ const on=f.tipoContrato===kk;
+          return <button key={kk} type="button" disabled={dis} aria-pressed={on} onClick={()=>setF(x=>({...x,tipoContrato:kk}))}
+            className={"text-left rounded-xl border-2 p-4 transition-colors disabled:cursor-default "+(on?"border-brand bg-indigo-50":"border-slate-200 hover:border-slate-300")}>
+            <div className="flex items-center gap-2"><span className={"w-4 h-4 rounded-full border-2 flex items-center justify-center "+(on?"border-brand":"border-slate-300")}>{on&&<span className="w-2 h-2 rounded-full bg-brand"/>}</span><span className="font-bold text-[15px]">{t.rot}</span></div>
+            <p className="text-xs text-slate-600 mt-1.5 ml-6">{t.sub}</p></button>; })}</div>
+        <div className="grid sm:grid-cols-3 gap-3 mt-4">
+          <Campo rot="Atua como"><Sel value={f.pessoa} disabled={dis} onChange={v=>setF(x=>({...x,pessoa:v||"PJ"}))} opcoes={[["PJ","Empresa (CNPJ)"],["PF","Pessoa física"]]} vazio="—"/></Campo>
+          <Campo rot="Status"><Sel value={f.status} disabled={dis} onChange={v=>setF(x=>({...x,status:v||"ativo"}))} opcoes={Object.entries(STATUS).map(([kk,v])=>[kk,v[0]])} vazio="—"/></Campo>
+          <Campo rot="Código"><input value={f.codigo||"Gerado ao cadastrar"} disabled className={inp}/></Campo>
+        </div>
+        {f.pessoa==="PF"&&rep&&<p className="mt-3 text-xs text-amber-800 bg-amber-50 rounded-lg px-3 py-2">Representante pessoa física também precisa de registro no CORE. Confira com a contabilidade a retenção de INSS e IR sobre as comissões.</p>}
+      </Secao>
+
+      {/* 2 — EMPRESA */}
+      {pj&&<Secao id="sec-empresa" titulo={rep?"Empresa de representação":"Empresa prestadora"}>
+        <div className="grid sm:grid-cols-2 gap-3">
+          <Campo rot="CNPJ *" erro={e.cnpj&&so(e.cnpj).length===14&&!cnpjValido(e.cnpj)?"CNPJ inválido":""}><input value={e.cnpj||""} disabled={dis} onChange={ev=>up("empresa","cnpj",fmtCNPJ(ev.target.value))} placeholder="00.000.000/0000-00" className={inp}/></Campo>
+          <Campo rot="Regime tributário" dica="Muda as retenções de impostos sobre a comissão."><Sel value={e.regime} disabled={dis} onChange={v=>up("empresa","regime",v)} opcoes={REGIMES}/></Campo>
+          <Campo rot="Razão social *" className="sm:col-span-2"><input value={e.razaoSocial||""} disabled={dis} onChange={ev=>up("empresa","razaoSocial",ev.target.value)} className={inp}/></Campo>
+          <Campo rot="Nome fantasia" dica="É o nome que aparece nas listas."><input value={e.nomeFantasia||""} disabled={dis} onChange={ev=>up("empresa","nomeFantasia",ev.target.value)} className={inp}/></Campo>
+          <div className="grid grid-cols-2 gap-3"><Campo rot="Inscrição estadual"><input value={e.ie||""} disabled={dis} onChange={ev=>up("empresa","ie",ev.target.value)} className={inp}/></Campo>
+            <Campo rot="Inscrição municipal"><input value={e.im||""} disabled={dis} onChange={ev=>up("empresa","im",ev.target.value)} className={inp}/></Campo></div>
+          <Campo rot="Endereço (rua e número)" className="sm:col-span-2"><input value={e.endereco||""} disabled={dis} onChange={ev=>up("empresa","endereco",ev.target.value)} className={inp}/></Campo>
+          <Campo rot="Complemento"><input value={e.complemento||""} disabled={dis} onChange={ev=>up("empresa","complemento",ev.target.value)} className={inp}/></Campo>
+          <Campo rot="Bairro"><input value={e.bairro||""} disabled={dis} onChange={ev=>up("empresa","bairro",ev.target.value)} className={inp}/></Campo>
+          <Campo rot="Cidade"><input value={e.cidade||""} disabled={dis} onChange={ev=>up("empresa","cidade",ev.target.value)} className={inp}/></Campo>
+          <div className="grid grid-cols-2 gap-3"><Campo rot="UF"><Sel value={e.uf} disabled={dis} onChange={v=>up("empresa","uf",v)} opcoes={UFS} vazio="—"/></Campo>
+            <Campo rot="CEP"><input value={e.cep||""} disabled={dis} onChange={ev=>up("empresa","cep",fmtCEP(ev.target.value))} placeholder="00.000-000" className={inp}/></Campo></div>
+          <Campo rot="Telefone da empresa"><input value={e.telefone||""} disabled={dis} onChange={ev=>up("empresa","telefone",fmtTel(ev.target.value))} placeholder="(00) 0000-0000" className={inp}/></Campo>
+          <Campo rot="E-mail da empresa"><input type="email" value={e.email||""} disabled={dis} onChange={ev=>up("empresa","email",ev.target.value)} className={inp}/></Campo>
+        </div></Secao>}
+
+      {/* 3 — RESPONSÁVEL E DADOS PESSOAIS */}
+      <Secao id="sec-resp" titulo={pj?"Responsável (representante)":"Dados do representante"} sub={pj?"A pessoa que atende os clientes em nome da empresa.":""}>
+        <div className="grid sm:grid-cols-3 gap-3">
+          <Campo rot={pj?"Nome completo":"Nome completo *"} className="sm:col-span-3"><input value={rs.nome||""} disabled={dis} onChange={ev=>up("responsavel","nome",ev.target.value)} className={inp}/></Campo>
+          <Campo rot="Telefone / WhatsApp"><input value={rs.telefone||""} disabled={dis} onChange={ev=>up("responsavel","telefone",fmtTel(ev.target.value))} placeholder="(00) 00000-0000" className={inp}/></Campo>
+          <Campo rot="E-mail" className="sm:col-span-2"><input type="email" value={rs.email||""} disabled={dis} onChange={ev=>up("responsavel","email",ev.target.value)} className={inp}/></Campo>
+        </div>
+        {pode&&p&&<div id="sec-pessoal" className="mt-5 pt-4 border-t border-slate-100">
+          <div className="text-xs font-bold uppercase tracking-wide text-slate-500 mb-3 flex items-center gap-1.5"><IcCadeado/>Dados pessoais <span className="normal-case font-medium tracking-normal text-slate-400">· visíveis só para quem edita o Comercial</span></div>
+          <div className="grid sm:grid-cols-3 gap-3">
+            <Campo rot="CPF" erro={ps.cpf&&so(ps.cpf).length===11&&!cpfValido(ps.cpf)?"CPF inválido":""}><input value={ps.cpf||""} onChange={ev=>upP("pessoal","cpf",fmtCPF(ev.target.value))} placeholder="000.000.000-00" className={inp}/></Campo>
+            <Campo rot="RG"><input value={ps.rg||""} onChange={ev=>upP("pessoal","rg",ev.target.value)} className={inp}/></Campo>
+            <Campo rot="Órgão emissor / UF"><input value={ps.rgOrgao||""} onChange={ev=>upP("pessoal","rgOrgao",ev.target.value)} placeholder="SSP/SP" className={inp}/></Campo>
+            <Campo rot="Data de nascimento"><input type="date" value={ps.nascimento||""} onChange={ev=>upP("pessoal","nascimento",ev.target.value)} className={inp}/></Campo>
+            <Campo rot="Estado civil"><Sel value={ps.estadoCivil} onChange={v=>upP("pessoal","estadoCivil",v)} opcoes={["Solteiro(a)","Casado(a)","União estável","Divorciado(a)","Viúvo(a)"]}/></Campo>
+            <Campo rot="Nacionalidade"><input value={ps.nacionalidade||""} onChange={ev=>upP("pessoal","nacionalidade",ev.target.value)} placeholder="Brasileira" className={inp}/></Campo>
+            <Campo rot="Endereço residencial (rua e número)" className="sm:col-span-2"><input value={ps.endereco||""} onChange={ev=>upP("pessoal","endereco",ev.target.value)} className={inp}/></Campo>
+            <Campo rot="Complemento"><input value={ps.complemento||""} onChange={ev=>upP("pessoal","complemento",ev.target.value)} className={inp}/></Campo>
+            <Campo rot="Bairro"><input value={ps.bairro||""} onChange={ev=>upP("pessoal","bairro",ev.target.value)} className={inp}/></Campo>
+            <Campo rot="Cidade"><input value={ps.cidade||""} onChange={ev=>upP("pessoal","cidade",ev.target.value)} className={inp}/></Campo>
+            <div className="grid grid-cols-2 gap-3"><Campo rot="UF"><Sel value={ps.uf} onChange={v=>upP("pessoal","uf",v)} opcoes={UFS} vazio="—"/></Campo>
+              <Campo rot="CEP"><input value={ps.cep||""} onChange={ev=>upP("pessoal","cep",fmtCEP(ev.target.value))} placeholder="00.000-000" className={inp}/></Campo></div>
+          </div>
+          {pj&&<div className="mt-5">
+            <div className="flex items-center justify-between mb-2"><div className="text-xs font-bold uppercase tracking-wide text-slate-500">Outros sócios da empresa</div>
+              <button type="button" onClick={()=>setP(x=>({...x,socios:[...(x.socios||[]),{nome:"",cpf:"",participacao:""}]}))} className="text-xs font-semibold text-brand hover:underline">+ Adicionar sócio</button></div>
+            {!(p.socios||[]).length?<p className="text-sm text-slate-400">Nenhum outro sócio informado.</p>:
+            <div className="space-y-2">{p.socios.map((s,i)=>{ const setS=(kk,v)=>setP(x=>({...x,socios:x.socios.map((y,j)=>j===i?{...y,[kk]:v}:y)}));
+              return <div key={i} className="grid grid-cols-[1fr_160px_110px_auto] gap-2 items-end">
+                <Campo rot="Nome"><input value={s.nome||""} onChange={ev=>setS("nome",ev.target.value)} className={inp}/></Campo>
+                <Campo rot="CPF"><input value={s.cpf||""} onChange={ev=>setS("cpf",fmtCPF(ev.target.value))} className={inp}/></Campo>
+                <Campo rot="Participação"><input value={s.participacao||""} onChange={ev=>setS("participacao",ev.target.value)} placeholder="50%" className={inp}/></Campo>
+                <button type="button" onClick={()=>setP(x=>({...x,socios:x.socios.filter((_,j)=>j!==i)}))} className="h-10 px-2 text-sm text-red-600 hover:bg-red-50 rounded-lg">Remover</button></div>; })}</div>}
+          </div>}
+        </div>}
+        {pode&&!p&&!novo&&<p className="mt-4 text-sm text-slate-400">Carregando dados pessoais…</p>}
+        {!pode&&<p className="mt-4 text-xs text-slate-400 flex items-center gap-1.5"><IcCadeado/>Dados pessoais, bancários e documentos ficam visíveis só para quem edita o Comercial.</p>}
+      </Secao>
+
+      {/* 4 — CORE (só representação) */}
+      {rep&&<Secao id="sec-core" titulo="Registro no CORE" sub="Conselho Regional dos Representantes Comerciais. O registro é obrigatório para representação comercial (Lei 4.886/65).">
+        <div className="grid sm:grid-cols-3 gap-3">
+          <Campo rot="Número do registro"><input value={k.numero||""} disabled={dis} onChange={ev=>up("core","numero",ev.target.value)} className={inp}/></Campo>
+          <Campo rot="CORE de qual UF"><Sel value={k.uf} disabled={dis} onChange={v=>up("core","uf",v)} opcoes={UFS} vazio="—"/></Campo>
+          <Campo rot="Anuidade válida até" dica="O sistema avisa 30 dias antes de vencer."><input type="date" value={k.validade||""} disabled={dis} onChange={ev=>up("core","validade",ev.target.value)} className={inp}/></Campo>
+          <Campo rot="Registrado em"><Sel value={k.titular||""} disabled={dis} onChange={v=>up("core","titular",v)} opcoes={[["pj","Nome da empresa"],["pf","Nome do representante (pessoa física)"]]} vazio="—"/></Campo>
+        </div></Secao>}
+
+      {/* 5 — CONTRATO */}
+      <Secao id="sec-contrato" titulo="Contrato" sub={!f.tipoContrato?"Escolha o tipo de contrato acima para ver as condições.":rep?"Condições do contrato de representação.":"Condições do contrato de prestação de serviços."}>
+        <div className="grid sm:grid-cols-3 gap-3">
+          <Campo rot="Início do contrato"><input type="date" value={ct.inicio||""} disabled={dis} onChange={ev=>up("contrato","inicio",ev.target.value)} className={inp}/></Campo>
+          <Campo rot="Prazo"><Sel value={ct.prazo} disabled={dis} onChange={v=>up("contrato","prazo",v||"indeterminado")} opcoes={[["indeterminado","Indeterminado"],["determinado","Determinado"]]} vazio="—"/></Campo>
+          {ct.prazo==="determinado"?<Campo rot="Fim do contrato" dica="O sistema avisa 60 dias antes."><input type="date" value={ct.fim||""} disabled={dis} onChange={ev=>up("contrato","fim",ev.target.value)} className={inp}/></Campo>:<div/>}
+          {rep&&<>
+            <Campo rot="Exclusividade na zona de atuação" dica="A Braskim só vende pela zona dele por meio dele."><SimNao value={ct.exclusividadeZona} disabled={dis} onChange={v=>up("contrato","exclusividadeZona",v)}/></Campo>
+            <Campo rot="Pode representar outras empresas"><SimNao value={ct.outrasRepresentadas} disabled={dis} onChange={v=>up("contrato","outrasRepresentadas",v)}/></Campo>
+            <div/>
+            <Campo rot="Comissão (%)"><input value={ct.comissaoPct??""} disabled={dis} onChange={ev=>up("contrato","comissaoPct",ev.target.value)} placeholder="Ex.: 3,5" inputMode="decimal" className={inp}/></Campo>
+            <Campo rot="Base de cálculo" className="sm:col-span-2"><Sel value={ct.comissaoBase} disabled={dis} onChange={v=>up("contrato","comissaoBase",v)} opcoes={BASES_COMISSAO}/></Campo>
+            <Campo rot="Comissão é devida"><Sel value={ct.devidaQuando} disabled={dis} onChange={v=>up("contrato","devidaQuando",v)} opcoes={DEVIDA_QUANDO}/></Campo>
+            <Campo rot="Prazo de pagamento da comissão" className="sm:col-span-2"><input value={ct.prazoPagamento||""} disabled={dis} onChange={ev=>up("contrato","prazoPagamento",ev.target.value)} placeholder="Ex.: até o dia 15 do mês seguinte ao recebimento" className={inp}/></Campo>
+          </>}
+          {prest&&<>
+            <Campo rot="Objeto do serviço" className="sm:col-span-3"><input value={ct.objeto||""} disabled={dis} onChange={ev=>up("contrato","objeto",ev.target.value)} placeholder="Ex.: prospecção e atendimento de clientes do varejo na região X" className={inp}/></Campo>
+            <Campo rot="Forma de remuneração"><Sel value={ct.remForma} disabled={dis} onChange={v=>up("contrato","remForma",v)} opcoes={FORMAS_REM}/></Campo>
+            <Campo rot="Valor / percentual"><input value={ct.remValor||""} disabled={dis} onChange={ev=>up("contrato","remValor",ev.target.value)} placeholder="Ex.: R$ 3.000 + 2%" className={inp}/></Campo>
+            <Campo rot="Prazo de pagamento"><input value={ct.prazoPagamento||""} disabled={dis} onChange={ev=>up("contrato","prazoPagamento",ev.target.value)} placeholder="Ex.: dia 10, mediante nota fiscal" className={inp}/></Campo>
+          </>}
+          <Campo rot="Observações do contrato" className="sm:col-span-3"><textarea rows={2} value={ct.obs||""} disabled={dis} onChange={ev=>up("contrato","obs",ev.target.value)} className={inp+" h-auto py-2"}/></Campo>
+        </div></Secao>
+
+      {/* 6 — ATUAÇÃO NA BRASKIM */}
+      <Secao id="sec-atuacao" titulo="Atuação na Braskim">
+        <div className="space-y-4">
+          <Campo rot="UFs de atuação (zona)"><div className="mt-0.5"><Marcar compacto opcoes={UFS} valor={at.ufs} disabled={dis} onChange={v=>up("atuacao","ufs",v)}/></div></Campo>
+          <Campo rot="Cidades / região" dica="Opcional: quando a zona é só parte do estado."><input value={at.regiao||""} disabled={dis} onChange={ev=>up("atuacao","regiao",ev.target.value)} placeholder="Ex.: Vale do Paraíba e Litoral Norte" className={inp}/></Campo>
+          <Campo rot="Canais que atende"><div className="mt-0.5"><Marcar opcoes={CANAIS} valor={at.canais} disabled={dis} onChange={v=>up("atuacao","canais",v)}/></div></Campo>
+          <div className="grid sm:grid-cols-3 gap-3">
+            <Campo rot="Linhas / marcas" className="sm:col-span-2"><input value={at.linhas||""} disabled={dis} onChange={ev=>up("atuacao","linhas",ev.target.value)} placeholder="Ex.: Aplik, marca de terceiros…" className={inp}/></Campo>
+            <Campo rot="Meta mensal (R$)"><input value={at.meta??""} disabled={dis} onChange={ev=>up("atuacao","meta",ev.target.value)} placeholder="Opcional" inputMode="decimal" className={inp}/></Campo>
+            <Campo rot="Gestão interna responsável" className="sm:col-span-2" dica="Quem da Braskim acompanha este representante."><select value={at.gestaoEmail||""} disabled={dis} onChange={ev=>{ const u=usuarios.find(x=>x.email===ev.target.value); setF(x=>({...x,atuacao:{...(x.atuacao||{}),gestaoEmail:ev.target.value,gestaoNome:u?u.nome:""}})); }} className={inp}>
+              <option value="">Escolha…</option>{at.gestaoEmail&&!usuarios.some(u=>u.email===at.gestaoEmail)&&<option value={at.gestaoEmail}>{at.gestaoNome||at.gestaoEmail}</option>}{usuarios.map(u=><option key={u.email} value={u.email}>{u.nome}</option>)}</select></Campo>
+          </div>
+          <Campo rot="Outras empresas que representa / atende" dica="Para enxergar conflito com concorrentes."><textarea rows={2} value={at.outrasEmpresas||""} disabled={dis} onChange={ev=>up("atuacao","outrasEmpresas",ev.target.value)} placeholder="Empresa e segmento, uma por linha" className={inp+" h-auto py-2"}/></Campo>
+        </div></Secao>
+
+      {/* 7 — DADOS BANCÁRIOS */}
+      {pode&&p&&<Secao id="sec-banco" titulo="Dados bancários" sub="Para pagamento de comissões e serviços." icone={<IcCadeado/>}
+        acao={<button type="button" onClick={()=>setVerBanco(v=>!v)} className="text-xs font-semibold text-brand hover:underline">{verBanco?"Ocultar":"Mostrar"}</button>}>
+        {verBanco?<div className="grid sm:grid-cols-4 gap-3">
+          <Campo rot="Banco" className="sm:col-span-2"><Sel value={b.banco} onChange={v=>upP("banco","banco",v)} opcoes={b.banco&&!BANCOS_BR.includes(b.banco)?[b.banco,...BANCOS_BR]:BANCOS_BR}/></Campo>
+          <Campo rot="Agência"><input value={b.agencia||""} onChange={ev=>upP("banco","agencia",ev.target.value)} className={inp}/></Campo>
+          <Campo rot="Conta"><input value={b.conta||""} onChange={ev=>upP("banco","conta",ev.target.value)} className={inp}/></Campo>
+          <Campo rot="Titular da conta" className="sm:col-span-2" dica={pj?"Pagamento à empresa deve ir para conta no CNPJ.":""}><input value={b.titular||""} onChange={ev=>upP("banco","titular",ev.target.value)} className={inp}/></Campo>
+          <Campo rot="Chave PIX"><input value={b.pix||""} onChange={ev=>upP("banco","pix",ev.target.value)} className={inp}/></Campo>
+          <Campo rot="Tipo da chave"><Sel value={b.tipoPix} onChange={v=>upP("banco","tipoPix",v)} opcoes={["CNPJ","CPF","Telefone","E-mail","Chave aleatória"]}/></Campo>
+        </div>:<p className="text-sm text-slate-500">{b.banco?`${b.banco} · ag. ••• · conta •••`:"Não informado."} Clique em Mostrar para ver ou editar.</p>}
+      </Secao>}
+
+      {/* 8 — ENCERRAMENTO */}
+      {f.status==="encerrado"&&<Secao id="sec-enc" titulo="Encerramento" sub={rep?"Na representação, o distrato sem justa causa pela Braskim gera aviso prévio e indenização (Lei 4.886/65). Confirme os valores com o jurídico.":""}>
+        <div className="grid sm:grid-cols-3 gap-3">
+          <Campo rot="Data de encerramento *"><input type="date" value={en.data||""} disabled={dis} onChange={ev=>up("encerramento","data",ev.target.value)} className={inp+(en.data?"":" border-red-300 bg-red-50")}/></Campo>
+          <Campo rot="Iniciativa"><Sel value={en.iniciativa} disabled={dis} onChange={v=>up("encerramento","iniciativa",v)} opcoes={INICIATIVAS}/></Campo>
+          <Campo rot="Aviso prévio"><input value={en.avisoPrevio||""} disabled={dis} onChange={ev=>up("encerramento","avisoPrevio",ev.target.value)} placeholder="Ex.: 30 dias, cumprido" className={inp}/></Campo>
+          <Campo rot="Motivo" className={rep?"sm:col-span-2":"sm:col-span-3"}><input value={en.motivo||""} disabled={dis} onChange={ev=>up("encerramento","motivo",ev.target.value)} className={inp}/></Campo>
+          {rep&&<Campo rot="Indenização paga (R$)"><input value={en.indenizacao||""} disabled={dis} onChange={ev=>up("encerramento","indenizacao",ev.target.value)} inputMode="decimal" className={inp}/></Campo>}
+        </div></Secao>}
+
+      <Secao titulo="Observações"><textarea rows={3} value={f.observacoes||""} disabled={dis} onChange={ev=>setF(x=>({...x,observacoes:ev.target.value}))} className={inp+" h-auto py-2"}/></Secao>
+    </>}
+
+    {/* DOCUMENTOS */}
+    {tab==="docs"&&pode&&p&&<Secao id="sec-docs" titulo="Documentos" sub="Suba o arquivo na pasta do representante no Google Drive e cole aqui o link. Os documentos pedidos mudam com o tipo de contrato." icone={<IcCadeado/>}>
+      {!f.tipoContrato&&<p className="text-sm text-amber-800 bg-amber-50 rounded-lg px-3 py-2 mb-3">Escolha o tipo de contrato na aba Cadastro para ver todos os documentos pedidos.</p>}
+      <div className="divide-y divide-slate-100">
+        {[...docsExigidos(f).map(([d,r])=>[d,r,true]),...Object.keys(docs).filter(d=>d.startsWith("extra_")).map(d=>[d,docs[d].nome||"Outro documento",false])].map(([d,rot,obr])=>{ const x=docs[d]||{}; const dv=diasAte(x.validade);
+          const setD=(kk,v)=>setP(y=>({...y,documentos:{...(y.documentos||{}),[d]:{...((y.documentos||{})[d]||{}),[kk]:v}}}));
+          return <div key={d} className="py-3 grid md:grid-cols-[1.3fr_2fr_150px_auto] gap-3 items-end">
+            <div className="pb-2">{obr?<div className="text-sm font-semibold">{rot}</div>:<Campo rot="Documento"><input value={x.nome||""} onChange={ev=>setD("nome",ev.target.value)} className={inp}/></Campo>}
+              <div className={"text-xs mt-0.5 "+(x.link?(dv!=null&&dv<0?"text-red-600":"text-green-700"):"text-slate-400")}>{x.link?(dv!=null&&dv<0?"Vencido":"Anexado"):"Pendente"}</div></div>
+            <Campo rot="Link do Google Drive"><input value={x.link||""} onChange={ev=>setD("link",ev.target.value.trim())} placeholder="https://drive.google.com/…" className={inp}/></Campo>
+            <Campo rot="Validade (se houver)"><input type="date" value={x.validade||""} onChange={ev=>setD("validade",ev.target.value)} className={inp}/></Campo>
+            <div className="flex gap-1 pb-0.5">{x.link&&/^https?:\/\//.test(x.link)&&<a href={x.link} target="_blank" rel="noopener noreferrer" className="h-10 px-3 rounded-lg border border-slate-300 text-sm text-brand hover:bg-slate-50 flex items-center gap-1"><IcLink/>Abrir</a>}
+              {!obr&&<button type="button" onClick={()=>setP(y=>{ const n={...(y.documentos||{})}; delete n[d]; return {...y,documentos:n}; })} className="h-10 px-2 text-sm text-red-600 hover:bg-red-50 rounded-lg">Remover</button>}</div>
+          </div>; })}
+      </div>
+      <button type="button" onClick={()=>setP(y=>({...y,documentos:{...(y.documentos||{}),["extra_"+Date.now().toString(36)]:{nome:"",link:""}}}))} className="mt-3 text-sm font-semibold text-brand hover:underline">+ Outro documento (aditivo, certidão…)</button>
+    </Secao>}
+
+    {/* HISTÓRICO */}
+    {tab==="hist"&&<Secao titulo="Histórico de alterações" sub="Tudo o que mudou no cadastro, com data e autor. Dados pessoais e bancários aparecem só como “alterados”, sem os valores.">
+      {!(f.log||[]).length?<p className="text-sm text-slate-500">{novo?"O histórico começa quando o representante for cadastrado.":"Sem registros."}</p>:
+      <ol className="space-y-3">{[...f.log].reverse().map((l,i)=><li key={i} className="border-l-2 border-slate-200 pl-3">
+        <div className="text-xs text-slate-500">{new Date(l.em).toLocaleString("pt-BR",{dateStyle:"short",timeStyle:"short"})} · {(usuarios.find(u=>u.email===l.por)||{}).nome||l.por}</div>
+        <div className="text-sm whitespace-pre-line mt-0.5">{l.txt}</div></li>)}</ol>}
+    </Secao>}
+    </div>
+
+    {/* PAINEL LATERAL: completude e pendências */}
+    {tab!=="hist"&&<aside className="w-full xl:w-72 shrink-0 xl:sticky xl:top-0 bg-white rounded-2xl border border-slate-200 p-5">
+      <div className="text-sm font-bold">Cadastro {pct}% completo</div>
+      <div className="mt-2 h-2 rounded-full bg-slate-200"><div className="h-2 rounded-full" style={{width:pct+"%",background:pct>=100?"#16a34a":pct>=70?"#d97706":"#dc2626"}}/></div>
+      {!pode&&<p className="mt-2 text-[11px] text-slate-400">Considerando só os dados de trabalho.</p>}
+      {falta.length?<><div className="mt-4 text-xs font-bold uppercase tracking-wide text-slate-500">Falta preencher ({falta.length})</div>
+        <ul className="mt-2 space-y-1 max-h-[55vh] overflow-y-auto">{falta.map(([,r,sec])=><li key={r}><button type="button" onClick={()=>irPara(sec)} className="text-left text-sm text-slate-700 hover:text-brand hover:underline">{r}</button></li>)}</ul></>
+        :<p className="mt-4 text-sm text-green-700 font-semibold">Tudo preenchido ✓</p>}
+      {sujo&&pode&&<p className="mt-4 text-xs text-amber-700 bg-amber-50 rounded-lg px-3 py-2">Há alterações não salvas.</p>}
+    </aside>}
+    </div>
+  </div>;
+}
+
+// =====================================================================
+// CASCO DO APP
+// =====================================================================
+const MENU=[["representantes","Representantes"]];
+const EM_BREVE=["Clientes","Contatos","Registro de ações","Painel"];
+function Comercial({db,usuario,nivel}){
+  const D=useDados(db);
+  const lerRota=()=>{ const h=(location.hash||"").replace(/^#\/?/,"").split("/"); return {tela:"representantes",ficha:h[0]==="representantes"&&h[1]?decodeURIComponent(h[1]):null}; };
+  const [rota,setRota]=useState(lerRota), [msg,setMsg]=useState(""), [menuMob,setMenuMob]=useState(false), [sujo,setSujo]=useState(false);
+  useEffect(()=>{ const f=()=>setRota(lerRota()); window.addEventListener("hashchange",f); return ()=>window.removeEventListener("hashchange",f); },[]);
+  const notify=t=>{ setMsg(t); clearTimeout(window.__comT); window.__comT=setTimeout(()=>setMsg(""),4000); };
+  const sair=()=>!sujo||confirm("Há alterações não salvas. Sair mesmo assim?");
+  const ir=(h,forcar)=>{ if(!forcar&&!sair()) return; setSujo(false); if(forcar) history.replaceState(null,"",h); else location.hash=h; setRota(lerRota()); setMenuMob(false); window.scrollTo(0,0); };
+  const pode=nivel==="editar", admin=usuario.email===ADMIN_EMAIL;
+  const usuarios=useMemo(()=>{ const l=D.acessos.filter(a=>a.email&&(a.admin||(a.modulos||{}).comercial)).map(a=>({email:String(a.email).toLowerCase(),nome:a.nome||a.email}));
+    if(!l.some(x=>x.email===ADMIN_EMAIL)) l.push({email:ADMIN_EMAIL,nome:"Ana Paula Vidal Fonseca"});
+    return l.sort((a,b)=>a.nome.localeCompare(b.nome,"pt-BR")); },[D.acessos]);
+  const abrir=(id,forcar)=>ir("#/representantes/"+encodeURIComponent(id),forcar);
+  const voltar=forcar=>ir("#/representantes",forcar);
+  return <div className="min-h-screen flex flex-col">
+    <header className="bg-navy text-white h-14 px-4 md:px-6 flex items-center gap-3 shrink-0">
+      <button onClick={()=>setMenuMob(v=>!v)} aria-label="Menu" className="md:hidden w-9 h-9 rounded-lg hover:bg-white/10 flex items-center justify-center"><Svg><path d="M4 6h16M4 12h16M4 18h16"/></Svg></button>
+      <a href="/" onClick={e=>{ if(!sair()) e.preventDefault(); }} title="Voltar ao Braskim One" className="flex items-center gap-2.5 hover:opacity-90"><IcLogo/><span className="text-[17px]"><b>Braskim</b> <span className="font-medium text-indigo-300">One</span></span></a>
+      <span className="text-slate-400 text-[15px] hidden sm:inline">· Comercial</span>
+      <span className="ml-auto text-xs text-slate-400 hidden sm:inline">{usuario.displayName||usuario.email}{pode?" · edição":" · consulta"}</span></header>
+    <div className="flex-1 flex min-h-0">
+      <nav aria-label="Menu do comercial" className={(menuMob?"fixed inset-y-14 left-0 z-40 shadow-2xl ":"hidden ")+"md:static md:block w-60 shrink-0 bg-white border-r border-slate-200 p-3 space-y-0.5 overflow-y-auto"}>
+        <div className="px-3 pt-1 pb-1.5 text-[11px] font-bold uppercase tracking-wide text-slate-400">Cadastros</div>
+        {MENU.map(([kk,r])=><button key={kk} onClick={()=>ir("#/"+kk)} aria-current={rota.tela===kk?"page":undefined} className={"w-full text-left px-3 py-2 rounded-lg text-sm "+(rota.tela===kk?"bg-indigo-50 text-brand font-semibold":"text-slate-600 hover:bg-slate-50")}>{r}</button>)}
+        <div className="px-3 pt-4 pb-1.5 text-[11px] font-bold uppercase tracking-wide text-slate-400">Em breve</div>
+        {EM_BREVE.map(r=><div key={r} className="px-3 py-2 text-sm text-slate-300 cursor-default">{r}</div>)}
+      </nav>
+      <main className="flex-1 min-w-0 overflow-y-auto px-5 md:px-8 py-7">
+        {D.erro&&<div className="mb-4 rounded-xl bg-red-50 border border-red-200 px-4 py-3 text-sm text-red-800">{D.erro}</div>}
+        {D.carregando?<p className="text-slate-500">Carregando…</p>:
+          rota.ficha?<TelaFicha key={rota.ficha} id={rota.ficha} D={D} db={db} usuario={usuario} pode={pode} admin={admin} usuarios={usuarios} notify={notify} voltar={voltar} abrir={abrir} setSujo={setSujo}/>
+          :<TelaLista D={D} pode={pode} abrir={abrir} usuarios={usuarios}/>}
+      </main></div>
+    {msg&&<div role="status" className="fixed bottom-5 left-1/2 -translate-x-1/2 z-[60] bg-navy text-white text-sm px-4 py-2.5 rounded-xl shadow-lg">{msg}</div>}
+  </div>;
+}
+
+function App(){
+  const [st,setSt]=useState({fase:"carregando"});
+  useEffect(()=>{(async()=>{
+    try{
+      await carregarScript(SDK+"firebase-app-compat.js"); await carregarScript(SDK+"firebase-firestore-compat.js"); await carregarScript(SDK+"firebase-auth-compat.js");
+      const host=String(location.hostname||""); const cfg={...FIREBASE_CFG,...(/\.web\.app$|\.firebaseapp\.com$/.test(host)?{authDomain:host}:{})};
+      const app=window.firebase.apps.length?window.firebase.app():window.firebase.initializeApp(cfg);
+      const auth=window.firebase.auth(app), db=window.firebase.firestore(app);
+      auth.onAuthStateChanged(async u=>{
+        if(!u){ setSt({fase:"fora"}); return; }
+        const em=String(u.email||"").toLowerCase();
+        if(em===ADMIN_EMAIL){ setSt({fase:"ok",db,usuario:u,nivel:"editar"}); return; }
+        let nivel=""; try{ const pf=await db.collection("perfis").doc(em).get(); nivel=pf.exists?(((pf.data().modulos||{}).comercial)||""):""; }catch(e){ console.warn("[perfis]",e&&e.code); }
+        setSt(nivel?{fase:"ok",db,usuario:u,nivel}:{fase:"sem"});
+      });
+    }catch(e){ console.error(e); setSt({fase:"erro"}); }
+  })();},[]);
+  const aviso=(t,s)=><div className="min-h-screen flex items-center justify-center p-6"><div className="bg-white border border-slate-200 rounded-2xl p-8 max-w-md text-center">
+    <div className="flex justify-center mb-4"><span className="bg-navy rounded-xl p-2.5"><IcLogo s={32}/></span></div><h1 className="text-xl font-bold">{t}</h1><p className="mt-2 text-sm text-slate-600">{s}</p>
+    <a href="/" className="mt-5 inline-flex h-10 px-5 items-center rounded-xl bg-brand text-white text-sm font-semibold hover:bg-navy">Ir para o Braskim One</a></div></div>;
+  if(st.fase==="carregando") return <div className="min-h-screen flex items-center justify-center text-slate-500 text-sm">Carregando…</div>;
+  if(st.fase==="fora") return aviso("Entre pelo Braskim One","Faça login no portal e abra o Comercial de lá.");
+  if(st.fase==="sem") return aviso("Sem acesso ao Comercial","Peça o acesso ao Comercial à administradora.");
+  if(st.fase==="erro") return aviso("Não foi possível carregar","Verifique a internet e recarregue a página.");
+  return <Comercial db={st.db} usuario={st.usuario} nivel={st.nivel}/>;
+}
+createRoot(document.getElementById("root")).render(<App/>);
+</script>
+</body>
+</html>
