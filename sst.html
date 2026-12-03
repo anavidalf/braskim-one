@@ -639,6 +639,10 @@ function TelaChecklist({D,pode,db,usuario,notify,ir,abrir,limparAbrir,normaFixa}
   const todos=requisitos(D);
   const [norma,setNorma]=useState(normaFixa||""), [tema,setTema]=useState(""), [sit,setSit]=useState(""), [crit,setCrit]=useState(""), [cond,setCond]=useState(""), [fora,setFora]=useState(false);
   const aud=D.geral.auditoria||null; const [iniciar,setIniciar]=useState(null);
+  // descartar: fecha a auditoria sem guardar no histórico (para uma auditoria aberta por engano). As avaliações já feitas continuam nas perguntas.
+  const descartar=async()=>{ if(!aud) return; const n=requisitos(D).filter(i=>i.auditoriaId===aud.id).length;
+    if(!confirm(`Descartar a auditoria "${aud.nome}"? Ela não vai para o histórico.`+(n?`\n\n${n} ${n===1?"pergunta já foi avaliada":"perguntas já foram avaliadas"} nela: essas avaliações continuam registradas nas perguntas.`:""))) return;
+    await db.collection("sst_config").doc("geral").set({auditoria:null,auditoriaDescartada:{...aud,descartadaEm:agoraISO(),descartadaPor:usuario.email}},{merge:true}); notify("Auditoria descartada."); };
   const audN=normasDaAuditoria(D,aud); const noEscopo=i=>i.normas.some(n=>audN.includes(n));
   const liberado=!!aud&&(!normaFixa||audN.includes(normaFixa)); const podeAval=pode&&liberado;
   const [item,setItem]=useState(null), [ciclo,setCiclo]=useState(false), [busca,setBusca]=useState(""), [lote,setLote]=useState(false), [migrar,setMigrar]=useState(false), [rel,setRel]=useState(false);
@@ -673,11 +677,10 @@ function TelaChecklist({D,pode,db,usuario,notify,ir,abrir,limparAbrir,normaFixa}
       <div><div className="text-[11px] font-semibold uppercase tracking-wide text-brand">Auditoria em andamento</div><div className="font-bold">{aud.nome}</div></div>
       <div className="text-sm"><Rotulo>Data</Rotulo>{brData(aud.data)}</div><div className="text-sm"><Rotulo>Auditor</Rotulo>{aud.auditor}</div><div className="text-sm"><Rotulo>Auditado</Rotulo>{aud.auditado}</div>
       <div className="text-sm max-w-[320px]"><Rotulo>Normas</Rotulo>{audN.join(", ")}</div><div className="text-sm"><Rotulo>Avaliadas nesta auditoria</Rotulo>{todos.filter(i=>i.auditoriaId===aud.id).length}</div>
-      <span className="flex-1"/>{pode&&<><Btn tipo="fant" peq onClick={()=>setIniciar(aud)}>Editar</Btn><Btn peq onClick={()=>setCiclo(true)}>Encerrar auditoria</Btn></>}</div>
+      {aud.iniciadaEm&&<div className="text-sm"><Rotulo>Iniciada por</Rotulo>{aud.iniciadaPorNome||aud.iniciadaPor||"—"} <span className="text-slate-500">em {brData(aud.iniciadaEm)} {String(new Date(aud.iniciadaEm).toLocaleTimeString("pt-BR",{hour:"2-digit",minute:"2-digit"}))}</span></div>}
+      <span className="flex-1"/>{pode&&<><Btn tipo="perigo" peq onClick={descartar}>Descartar</Btn><Btn tipo="fant" peq onClick={()=>setIniciar(aud)}>Editar</Btn><Btn peq onClick={()=>setCiclo(true)}>Encerrar auditoria</Btn></>}</div>
     :<div className="mb-3 rounded-xl bg-slate-50 border border-dashed border-slate-300 px-4 py-3 flex flex-wrap items-center gap-3 text-sm text-slate-600">
       <span className="flex-1">Nenhuma auditoria em andamento. As perguntas são liberadas ao iniciar uma auditoria: informe data, auditor, auditado e as normas que serão auditadas.</span>{pode&&<Btn peq onClick={()=>setIniciar({})}>Iniciar auditoria</Btn>}</div>}
-    {pode&&leg.length>0&&<div className="mb-3 rounded-xl bg-indigo-50 border border-indigo-200 px-4 py-2.5 text-sm text-indigo-900 flex flex-wrap items-center gap-2">
-      <span className="flex-1">A lista de perguntas foi substituída. {plural(leg.length,"avaliação feita na estrutura anterior está guardada","avaliações feitas na estrutura anterior estão guardadas")} e pode{leg.length>1?"m":""} ser transferida{leg.length>1?"s":""} para as perguntas novas.</span><Btn tipo="sec" peq onClick={()=>setMigrar(true)}>Transferir avaliações</Btn></div>}
     {ind.pend>0&&<div className="mb-4 rounded-xl bg-amber-50 border border-amber-200 px-4 py-2.5 text-sm text-amber-900 flex flex-wrap items-center gap-2">
       <span className="flex-1">Indicador preliminar: {plural(ind.pend,"pergunta","perguntas")} de normas com aplicabilidade "a avaliar" fica{ind.pend>1?"m":""} fora da conta até a decisão na matriz.</span><Btn tipo="sec" peq onClick={()=>ir("aplic")}>Abrir matriz</Btn></div>}
     {!liberado&&<ResumoNormas D={D} todos={todos} normaFixa={normaFixa} aud={aud} onAbrir={setItem}/>}
