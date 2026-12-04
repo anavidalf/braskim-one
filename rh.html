@@ -1989,8 +1989,9 @@ const MODULOS=[
   ["planejamento","Planejamento estratégico (app do Braskim One)"],
   ["sst","Saúde e Segurança do Trabalho (app do Braskim One)"],
   ["regulatorio","Assuntos regulatórios (app do Braskim One)"],
+  ["producao","Produção (app do Braskim One)"],
 ];
-const MODULOS_FORA_RH=["planejamento","sst","regulatorio"]; // dão acesso a outros apps do Braskim One, não a telas do RH
+const MODULOS_FORA_RH=["planejamento","sst","regulatorio","producao"]; // dão acesso a outros apps do Braskim One, não a telas do RH
 const ACESSO_COL="acessos";
 const REC_EMAIL_TABLET="reconhecimento@braskim.com.br"; // conta do tablet do Programa de Reconhecimento (sem colaborador)
 // nível por módulo: "" (sem acesso) | "ver" (só leitura) | "editar" (leitura e escrita)
@@ -4837,6 +4838,25 @@ function AcessoForm({acesso,onClose,onSalvar,pessoas,acessos}){
   </div>;
 }
 
+const _normProd=s=>String(s||"").normalize("NFD").replace(/[\u0300-\u036f]/g,"").toUpperCase().trim();
+async function sincronizarEspelhoProd(db){ // mesmo código do app Produção (producao.html): mantém colab_publico atualizado
+  const ps=await db.collection("pessoas").get(); // falha se a pessoa não tiver acesso ao cadastro: tudo bem, quem atualiza é o RH
+  if(!ps.docs.length) return 0; // nunca esvazia o espelho por uma leitura vazia
+  const [fe,af,cg,pub]=await Promise.all([db.collection("ferias").get().catch(()=>null),db.collection("afastamentos").get().catch(()=>null),db.collection("config").doc("cargos").get().catch(()=>null),db.collection("colab_publico").get()]);
+  const dep={}; ((cg&&cg.exists&&cg.data().lista)||[]).forEach(c=>{ if(c&&c.titulo&&c.departamento) dep[_normProd(c.titulo)]=c.departamento; });
+  const lim=(()=>{ const d=new Date(); d.setDate(d.getDate()-10); return d.toISOString().slice(0,10); })(), aus={}; const add=(id,o)=>{ if(!id||!o.inicio) return; if((o.fim||o.inicio)<lim) return; (aus[id]=aus[id]||[]).push(o); };
+  if(fe) fe.docs.forEach(d=>{ const x=d.data(); if(x.cancelada||x.status==="cancelada") return; add(x.pessoaId,{tipo:"ferias",inicio:x.inicio,fim:x.fim||x.inicio}); });
+  if(af) af.docs.forEach(d=>{ const x=d.data(); if(x.cancelado||x.status==="cancelado") return; add(x.pessoaId,{tipo:"ausencia",inicio:x.dataInicial,fim:x.dataFinal||"9999-12-31",parcial:!!(x.horaInicial||x.horaFinal)}); });
+  const atual={}; pub.docs.forEach(d=>atual[d.id]=d.data());
+  const b=db.batch(); let n=0;
+  ps.docs.forEach(d=>{ const p=d.data(), v=p.vinculo||{};
+    const o={nome:p.nome||"",status:p.status||"",setor:dep[_normProd(v.cargo)]||v.setor||"",cargo:v.cargo||"",matricula:v.matricula||"",sexo:p.sexo||"",ausencias:(aus[d.id]||[]).sort((a,c)=>a.inicio.localeCompare(c.inicio))};
+    const a=atual[d.id]; const sem=x=>{ if(!x) return ""; const {atualizadoEm,...r}=x; return JSON.stringify(r); };
+    if(sem(a)!==JSON.stringify(o)){ b.set(db.collection("colab_publico").doc(d.id),{...o,atualizadoEm:new Date().toISOString()}); n++; } });
+  Object.keys(atual).forEach(id=>{ if(!ps.docs.some(d=>d.id===id)){ b.delete(db.collection("colab_publico").doc(id)); n++; } });
+  if(n) await b.commit();
+  return n;
+}
 function App(){
   const lsGet=(k,def)=>{try{const v=localStorage.getItem(k);return v?JSON.parse(v):def;}catch{return def;}};
   const lsSet=(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v));}catch{}};
@@ -4863,6 +4883,8 @@ function App(){
   const pessoas=useMemo(()=>{ const dep={}; (cargos||[]).forEach(c=>{ if(c&&c.titulo&&c.departamento) dep[String(c.titulo).trim().toUpperCase()]=c.departamento; });
     return pessoasRaw.map(p=>{ const d=p&&p.vinculo&&dep[String(p.vinculo.cargo||"").trim().toUpperCase()]; return d&&d!==p.vinculo.setor?{...p,vinculo:{...p.vinculo,setor:d}}:p; }); },[pessoasRaw,cargos]);
   useEffect(()=>{ window.__bskPessoas=pessoas; },[pessoas]);
+  // espelho dos colaboradores para o app Produção (só nome, setor, cargo, situação e períodos de férias/ausência)
+  useEffect(()=>{ if(!fb||!fb.db||!pessoasRaw.length) return; const t=setTimeout(()=>{ sincronizarEspelhoProd(fb.db).catch(e=>console.warn("[colab_publico]",e&&e.code)); },5000); return ()=>clearTimeout(t); },[fb,pessoasRaw]);
   useEffect(()=>{ window.__bskCargos=cargos; },[cargos]);
   useEffect(()=>{ window.__bskDeptos=departamentos; },[departamentos]); // área dos documentos
   // jornada do colaborador (horas extras, férias, ausências, ocorrências, feedbacks): sem a diretoria
@@ -5602,7 +5624,7 @@ function RelogioTopo(){ const [agora,setAgora]=useState(()=>new Date());
   return <div className="hidden md:flex items-center gap-3 text-sm text-slate-300 pl-3 lg:pl-4 border-l border-white/15 whitespace-nowrap">
     <span className="hidden xl:inline"><span className="capitalize">{dia}</span>, {data}</span><span className="xl:hidden capitalize">{curta}</span>
     <span className="text-white font-semibold tabular-nums">{hora}</span>
-    <span className="px-2 py-0.5 rounded bg-white/10 text-white text-xs font-medium" title="Semana do ano (padrão ISO)">Semana {semanaISO(agora)}</span><span className="ml-2 text-[10px] text-white/40" title="Versão do sistema carregada neste navegador">v614</span></div>; }
+    <span className="px-2 py-0.5 rounded bg-white/10 text-white text-xs font-medium" title="Semana do ano (padrão ISO)">Semana {semanaISO(agora)}</span><span className="ml-2 text-[10px] text-white/40" title="Versão do sistema carregada neste navegador">v615</span></div>; }
 
 function PessoasView({pessoas,setPessoas,eventos,commit,role,busca,notify,cargos,departamentos,configs,navGuardRef,onCriarPessoa,onExcluirPessoa,onExcluirRegistro,pessoaFoco,limparPessoaFoco}){
   const isRH=role==="RH";

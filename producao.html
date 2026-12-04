@@ -1,0 +1,683 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Braskim One · Produção</title>
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<link rel="alternate icon" href="/favicon.ico">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=DM+Sans:opsz,wght@9..40,400;9..40,500;9..40,600;9..40,700&display=swap" rel="stylesheet">
+<script src="https://cdn.tailwindcss.com"></script>
+<script>
+  tailwind.config={theme:{extend:{
+    colors:{navy:'#0f172a',brand:'#1a2e8a'},
+    fontFamily:{sans:['"DM Sans"','system-ui','sans-serif']}
+  }}}
+</script>
+<style>
+  body{font-family:"DM Sans",system-ui,sans-serif}
+  .grade td.cel{user-select:none;-webkit-user-select:none}
+  .marca-t{box-shadow:inset 0 -4px 0 #eab308}
+  .marca-s{box-shadow:inset 0 -4px 0 #ef4444}
+  .marca-r{box-shadow:inset 0 -4px 0 #22c55e}
+</style>
+</head>
+<body class="bg-slate-100 text-navy">
+<div id="root"></div>
+
+<script type="importmap">
+{ "imports": {
+  "react":"https://esm.sh/react@18.2.0",
+  "react-dom/client":"https://esm.sh/react-dom@18.2.0/client"
+}}
+</script>
+<script src="https://cdn.jsdelivr.net/npm/@babel/standalone@7.24.7/babel.min.js"></script>
+
+<script type="text/babel" data-type="module" data-presets="react">
+import React,{useState,useEffect,useMemo,useRef} from "react";
+import {createRoot} from "react-dom/client";
+
+// =====================================================================
+// BRASKIM ONE — PRODUÇÃO
+// App próprio do Braskim One (/producao). Mesmo projeto Firebase do portal e do RH.
+// Acesso: administradora ou quem tem o módulo "producao" nos Perfis de Acesso ("ver" = consulta; "editar" = monta layouts e distribuições).
+// Coleções: prod_layouts · prod_layout_revs (revisões do layout: linhas, postos e horários)
+//           prod_equipe (quem entra na distribuição, apelido, etiqueta) · prod_distrib (distribuição do dia) · prod_distrib_hist (revisões publicadas)
+//           prod_padroes (distribuições-padrão)
+// Colaboradores: colab_publico (espelho do cadastro do RH, só nome/setor/cargo/situação e períodos de férias/ausência, sem dados sensíveis).
+//   O espelho é atualizado pelo RH (ao abrir o app de RH) e por aqui, quando quem abre tem acesso ao cadastro.
+// =====================================================================
+const FIREBASE_CFG={apiKey:"AIzaSyB0Y1wn5kWzGiWc"+"xDowbTIuztCERx6me2M",authDomain:"braskim---one.firebaseapp.com",projectId:"braskim---one",storageBucket:"braskim---one.firebasestorage.app",messagingSenderId:"1064753515954",appId:"1:1064753515954:web:b4d2a2fd48c3e8482da8ab"};
+const ADMIN_EMAIL="ana.vidal@braskim.com.br";
+const SDK="https://www.gstatic.com/firebasejs/10.12.2/";
+const VERSAO="v1";
+
+// ---------- utilidades ----------
+const carregarScript=src=>new Promise((res,rej)=>{const s=document.createElement("script");s.src=src;s.onload=res;s.onerror=rej;document.head.appendChild(s);});
+const agoraISO=()=>new Date().toISOString();
+const hojeISO=()=>{ const d=new Date(); return new Date(d.getTime()-d.getTimezoneOffset()*6e4).toISOString().slice(0,10); };
+const somaDias=(iso,n)=>{ const d=new Date(iso+"T12:00:00"); d.setDate(d.getDate()+n); return d.toISOString().slice(0,10); };
+const brData=s=>s?String(s).slice(0,10).split("-").reverse().join("/"):"—";
+const brDiaMes=s=>s?String(s).slice(8,10)+"/"+String(s).slice(5,7):"";
+const DIAS=["Domingo","Segunda-feira","Terça-feira","Quarta-feira","Quinta-feira","Sexta-feira","Sábado"];
+const diaSemana=iso=>DIAS[new Date(iso+"T12:00:00").getDay()];
+const uid=()=>Math.random().toString(36).slice(2,10);
+const norm=s=>String(s||"").normalize("NFD").replace(/[̀-ͯ]/g,"").toUpperCase().trim();
+const _esc=s=>String(s==null?"":s).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+const rev2=n=>n==null||n<0?"—":String(n).padStart(2,"0");
+const nomeCurto=n=>{ const p=String(n||"").trim().split(/\s+/).filter(Boolean); if(p.length<=1) return p.join(" "); const part=w=>/^(d[aeo]s?|e)$/i.test(w);
+  const ult=[...p].reverse().find(w=>!part(w)); return p[0]+" "+(ult&&ult!==p[0]?ult[0]+".":""); };
+const quem=u=>(u&&(u.displayName||u.email))||"";
+
+// ---------- cores ----------
+const CORES_LINHA=["#1a2e8a","#0f766e","#7c3aed","#b45309","#be123c","#15803d","#0369a1","#475569","#a21caf","#4d7c0f"];
+// cor de cada pessoa na grade: [fundo, texto]
+const COR_P=[["#dbeafe","#1e3a8a"],["#dcfce7","#14532d"],["#fef3c7","#78350f"],["#fce7f3","#831843"],["#ede9fe","#4c1d95"],["#ffedd5","#7c2d12"],["#cffafe","#164e63"],["#fee2e2","#7f1d1d"],["#e0e7ff","#312e81"],["#d1fae5","#064e3b"],
+  ["#fae8ff","#701a75"],["#ecfccb","#365314"],["#e2e8f0","#0f172a"],["#ffe4e6","#881337"],["#e0f2fe","#0c4a6e"],["#fef9c3","#713f12"],["#f5d0fe","#86198f"],["#ccfbf1","#134e4a"],["#e7e5e4","#292524"],["#c7d2fe","#1e1b4b"],
+  ["#bbf7d0","#166534"],["#fed7aa","#9a3412"],["#bae6fd","#075985"],["#fbcfe8","#9d174d"],["#ddd6fe","#5b21b6"],["#fde68a","#92400e"]];
+const COR_FL=["#fff7ed","#9a3412"];
+const ALMOCOS=["11:00","11:30","12:00","12:30","13:00","13:30"];
+const ALM_COR={"11:00":"#fb923c","11:30":"#c084fc","12:00":"#2dd4bf","12:30":"#38bdf8","13:00":"#a3e635","13:30":"#facc15"};
+const AUS_TIPOS={falta:"Falta",atestado:"Atestado",folga:"Folga / compensação",ferias:"Férias",afastado:"Afastado",treinamento:"Em treinamento fora",outro:"Outro"};
+const MARCAS={t:["Em treinamento","#eab308"],s:["Saída / substituição","#ef4444"],r:["Revezamento de almoço","#22c55e"]};
+
+// ---------- layout da planilha atual (aba SEG 25.05), para criar a Rev 00 ----------
+const HORARIOS_PLANILHA=[["05:30","06:30"],["06:30","07:30"],["07:30","08:00"],["08:00","09:00"],["09:00","10:00"],["10:00","11:00"],["11:00","11:30"],["11:30","12:00"],["12:00","12:30"],["12:30","13:30"],["13:30","14:00"],["14:00","14:30"],["14:30","15:30"],["15:30","16:00"],["16:00","16:30"],["16:30","17:00"],["17:00","19:30"]];
+const LAYOUT_PLANILHA=[
+  ["Apoio / backup","#475569",[["Shrink",1],["Lavagem de aplicador",2],["Vareta",1],["Retrabalho",1]]],
+  ["Linha Gel","#1a2e8a",[["Fabricação / envase",1],["Batoque",1],["Tampagem",2],["Embalagem CR04",4],["Encartuchadeira",1]]],
+  ["Linha Pastilha","#0f766e",[["Fabricação",1],["Embaladora",1],["Extrusora / embalagem",1],["Esteira cartucho",2],["Bloco",5],["Bloco - embaladora",2]]],
+  ["Linha Pedra","#b45309",[["Fabricação",1],["Pedra - prensa",1],["Pedra - embaladora",2],["Nafta - embaladora",3],["Pedra - encartuchadeira",1],["Pedra - encart. embalagem",1],["Cartela mesa 1",4],["Cartela mesa 2",4],["Cartela mesa 3 (líquidos)",3]]],
+  ["Linha Líquidos","#7c3aed",[["SAP - fabricação",1],["SAP - envase",1],["SAP - tampa",1],["SAP - rótulo",1],["SAP - embalagem",1],["DIF - fabricação",1],["DIF - envase",2],["DIF - embalagem",2],["DIF - varetas",2],["LIMP - fabricação",1],["Limpador",2]]],
+];
+const linhasPlanilha=()=>LAYOUT_PLANILHA.map(([n,c,ps])=>({id:uid(),nome:n,cor:c,postos:ps.map(([pn,v])=>({id:uid(),nome:pn,vagas:v}))}));
+const horariosPlanilha=()=>HORARIOS_PLANILHA.map(([i,f])=>({id:uid(),ini:i,fim:f}));
+const totVagas=rev=>((rev&&rev.linhas)||[]).reduce((t,l)=>t+(l.postos||[]).reduce((u,p)=>u+(Number(p.vagas)||1),0),0);
+const totPostos=rev=>((rev&&rev.linhas)||[]).reduce((t,l)=>t+(l.postos||[]).length,0);
+
+// ---------- espelho dos colaboradores (cadastro do RH → colab_publico) ----------
+// Grava só o necessário para a produção: nome, setor, cargo, situação e os períodos de férias/ausência (sem o motivo).
+async function sincronizarEspelho(db){
+  const ps=await db.collection("pessoas").get(); // falha se a pessoa não tiver acesso ao cadastro: tudo bem, quem atualiza é o RH
+  if(!ps.docs.length) return 0; // nunca esvazia o espelho por uma leitura vazia
+  const [fe,af,cg,pub]=await Promise.all([db.collection("ferias").get().catch(()=>null),db.collection("afastamentos").get().catch(()=>null),db.collection("config").doc("cargos").get().catch(()=>null),db.collection("colab_publico").get()]);
+  const dep={}; ((cg&&cg.exists&&cg.data().lista)||[]).forEach(c=>{ if(c&&c.titulo&&c.departamento) dep[norm(c.titulo)]=c.departamento; });
+  const lim=somaDias(hojeISO(),-10), aus={}; const add=(id,o)=>{ if(!id||!o.inicio) return; if((o.fim||o.inicio)<lim) return; (aus[id]=aus[id]||[]).push(o); };
+  if(fe) fe.docs.forEach(d=>{ const x=d.data(); if(x.cancelada||x.status==="cancelada") return; add(x.pessoaId,{tipo:"ferias",inicio:x.inicio,fim:x.fim||x.inicio}); });
+  if(af) af.docs.forEach(d=>{ const x=d.data(); if(x.cancelado||x.status==="cancelado") return; add(x.pessoaId,{tipo:"ausencia",inicio:x.dataInicial,fim:x.dataFinal||"9999-12-31",parcial:!!(x.horaInicial||x.horaFinal)}); });
+  const atual={}; pub.docs.forEach(d=>atual[d.id]=d.data());
+  const b=db.batch(); let n=0;
+  ps.docs.forEach(d=>{ const p=d.data(), v=p.vinculo||{};
+    const o={nome:p.nome||"",status:p.status||"",setor:dep[norm(v.cargo)]||v.setor||"",cargo:v.cargo||"",matricula:v.matricula||"",sexo:p.sexo||"",ausencias:(aus[d.id]||[]).sort((a,c)=>a.inicio.localeCompare(c.inicio))};
+    const a=atual[d.id]; const sem=x=>{ if(!x) return ""; const {atualizadoEm,...r}=x; return JSON.stringify(r); };
+    if(sem(a)!==JSON.stringify(o)){ b.set(db.collection("colab_publico").doc(d.id),{...o,atualizadoEm:agoraISO()}); n++; } });
+  Object.keys(atual).forEach(id=>{ if(!ps.docs.some(d=>d.id===id)){ b.delete(db.collection("colab_publico").doc(id)); n++; } });
+  if(n) await b.commit();
+  return n;
+}
+
+// ---------- ícones ----------
+const Svg=({children,size=20,sw=1.8})=><svg aria-hidden="true" width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={sw} strokeLinecap="round" strokeLinejoin="round">{children}</svg>;
+const IcLogo=({s=28})=><svg aria-hidden="true" width={s} height={s} viewBox="0 0 64 64"><rect x="5" y="5" width="34" height="34" rx="10" fill="none" stroke="#ffffff" strokeWidth="5"/><rect x="25" y="25" width="34" height="34" rx="10" fill="none" stroke="#7b8ff0" strokeWidth="5"/></svg>;
+const IcX=({s=18})=><Svg size={s} sw={2}><path d="M6 6l12 12M18 6L6 18"/></Svg>;
+const IcBorracha=()=><Svg size={16}><path d="M20 20H9L4 15a2 2 0 0 1 0-2.8L13.2 3a2 2 0 0 1 2.8 0L21 8a2 2 0 0 1 0 2.8L11 20"/><path d="M7 11l6 6"/></Svg>;
+const IcEsq=()=><Svg size={18} sw={2}><path d="M15 18l-6-6 6-6"/></Svg>;
+const IcDir=()=><Svg size={18} sw={2}><path d="M9 18l6-6-6-6"/></Svg>;
+const IcImp=()=><Svg size={16}><path d="M6 9V3h12v6"/><rect x="3" y="9" width="18" height="8" rx="2"/><path d="M6 14h12v7H6z"/></Svg>;
+const IcCima=()=><Svg size={14} sw={2.2}><path d="M6 15l6-6 6 6"/></Svg>;
+const IcBaixo=()=><Svg size={14} sw={2.2}><path d="M6 9l6 6 6-6"/></Svg>;
+
+// ---------- peças de interface ----------
+const Chip=({cls,children,title})=><span title={title} className={"text-xs font-semibold px-2.5 py-0.5 rounded-full whitespace-nowrap "+cls}>{children}</span>;
+const Card=({titulo,acao,children,className})=><section className={"bg-white border border-slate-200 rounded-2xl p-5 "+(className||"")}>
+  {(titulo||acao)&&<div className="flex flex-wrap items-center justify-between gap-2 mb-3">{titulo&&<h2 className="text-base font-bold">{titulo}</h2>}{acao}</div>}{children}</section>;
+const Titulo=({t,sub,children})=><div className="flex flex-wrap items-end justify-between gap-4 mb-5"><div><h1 className="text-[26px] font-bold tracking-tight">{t}</h1>{sub&&<p className="mt-1 text-sm text-slate-600">{sub}</p>}</div>{children&&<div className="flex flex-wrap items-center gap-2">{children}</div>}</div>;
+const Btn=({children,onClick,disabled,tipo,title,className})=><button type="button" title={title} disabled={disabled} onClick={onClick} className={"h-9 px-3.5 rounded-xl text-sm font-semibold disabled:opacity-40 inline-flex items-center gap-1.5 "+(tipo==="sec"?"border border-slate-300 bg-white text-slate-700 hover:bg-slate-50":tipo==="perigo"?"text-red-600 hover:bg-red-50":tipo==="ok"?"bg-emerald-600 text-white hover:bg-emerald-700":"bg-brand text-white hover:bg-navy")+" "+(className||"")}>{children}</button>;
+const inp="w-full h-10 px-3 rounded-lg border border-slate-300 bg-white text-sm focus:outline-none focus:ring-2 focus:ring-brand/30 focus:border-brand";
+const Campo=({rot,children,dica,className})=><label className={"block "+(className||"")}><span className="block text-xs font-semibold text-slate-600 mb-1">{rot}</span>{children}{dica&&<span className="block text-[11px] text-slate-400 mt-1">{dica}</span>}</label>;
+function Modal({titulo,onClose,children,rodape,largo}){
+  useEffect(()=>{ const f=e=>{ if(e.key==="Escape") onClose(); }; window.addEventListener("keydown",f); return ()=>window.removeEventListener("keydown",f); },[]);
+  return <div className="fixed inset-0 z-50 flex items-center justify-center p-4" role="dialog" aria-modal="true" aria-label={titulo}>
+    <div className="absolute inset-0 bg-navy/40" onClick={onClose}/>
+    <div className={"relative bg-white rounded-2xl shadow-2xl w-full max-h-[92vh] flex flex-col "+(largo?"max-w-3xl":"max-w-lg")}>
+      <div className="px-5 py-4 border-b border-slate-100 flex items-center gap-2"><h2 className="flex-1 text-lg font-bold">{titulo}</h2><button onClick={onClose} aria-label="Fechar" className="w-9 h-9 rounded-full flex items-center justify-center text-slate-500 hover:bg-slate-100"><IcX/></button></div>
+      <div className="px-5 py-4 overflow-y-auto space-y-3">{children}</div>
+      {rodape&&<div className="px-5 py-3 border-t border-slate-100 flex flex-wrap justify-end gap-2">{rodape}</div>}
+    </div></div>;
+}
+const Vazio=({children})=><p className="py-8 text-center text-sm text-slate-500">{children}</p>;
+const Kpi=({rot,v,cor,dica})=><div title={dica} className="bg-white border border-slate-200 rounded-xl px-3 py-2"><div className="text-[11px] text-slate-500 leading-tight">{rot}</div><div className={"text-xl font-bold "+(cor||"text-navy")}>{v}</div></div>;
+
+// ---------- dados ----------
+function useDados(db){
+  const [d,setD]=useState({carregando:true,layouts:[],revs:[],equipe:{},padroes:[],colab:[],colabEm:"",erro:""});
+  useEffect(()=>{ if(!db) return; let vivo=true;
+    const set=(k,v)=>vivo&&setD(x=>({...x,[k]:v,carregando:false}));
+    const err=k=>e=>vivo&&setD(x=>({...x,carregando:false,erro:`Sem permissão para ler ${k} (${String(e.code||e.message||e).slice(0,40)}). Confira as regras do Firestore.`}));
+    const lista=(c,k)=>db.collection(c).onSnapshot(s=>set(k,s.docs.map(x=>({id:x.id,...x.data()}))),err(c));
+    const u=[lista("prod_layouts","layouts"),lista("prod_layout_revs","revs"),lista("prod_padroes","padroes"),
+      db.collection("prod_equipe").onSnapshot(s=>{ const m={}; s.docs.forEach(x=>m[x.id]=x.data()); set("equipe",m); },err("prod_equipe")),
+      db.collection("colab_publico").onSnapshot(s=>{ const l=s.docs.map(x=>({id:x.id,...x.data()})); set("colab",l); set("colabEm",l.map(x=>x.atualizadoEm||"").sort().pop()||""); },err("colab_publico"))];
+    sincronizarEspelho(db).catch(()=>{}); // atualiza o espelho se quem abriu tem acesso ao cadastro do RH
+    return ()=>{ vivo=false; u.forEach(f=>f&&f()); }; },[db]);
+  return d;
+}
+// quem entra na distribuição: marcado na Equipe; sem marcação, quem é do setor Produção
+const entraNaDistrib=(c,eq)=>{ const e=eq[c.id]; if(e&&typeof e.ativo==="boolean") return e.ativo; return norm(c.setor).includes("PRODU"); };
+const ausenciaRH=(c,data)=>{ if(c.status==="AFASTADO") return {tipo:"afastado",auto:true}; const a=(c.ausencias||[]).find(x=>x.inicio<=data&&(x.fim||x.inicio)>=data); return a?{tipo:a.tipo==="ferias"?"ferias":"afastado",auto:true,parcial:a.parcial,ate:a.fim}:null; };
+
+// =====================================================================
+// LAYOUTS (com controle de revisão)
+// =====================================================================
+const ST_REV={rascunho:["Rascunho","bg-amber-100 text-amber-800"],vigente:["Vigente","bg-emerald-100 text-emerald-800"],obsoleta:["Obsoleta","bg-slate-100 text-slate-500"]};
+const diffRevs=(a,b)=>{ // o que muda de a (vigente) para b (nova)
+  const out=[]; if(!a) return out; const nomeL=l=>l.nome;
+  const la=a.linhas||[], lb=b.linhas||[];
+  lb.forEach(l=>{ const o=la.find(x=>x.id===l.id); if(!o){ out.push(["+",`Linha nova: ${l.nome}`]); return; }
+    if(o.nome!==l.nome) out.push(["~",`Linha renomeada: ${o.nome} → ${l.nome}`]);
+    (l.postos||[]).forEach(p=>{ const q=(o.postos||[]).find(x=>x.id===p.id); if(!q) out.push(["+",`${l.nome}: posto novo "${p.nome}" (${p.vagas} vaga${p.vagas>1?"s":""})`]);
+      else{ if(q.nome!==p.nome) out.push(["~",`${l.nome}: "${q.nome}" passou a "${p.nome}"`]); if(Number(q.vagas)!==Number(p.vagas)) out.push(["~",`${l.nome} · ${p.nome}: ${q.vagas} → ${p.vagas} vaga(s)`]); } });
+    (o.postos||[]).forEach(q=>{ if(!(l.postos||[]).some(x=>x.id===q.id)) out.push(["-",`${l.nome}: posto removido "${q.nome}"`]); }); });
+  la.forEach(l=>{ if(!lb.some(x=>x.id===l.id)) out.push(["-",`Linha removida: ${nomeL(l)}`]); });
+  const ha=(a.horarios||[]).map(h=>h.ini+"–"+h.fim).join(", "), hb=(b.horarios||[]).map(h=>h.ini+"–"+h.fim).join(", ");
+  if(ha!==hb) out.push(["~","Grade de horários alterada"]);
+  return out; };
+
+function VisaoLayout({rev}){
+  return <div className="space-y-3">
+    <div className="grid md:grid-cols-2 xl:grid-cols-3 gap-3">
+      {(rev.linhas||[]).map(l=><div key={l.id} className="rounded-xl border border-slate-200 overflow-hidden bg-white">
+        <div className="px-3 py-2 text-white font-semibold text-sm flex items-center" style={{background:l.cor}}><span className="flex-1">{l.nome}</span><span className="text-xs opacity-80">{(l.postos||[]).reduce((t,p)=>t+(Number(p.vagas)||1),0)} vagas</span></div>
+        <div className="p-2.5 flex flex-wrap gap-1.5">{(l.postos||[]).map(p=><span key={p.id} className="text-xs rounded-lg border px-2 py-1" style={{borderColor:l.cor+"55",background:l.cor+"0f"}}>{p.nome}{Number(p.vagas)>1&&<b className="ml-1" style={{color:l.cor}}>×{p.vagas}</b>}</span>)}
+          {!(l.postos||[]).length&&<span className="text-xs text-slate-400">Sem postos</span>}</div></div>)}</div>
+    <div className="text-xs text-slate-500"><b className="text-slate-700">Horários:</b> {(rev.horarios||[]).map(h=>h.ini+"–"+h.fim).join(" · ")||"—"}</div></div>;
+}
+
+function EditorLayout({rev,setRev}){
+  const linhas=rev.linhas||[], hs=rev.horarios||[];
+  const setL=f=>setRev({...rev,linhas:f(linhas)});
+  const mv=(arr,i,d)=>{ const j=i+d; if(j<0||j>=arr.length) return arr; const c=[...arr]; [c[i],c[j]]=[c[j],c[i]]; return c; };
+  const setLinha=(i,o)=>setL(ls=>ls.map((l,k)=>k===i?{...l,...o}:l));
+  const setPosto=(i,j,o)=>setLinha(i,{postos:linhas[i].postos.map((p,k)=>k===j?{...p,...o}:p)});
+  const bt="w-7 h-7 rounded-md inline-flex items-center justify-center text-slate-500 hover:bg-slate-100 disabled:opacity-30";
+  return <div className="space-y-4">
+    {linhas.map((l,i)=><div key={l.id} className="rounded-xl border border-slate-200 bg-white overflow-hidden">
+      <div className="flex items-center gap-2 px-3 py-2" style={{background:l.cor+"14",borderBottom:"3px solid "+l.cor}}>
+        <input aria-label="Nome da linha" value={l.nome} onChange={e=>setLinha(i,{nome:e.target.value})} className="flex-1 h-9 px-2 rounded-md border border-slate-300 text-sm font-semibold"/>
+        <div className="flex gap-1">{CORES_LINHA.map(c=><button key={c} title="Cor da linha" onClick={()=>setLinha(i,{cor:c})} className={"w-5 h-5 rounded-full "+(l.cor===c?"ring-2 ring-offset-1 ring-navy":"")} style={{background:c}}/>)}</div>
+        <button className={bt} title="Subir" disabled={i===0} onClick={()=>setL(ls=>mv(ls,i,-1))}><IcCima/></button>
+        <button className={bt} title="Descer" disabled={i===linhas.length-1} onClick={()=>setL(ls=>mv(ls,i,1))}><IcBaixo/></button>
+        <button className={bt+" hover:text-red-600"} title="Excluir linha" onClick={()=>{ if(window.confirm(`Excluir a linha "${l.nome}" e os postos dela?`)) setL(ls=>ls.filter((_,k)=>k!==i)); }}><IcX s={15}/></button></div>
+      <div className="p-3 space-y-1.5">
+        {(l.postos||[]).map((p,j)=><div key={p.id} className="flex items-center gap-2">
+          <span className="w-5 text-xs text-slate-400 text-right">{j+1}</span>
+          <input aria-label="Posto de trabalho" value={p.nome} onChange={e=>setPosto(i,j,{nome:e.target.value})} className="flex-1 h-8 px-2 rounded-md border border-slate-300 text-sm"/>
+          <label className="flex items-center gap-1 text-xs text-slate-500">vagas<input type="number" min="1" max="20" value={p.vagas} onChange={e=>setPosto(i,j,{vagas:Math.max(1,Math.min(20,Number(e.target.value)||1))})} className="w-14 h-8 px-2 rounded-md border border-slate-300 text-sm"/></label>
+          <button className={bt} disabled={j===0} onClick={()=>setLinha(i,{postos:mv(l.postos,j,-1)})}><IcCima/></button>
+          <button className={bt} disabled={j===l.postos.length-1} onClick={()=>setLinha(i,{postos:mv(l.postos,j,1)})}><IcBaixo/></button>
+          <button className={bt+" hover:text-red-600"} title="Excluir posto" onClick={()=>setLinha(i,{postos:l.postos.filter((_,k)=>k!==j)})}><IcX s={14}/></button></div>)}
+        <button onClick={()=>setLinha(i,{postos:[...(l.postos||[]),{id:uid(),nome:"",vagas:1}]})} className="text-sm text-brand font-semibold hover:underline ml-7">+ posto de trabalho</button></div></div>)}
+    <button onClick={()=>setL(ls=>[...ls,{id:uid(),nome:"Nova linha",cor:CORES_LINHA[ls.length%CORES_LINHA.length],postos:[]}])} className="w-full h-11 rounded-xl border-2 border-dashed border-slate-300 text-sm font-semibold text-slate-600 hover:border-brand hover:text-brand">+ Linha / área</button>
+    <Card titulo="Grade de horários" acao={<span className="text-xs text-slate-500">As colunas da distribuição</span>}>
+      <div className="flex flex-wrap gap-2">{hs.map((h,k)=><div key={h.id} className="flex items-center gap-1 rounded-lg border border-slate-200 px-1.5 py-1 bg-slate-50">
+        <input aria-label="Início" type="time" value={h.ini} onChange={e=>setRev({...rev,horarios:hs.map((x,z)=>z===k?{...x,ini:e.target.value}:x)})} className="h-8 px-1 rounded border border-slate-300 text-xs"/>–
+        <input aria-label="Fim" type="time" value={h.fim} onChange={e=>setRev({...rev,horarios:hs.map((x,z)=>z===k?{...x,fim:e.target.value}:x)})} className="h-8 px-1 rounded border border-slate-300 text-xs"/>
+        <button className={bt+" hover:text-red-600"} onClick={()=>setRev({...rev,horarios:hs.filter((_,z)=>z!==k)})}><IcX s={13}/></button></div>)}
+        <button onClick={()=>{ const u=hs[hs.length-1]; setRev({...rev,horarios:[...hs,{id:uid(),ini:u?u.fim:"07:00",fim:""}]}); }} className="h-10 px-3 rounded-lg border-2 border-dashed border-slate-300 text-sm text-slate-600 hover:border-brand hover:text-brand">+ horário</button>
+        <button onClick={()=>setRev({...rev,horarios:[...hs].sort((a,b)=>a.ini.localeCompare(b.ini))})} className="h-10 px-3 text-sm text-slate-500 hover:underline">Ordenar</button></div></Card>
+  </div>;
+}
+
+function LayoutDetalhe({lay,D,pode,db,usuario,notify,voltar}){
+  const revs=D.revs.filter(r=>r.layoutId===lay.id).sort((a,b)=>b.numero-a.numero);
+  const vig=revs.find(r=>r.status==="vigente"), rasc=revs.find(r=>r.status==="rascunho");
+  const [selId,setSelId]=useState(()=>(rasc||vig||revs[0]||{}).id);
+  const sel=revs.find(r=>r.id===selId)||rasc||vig||revs[0];
+  const [ed,setEd]=useState(null), [pub,setPub]=useState(null), [dados,setDados]=useState(null);
+  useEffect(()=>{ setEd(sel&&sel.status==="rascunho"?{linhas:sel.linhas||[],horarios:sel.horarios||[]}:null); },[sel&&sel.id,sel&&sel.status]);
+  const sujo=ed&&sel&&JSON.stringify({l:ed.linhas,h:ed.horarios})!==JSON.stringify({l:sel.linhas||[],h:sel.horarios||[]});
+  const salvar=async()=>{ await db.collection("prod_layout_revs").doc(sel.id).set({linhas:ed.linhas,horarios:ed.horarios,atualizadoEm:agoraISO(),atualizadoPor:quem(usuario)},{merge:true}); notify("Rascunho salvo ✓"); };
+  const novaRev=async()=>{ const base=vig||revs[0]; const id=uid(); const n=revs.length?Math.max(...revs.map(r=>r.numero))+1:0;
+    await db.collection("prod_layout_revs").doc(id).set({layoutId:lay.id,numero:n,status:"rascunho",linhas:JSON.parse(JSON.stringify((base&&base.linhas)||[])),horarios:JSON.parse(JSON.stringify((base&&base.horarios)||horariosPlanilha())),criadoEm:agoraISO(),criadoPor:quem(usuario)});
+    setSelId(id); notify(`Rev ${rev2(n)} aberta como rascunho`); };
+  const publicar=async()=>{ if(sujo) await salvar(); const ag=agoraISO(); const b=db.batch();
+    b.set(db.collection("prod_layout_revs").doc(sel.id),{status:"vigente",motivo:pub.motivo.trim(),vigenteDesde:pub.data,publicadoEm:ag,publicadoPor:quem(usuario),linhas:ed.linhas,horarios:ed.horarios},{merge:true});
+    if(vig) b.set(db.collection("prod_layout_revs").doc(vig.id),{status:"obsoleta",obsoletaEm:ag},{merge:true});
+    b.set(db.collection("prod_layouts").doc(lay.id),{revVigenteId:sel.id,revVigenteNum:sel.numero,atualizadoEm:ag},{merge:true});
+    await b.commit(); setPub(null); notify(`Rev ${rev2(sel.numero)} publicada ✓`); };
+  const excluirRasc=async()=>{ if(!window.confirm("Excluir este rascunho?")) return; await db.collection("prod_layout_revs").doc(sel.id).delete(); setSelId((vig||{}).id); };
+  const salvarDados=async()=>{ await db.collection("prod_layouts").doc(lay.id).set({codigo:dados.codigo.trim(),nome:dados.nome.trim(),descricao:dados.descricao||""},{merge:true}); setDados(null); notify("Dados salvos ✓"); };
+  const mud=sel&&sel.status==="rascunho"&&ed?diffRevs(vig,{linhas:ed.linhas,horarios:ed.horarios}):[];
+  const r=ed||sel;
+  return <div>
+    <button onClick={voltar} className="text-sm text-brand hover:underline mb-3">← Layouts</button>
+    <Titulo t={<span>{lay.codigo&&<span className="font-mono text-slate-400 text-lg mr-2">{lay.codigo}</span>}{lay.nome}</span>} sub={vig?`Revisão vigente: Rev ${rev2(vig.numero)} · desde ${brData(vig.vigenteDesde||vig.publicadoEm)}`:"Sem revisão vigente ainda: publique a primeira revisão para usar na distribuição."}>
+      {pode&&<Btn tipo="sec" onClick={()=>setDados({codigo:lay.codigo||"",nome:lay.nome||"",descricao:lay.descricao||""})}>Dados do layout</Btn>}
+      {sel&&<Btn tipo="sec" onClick={()=>imprimirLayout(lay,sel)}><IcImp/>Imprimir</Btn>}
+      {pode&&!rasc&&<Btn onClick={novaRev}>+ Nova revisão</Btn>}</Titulo>
+    <div className="flex flex-col lg:flex-row gap-5">
+      <aside className="lg:w-64 shrink-0 space-y-1.5"><div className="text-xs font-semibold uppercase tracking-wide text-slate-500 mb-1">Revisões</div>
+        {revs.map(x=><button key={x.id} onClick={()=>setSelId(x.id)} className={"w-full text-left rounded-xl border px-3 py-2 "+(sel&&sel.id===x.id?"border-brand bg-indigo-50":"border-slate-200 bg-white hover:bg-slate-50")}>
+          <div className="flex items-center gap-2"><b className="text-sm">Rev {rev2(x.numero)}</b><Chip cls={ST_REV[x.status][1]}>{ST_REV[x.status][0]}</Chip></div>
+          <div className="text-xs text-slate-500 mt-0.5">{x.status==="rascunho"?`criada ${brData(x.criadoEm)}`:`publicada ${brData(x.publicadoEm)}`}</div>
+          {x.motivo&&<div className="text-xs text-slate-600 mt-0.5 line-clamp-2">{x.motivo}</div>}</button>)}
+        {!revs.length&&<p className="text-sm text-slate-500">Nenhuma revisão.</p>}</aside>
+      <div className="flex-1 min-w-0 space-y-4">
+        {!sel?<Card><Vazio>Crie a primeira revisão para cadastrar as linhas, os postos e os horários.</Vazio></Card>:<>
+          <div className="flex flex-wrap items-center gap-2"><h2 className="text-lg font-bold">Rev {rev2(sel.numero)}</h2><Chip cls={ST_REV[sel.status][1]}>{ST_REV[sel.status][0]}</Chip>
+            <span className="text-sm text-slate-500">{(r.linhas||[]).length} linhas · {totPostos(r)} postos · {totVagas(r)} vagas · {(r.horarios||[]).length} horários</span>
+            {sel.status==="rascunho"&&pode&&<div className="ml-auto flex gap-2"><Btn tipo="perigo" onClick={excluirRasc}>Excluir rascunho</Btn><Btn tipo="sec" disabled={!sujo} onClick={salvar}>{sujo?"Salvar rascunho":"Salvo"}</Btn><Btn tipo="ok" onClick={()=>setPub({motivo:"",data:hojeISO()})}>Publicar Rev {rev2(sel.numero)}</Btn></div>}</div>
+          {sel.status==="rascunho"&&vig&&<div className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm"><b className="text-amber-900">O que muda em relação à Rev {rev2(vig.numero)}:</b>
+            {mud.length?<ul className="mt-1 space-y-0.5">{mud.map(([t,x],k)=><li key={k} className={t==="+"?"text-emerald-700":t==="-"?"text-red-700":"text-slate-700"}>{t==="+"?"＋ ":t==="-"?"－ ":"～ "}{x}</li>)}</ul>:<span className="text-slate-600"> nada ainda.</span>}</div>}
+          {sel.status==="rascunho"&&pode?<EditorLayout rev={ed||{linhas:[],horarios:[]}} setRev={x=>setEd({linhas:x.linhas,horarios:x.horarios})}/>:<VisaoLayout rev={sel}/>}
+          {sel.status!=="rascunho"&&sel.publicadoPor&&<p className="text-xs text-slate-400">Publicada por {sel.publicadoPor} em {brData(sel.publicadoEm)}.{sel.status==="obsoleta"&&sel.obsoletaEm?` Substituída em ${brData(sel.obsoletaEm)}.`:""}</p>}</>}
+      </div></div>
+    {pub&&<Modal titulo={`Publicar Rev ${rev2(sel.numero)}`} onClose={()=>setPub(null)} rodape={<><Btn tipo="sec" onClick={()=>setPub(null)}>Cancelar</Btn><Btn tipo="ok" disabled={vig&&!pub.motivo.trim()} onClick={publicar}>Publicar</Btn></>}>
+      <p className="text-sm text-slate-600">{vig?`A Rev ${rev2(vig.numero)} passa a ser obsoleta. As distribuições já feitas continuam com a revisão em que foram montadas.`:"Esta é a primeira revisão do layout."}</p>
+      <Campo rot="Vigente a partir de"><input type="date" value={pub.data} onChange={e=>setPub({...pub,data:e.target.value})} className={inp}/></Campo>
+      <Campo rot={vig?"Motivo da revisão *":"Observação"}><textarea rows="3" value={pub.motivo} onChange={e=>setPub({...pub,motivo:e.target.value})} placeholder={vig?"Ex.: nova esteira na Linha Pastilha; Tampagem passou para 2 vagas":"Ex.: layout inicial, conforme a planilha de distribuição"} className={inp+" h-auto py-2"}/></Campo></Modal>}
+    {dados&&<Modal titulo="Dados do layout" onClose={()=>setDados(null)} rodape={<><Btn tipo="sec" onClick={()=>setDados(null)}>Cancelar</Btn><Btn disabled={!dados.nome.trim()} onClick={salvarDados}>Salvar</Btn></>}>
+      <div className="grid grid-cols-3 gap-3"><Campo rot="Código"><input value={dados.codigo} onChange={e=>setDados({...dados,codigo:e.target.value})} className={inp}/></Campo><Campo rot="Nome *" className="col-span-2"><input value={dados.nome} onChange={e=>setDados({...dados,nome:e.target.value})} className={inp}/></Campo></div>
+      <Campo rot="Descrição"><textarea rows="2" value={dados.descricao} onChange={e=>setDados({...dados,descricao:e.target.value})} className={inp+" h-auto py-2"}/></Campo></Modal>}
+  </div>;
+}
+
+function TelaLayouts({D,pode,db,usuario,notify}){
+  const [abertoId,setAbertoId]=useState(null), [novo,setNovo]=useState(null);
+  const aberto=D.layouts.find(l=>l.id===abertoId);
+  if(aberto) return <LayoutDetalhe lay={aberto} D={D} pode={pode} db={db} usuario={usuario} notify={notify} voltar={()=>setAbertoId(null)}/>;
+  const criar=async()=>{ const id=uid(), rid=uid(), ag=agoraISO();
+    const b=db.batch(); b.set(db.collection("prod_layouts").doc(id),{codigo:novo.codigo.trim(),nome:novo.nome.trim(),ativo:true,criadoEm:ag,criadoPor:quem(usuario)});
+    b.set(db.collection("prod_layout_revs").doc(rid),{layoutId:id,numero:0,status:"rascunho",linhas:novo.base==="planilha"?linhasPlanilha():[],horarios:horariosPlanilha(),criadoEm:ag,criadoPor:quem(usuario)});
+    await b.commit(); setNovo(null); setAbertoId(id); notify("Layout criado: revise e publique a Rev 00"); };
+  const lays=[...D.layouts].sort((a,b)=>String(a.codigo||a.nome).localeCompare(String(b.codigo||b.nome),"pt-BR"));
+  return <div>
+    <Titulo t="Layouts de produção" sub="As linhas, os postos de trabalho e a grade de horários de onde sai a distribuição. Cada mudança vira uma nova revisão.">
+      {pode&&<Btn onClick={()=>setNovo({codigo:"LAY-"+String(D.layouts.length+1).padStart(3,"0"),nome:D.layouts.length?"":"Layout da fábrica",base:D.layouts.length?"branco":"planilha"})}>+ Novo layout</Btn>}</Titulo>
+    {!lays.length?<Card><Vazio>Nenhum layout cadastrado ainda.{pode&&" Crie o primeiro a partir da planilha de distribuição que vocês usam hoje."}</Vazio></Card>:
+    <div className="grid md:grid-cols-2 gap-4">{lays.map(l=>{ const rs=D.revs.filter(r=>r.layoutId===l.id); const v=rs.find(r=>r.status==="vigente"), ra=rs.find(r=>r.status==="rascunho");
+      return <button key={l.id} onClick={()=>setAbertoId(l.id)} className="text-left bg-white border border-slate-200 rounded-2xl p-5 hover:border-brand hover:shadow-sm">
+        <div className="flex items-center gap-2"><span className="font-mono text-xs text-slate-400">{l.codigo}</span>{v?<Chip cls="bg-emerald-100 text-emerald-800">Rev {rev2(v.numero)} vigente</Chip>:<Chip cls="bg-amber-100 text-amber-800">Sem revisão vigente</Chip>}{ra&&<Chip cls="bg-amber-100 text-amber-800">Rev {rev2(ra.numero)} em rascunho</Chip>}</div>
+        <div className="text-lg font-bold mt-1">{l.nome}</div>
+        {v&&<><div className="text-sm text-slate-500 mt-0.5">{v.linhas.length} linhas · {totPostos(v)} postos · {totVagas(v)} vagas</div>
+          <div className="flex flex-wrap gap-1.5 mt-3">{v.linhas.map(x=><span key={x.id} className="text-xs text-white px-2 py-0.5 rounded-md" style={{background:x.cor}}>{x.nome}</span>)}</div></>}</button>; })}</div>}
+    {novo&&<Modal titulo="Novo layout" onClose={()=>setNovo(null)} rodape={<><Btn tipo="sec" onClick={()=>setNovo(null)}>Cancelar</Btn><Btn disabled={!novo.nome.trim()} onClick={criar}>Criar</Btn></>}>
+      <div className="grid grid-cols-3 gap-3"><Campo rot="Código"><input value={novo.codigo} onChange={e=>setNovo({...novo,codigo:e.target.value})} className={inp}/></Campo><Campo rot="Nome *" className="col-span-2"><input value={novo.nome} onChange={e=>setNovo({...novo,nome:e.target.value})} className={inp}/></Campo></div>
+      <div className="space-y-2">{[["planilha","Começar pela planilha atual","5 linhas (Apoio, Gel, Pastilha, Pedra, Líquidos), os postos e os horários da aba de 25/05"],["branco","Começar em branco","Você cadastra linhas e postos do zero"]].map(([k,t,d])=>
+        <label key={k} className={"flex gap-3 rounded-xl border p-3 cursor-pointer "+(novo.base===k?"border-brand bg-indigo-50":"border-slate-200")}><input type="radio" checked={novo.base===k} onChange={()=>setNovo({...novo,base:k})}/><span><b className="text-sm">{t}</b><span className="block text-xs text-slate-500">{d}</span></span></label>)}</div>
+      <p className="text-xs text-slate-500">O layout nasce como rascunho da Rev 00. Revise e publique para usar na distribuição.</p></Modal>}
+  </div>;
+}
+
+function imprimirLayout(lay,rev){
+  const corpo=`<div class="band"><b>${_esc((lay.codigo?lay.codigo+" · ":"")+lay.nome)}</b><span>LAYOUT DE PRODUÇÃO · REV ${rev2(rev.numero)}${rev.status!=="vigente"?" ("+ST_REV[rev.status][0].toUpperCase()+")":""}</span></div>
+    <div class="cols">${(rev.linhas||[]).map(l=>`<div class="lin"><div class="lt" style="background:${l.cor}">${_esc(l.nome)}</div><table>${(l.postos||[]).map((p,i)=>`<tr><td class="n">${i+1}</td><td>${_esc(p.nome)}</td><td class="v">${p.vagas}</td></tr>`).join("")}</table></div>`).join("")}</div>
+    <p class="h"><b>Horários:</b> ${(rev.horarios||[]).map(h=>h.ini+"–"+h.fim).join(" · ")}</p>
+    <p class="h">${rev.publicadoEm?`Publicada em ${brData(rev.publicadoEm)} por ${_esc(rev.publicadoPor||"")}`:""}${rev.motivo?` · Motivo: ${_esc(rev.motivo)}`:""}</p>`;
+  abrirImpressao(`Layout ${lay.nome} Rev ${rev2(rev.numero)}`,corpo,`.cols{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}.lin{border:1px solid #cbd5e1;border-radius:6px;overflow:hidden;break-inside:avoid}.lt{color:#fff;font-weight:700;padding:5px 8px;font-size:11px}.lin table{width:100%;border-collapse:collapse}.lin td{border-top:1px solid #e2e8f0;padding:3px 6px;font-size:10px}.lin td.n{width:16px;color:#94a3b8}.lin td.v{width:20px;text-align:center;font-weight:700}.h{font-size:10px;color:#475569;margin:8px 0 0}`,false);
+}
+function abrirImpressao(titulo,corpo,css,paisagem){
+  const w=window.open("","_blank"); if(!w){ alert("Permita pop-ups para imprimir."); return; }
+  w.document.write(`<!DOCTYPE html><html lang="pt-BR"><head><meta charset="utf-8"><title>${_esc(titulo)}</title><link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;600;700&display=swap" rel="stylesheet"><style>
+    @page{size:A4 ${paisagem?"landscape":"portrait"};margin:8mm}*{box-sizing:border-box;-webkit-print-color-adjust:exact;print-color-adjust:exact}body{font-family:"DM Sans",Arial,sans-serif;color:#0f172a;margin:0}
+    .band{display:flex;justify-content:space-between;align-items:center;background:#0f172a;color:#fff;padding:7px 12px;border-radius:4px;margin-bottom:8px;font-size:12px}.band span{font-size:11px;letter-spacing:.04em}
+    .rod{font-size:9px;color:#64748b;text-align:right;margin-top:6px}${css}</style></head><body>${corpo}<div class="rod">Braskim One · Produção · impresso em ${new Date().toLocaleString("pt-BR",{dateStyle:"short",timeStyle:"short"})}</div>
+    <script>setTimeout(function(){window.print()},500)<\/script></body></html>`);
+  w.document.close();
+}
+
+// =====================================================================
+// EQUIPE (quem entra na distribuição)
+// =====================================================================
+function TelaEquipe({D,pode,db,notify}){
+  const [q,setQ]=useState(""), [so,setSo]=useState("dist");
+  const hj=hojeISO();
+  const lista=D.colab.filter(c=>c.status!=="DESLIGADO").filter(c=>so==="todos"||(so==="dist"?entraNaDistrib(c,D.equipe):!entraNaDistrib(c,D.equipe))).filter(c=>!q||norm(c.nome+" "+c.setor+" "+c.cargo).includes(norm(q))).sort((a,b)=>String(a.nome).localeCompare(String(b.nome),"pt-BR"));
+  const gravar=async(id,o)=>{ try{ await db.collection("prod_equipe").doc(id).set(o,{merge:true}); }catch(e){ notify("Erro ao salvar: "+String(e.message||e).slice(0,80)); } };
+  const nDist=D.colab.filter(c=>c.status!=="DESLIGADO"&&entraNaDistrib(c,D.equipe)).length;
+  return <div>
+    <Titulo t="Equipe da produção" sub="Colaboradores ativos do cadastro do RH. Marque quem entra na distribuição e, se quiser, o apelido que aparece na grade e uma etiqueta (ex.: L-E, L-D)."/>
+    <div className="flex flex-wrap items-center gap-2 mb-3">
+      <div className="flex rounded-lg border border-slate-200 bg-white p-0.5">{[["dist",`Na distribuição (${nDist})`],["fora","Fora da distribuição"],["todos","Todos"]].map(([k,r])=><button key={k} onClick={()=>setSo(k)} className={"px-3 py-1.5 text-sm rounded-md "+(so===k?"bg-brand text-white font-medium":"text-slate-600 hover:bg-slate-50")}>{r}</button>)}</div>
+      <input value={q} onChange={e=>setQ(e.target.value)} placeholder="Buscar nome, setor ou cargo…" className={inp+" max-w-xs"}/>
+      <span className="ml-auto text-xs text-slate-500">Lista do RH atualizada em {D.colabEm?new Date(D.colabEm).toLocaleString("pt-BR",{dateStyle:"short",timeStyle:"short"}):"—"}</span></div>
+    {!D.colab.length&&<div className="mb-3 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">A lista de colaboradores ainda não chegou do RH. Ela é atualizada quando alguém do RH (ou a administradora) abre o app de Recursos Humanos ou este módulo.</div>}
+    <div className="bg-white border border-slate-200 rounded-2xl overflow-x-auto"><table className="w-full text-sm">
+      <thead><tr className="text-left text-xs uppercase tracking-wide text-slate-500 border-b border-slate-200">{["Distribuição","Nome","Setor · cargo","Situação","Apelido na grade","Etiqueta"].map(h=><th key={h} className="px-3 py-2.5 font-semibold">{h}</th>)}</tr></thead>
+      <tbody>{lista.map(c=>{ const e=D.equipe[c.id]||{}; const dist=entraNaDistrib(c,D.equipe); const au=ausenciaRH(c,hj); const prox=(c.ausencias||[]).find(a=>a.inicio>hj);
+        return <tr key={c.id} className="border-b border-slate-100 last:border-0">
+          <td className="px-3 py-2"><button disabled={!pode} onClick={()=>gravar(c.id,{ativo:!dist})} className={"w-11 h-6 rounded-full relative transition "+(dist?"bg-emerald-500":"bg-slate-300")} aria-label="Entra na distribuição"><span className={"absolute top-0.5 w-5 h-5 rounded-full bg-white shadow transition-all "+(dist?"left-[22px]":"left-0.5")}/></button></td>
+          <td className="px-3 py-2 font-medium">{c.nome}</td><td className="px-3 py-2 text-slate-600">{c.setor||"—"}<span className="text-slate-400"> · {c.cargo||"—"}</span></td>
+          <td className="px-3 py-2">{au?<Chip cls={au.tipo==="ferias"?"bg-sky-100 text-sky-800":"bg-slate-200 text-slate-700"}>{au.tipo==="ferias"?"Férias":"Afastado"}{au.ate&&au.ate<"9999"?` até ${brDiaMes(au.ate)}`:""}</Chip>:c.status==="EM_ADMISSAO"?<Chip cls="bg-indigo-100 text-indigo-800">Em admissão</Chip>:<Chip cls="bg-emerald-50 text-emerald-700">Ativo</Chip>}
+            {prox&&!au&&<div className="text-[11px] text-slate-500 mt-0.5">{prox.tipo==="ferias"?"Férias":"Ausência"} a partir de {brDiaMes(prox.inicio)}</div>}</td>
+          <td className="px-3 py-2"><input disabled={!pode} defaultValue={e.apelido||""} placeholder={nomeCurto(c.nome).toUpperCase()} onBlur={ev=>{ if(ev.target.value!==(e.apelido||"")) gravar(c.id,{apelido:ev.target.value.trim().toUpperCase()}); }} className="h-8 px-2 w-40 rounded-md border border-slate-300 text-sm uppercase"/></td>
+          <td className="px-3 py-2"><input disabled={!pode} defaultValue={e.etiqueta||""} placeholder="ex.: L-E" onBlur={ev=>{ if(ev.target.value!==(e.etiqueta||"")) gravar(c.id,{etiqueta:ev.target.value.trim().toUpperCase()}); }} className="h-8 px-2 w-24 rounded-md border border-slate-300 text-sm uppercase"/></td></tr>; })}
+        {!lista.length&&<tr><td colSpan="6"><Vazio>Ninguém nesta lista.</Vazio></td></tr>}</tbody></table></div>
+    <p className="text-xs text-slate-500 mt-2">Sem marcação, entra na distribuição quem é do setor Produção no cadastro do RH.</p>
+  </div>;
+}
+
+// =====================================================================
+// DISTRIBUIÇÃO DO DIA
+// =====================================================================
+const novaDistrib=(data,lay,revId)=>({data,layoutId:lay.id,revId,celulas:{},marcas:{},freelas:[],ausentes:{},almoco:{},obs:"",rev:-1,publicado:false,revisoes:[]});
+const rkey=(postoId,v)=>postoId+"~"+v;
+
+function TelaDistrib({D,pode,db,usuario,notify}){
+  const lays=D.layouts.filter(l=>l.ativo!==false&&l.revVigenteId);
+  const [layId,setLayId]=useState(()=>{ try{ return localStorage.getItem("prod_lay")||""; }catch(e){ return ""; } });
+  const lay=lays.find(l=>l.id===layId)||lays[0];
+  const [data,setData]=useState(hojeISO());
+  const docId=lay?lay.id+"_"+data:"";
+  const [w,setW]=useState(null), [estado,setEstado]=useState("carregando"); // carregando | salvo | salvando | sujo | erro
+  const sujoRef=useRef(false), tRef=useRef(null);
+  const [dias,setDias]=useState([]);
+  useEffect(()=>{ if(!lay) return; return db.collection("prod_distrib").where("layoutId","==",lay.id).onSnapshot(s=>setDias(s.docs.map(x=>({id:x.id,data:x.data().data,rev:x.data().rev,publicado:x.data().publicado,n:Object.keys(x.data().celulas||{}).length})).sort((a,b)=>b.data.localeCompare(a.data))),()=>{}); },[lay&&lay.id]);
+  useEffect(()=>{ if(!lay) return; setW(null); setEstado("carregando"); sujoRef.current=false;
+    return db.collection("prod_distrib").doc(docId).onSnapshot(s=>{ if(sujoRef.current) return; if(s.metadata&&s.metadata.hasPendingWrites) return;
+      setW(s.exists?{...novaDistrib(data,lay,lay.revVigenteId),...s.data()}:null); setEstado(s.exists?"salvo":"novo"); },e=>{ setEstado("erro"); notify("Sem permissão para ler a distribuição"); }); },[docId]);
+  // grava sozinho 1 s depois da última mudança
+  const mudar=f=>{ if(!pode) return; setW(x=>{ const base=x||novaDistrib(data,lay,lay.revVigenteId); const n=typeof f==="function"?f(base):{...base,...f}; return {...n,publicado:false}; });
+    sujoRef.current=true; setEstado("sujo"); clearTimeout(tRef.current); tRef.current=setTimeout(()=>gravarJa(),900); };
+  const wRef=useRef(null); wRef.current=w;
+  const gravarJa=async()=>{ const x=wRef.current; if(!x) return; setEstado("salvando");
+    try{ await db.collection("prod_distrib").doc(docId).set({...x,atualizadoEm:agoraISO(),atualizadoPor:quem(usuario)}); sujoRef.current=false; setEstado("salvo"); }catch(e){ setEstado("erro"); notify("Erro ao salvar: "+String(e.message||e).slice(0,80)); } };
+  useEffect(()=>()=>{ if(sujoRef.current){ clearTimeout(tRef.current); gravarJa(); } },[docId]);
+
+  const revVig=lay&&D.revs.find(r=>r.id===lay.revVigenteId);
+  const rev=(w&&D.revs.find(r=>r.id===w.revId))||revVig;
+  const [tool,setTool]=useState(null), [hover,setHover]=useState(null), [menuP,setMenuP]=useState(null), [modal,setModal]=useState(null), [fl,setFl]=useState("");
+  const arr=useRef(null);
+  useEffect(()=>{ const up=()=>{ arr.current=null; }; const esc=e=>{ if(e.key==="Escape") setTool(null); }; window.addEventListener("mouseup",up); window.addEventListener("keydown",esc); return ()=>{ window.removeEventListener("mouseup",up); window.removeEventListener("keydown",esc); }; },[]);
+
+  // ---------- pessoas do dia ----------
+  const P=useMemo(()=>{ const W=w||{freelas:[],ausentes:{},almoco:{}}; const lst=[];
+    D.colab.filter(c=>c.status!=="DESLIGADO"&&entraNaDistrib(c,D.equipe)).forEach(c=>{ const e=D.equipe[c.id]||{}; lst.push({key:"p:"+c.id,id:c.id,nome:c.nome,curto:(e.apelido||nomeCurto(c.nome)).toUpperCase(),etiqueta:e.etiqueta||"",setor:c.setor}); });
+    lst.sort((a,b)=>a.curto.localeCompare(b.curto,"pt-BR"));
+    (W.freelas||[]).forEach(f=>lst.push({key:"f:"+f.id,nome:f.nome+" (freelance)",curto:"FL "+String(f.nome).toUpperCase(),freela:true}));
+    const m={}; lst.forEach((p,i)=>{ p.cor=p.freela?COR_FL:COR_P[i%COR_P.length];
+      const c=p.id&&D.colab.find(x=>x.id===p.id); const auto=c&&ausenciaRH(c,data); const man=(W.ausentes||{})[p.key];
+      p.aus=man?{...man,auto:false}:(auto&&!auto.parcial?auto:null); p.ausParcial=auto&&auto.parcial?auto:null; p.alm=(W.almoco||{})[p.key]||""; m[p.key]=p; });
+    // quem já está na grade e saiu da equipe (ex.: desligado) continua aparecendo
+    Object.values((W.celulas)||{}).forEach(sl=>Object.values(sl).forEach(k=>{ if(!m[k]){ const c=D.colab.find(x=>"p:"+x.id===k); m[k]={key:k,nome:c?c.nome:"(removido)",curto:c?nomeCurto(c.nome).toUpperCase():"?",cor:["#e2e8f0","#334155"],fora:true}; } }));
+    return m; },[D.colab,D.equipe,w&&w.freelas,w&&w.ausentes,w&&w.almoco,w&&w.celulas,data]);
+
+  // ---------- contagens ----------
+  const hs=(rev&&rev.horarios)||[];
+  const stats=useMemo(()=>{ const cont={}, porSlot={}, conflito=new Set(); const C=(w&&w.celulas)||{};
+    Object.entries(C).forEach(([rk,sl])=>Object.entries(sl).forEach(([h,k])=>{ if(!k) return; cont[k]=(cont[k]||0)+1; const s=(porSlot[h]=porSlot[h]||{}); (s[k]=s[k]||[]).push(rk); }));
+    Object.entries(porSlot).forEach(([h,s])=>Object.entries(s).forEach(([k,rks])=>{ if(rks.length>1) rks.forEach(rk=>conflito.add(rk+"|"+h)); }));
+    const total={}; hs.forEach(h=>{ total[h.id]=Object.keys(porSlot[h.id]||{}).length; });
+    return {cont,conflito,total}; },[w&&w.celulas,hs]);
+  const pessoas=Object.values(P).filter(p=>!p.fora);
+  const presentes=pessoas.filter(p=>!p.aus);
+  const semArea=presentes.filter(p=>!stats.cont[p.key]);
+  const ausentesNaGrade=pessoas.filter(p=>p.aus&&stats.cont[p.key]);
+  const nConf=new Set([...stats.conflito].map(x=>x.split("|")[1])).size;
+
+  // ---------- pintura ----------
+  const aplicar=(rk,h)=>{ if(!pode||!tool) return; const mk=rk+"|"+h;
+    mudar(x=>{ const C={...(x.celulas||{})}, M={...(x.marcas||{})};
+      if(tool.t==="p"){ C[rk]={...(C[rk]||{}),[h]:tool.key}; }
+      else if(tool.t==="b"){ if(C[rk]){ const o={...C[rk]}; delete o[h]; if(Object.keys(o).length) C[rk]=o; else delete C[rk]; } delete M[mk]; }
+      else if(tool.t==="m"){ if(arr.current==null) arr.current=M[mk]===tool.m?"tirar":"por"; if(arr.current==="tirar") delete M[mk]; else M[mk]=tool.m; }
+      return {...x,celulas:C,marcas:M}; }); };
+  const down=(rk,h,ev)=>{ ev.preventDefault(); if(!tool){ const k=(((w||{}).celulas||{})[rk]||{})[h]; if(k){ setTool({t:"p",key:k}); notify("Pincel: "+(P[k]?P[k].curto:"")+" · clique nas células para colocar"); } else notify("Escolha uma pessoa no painel (ou clique numa célula preenchida) para começar"); return; }
+    arr.current=tool.t==="m"?null:"x"; aplicar(rk,h); };
+  const enter=(rk,h)=>{ if(arr.current!=null) aplicar(rk,h); };
+  const linhaToda=rk=>{ if(!pode||!tool||tool.t==="m") return; hs.forEach(h=>aplicar(rk,h.id)); };
+
+  // ---------- ações ----------
+  const criarDia=()=>{ mudar(()=>novaDistrib(data,lay,lay.revVigenteId)); };
+  const addFreela=()=>{ const n=fl.trim(); if(!n) return; const id=uid(); mudar(x=>({...x,freelas:[...(x.freelas||[]),{id,nome:n}]})); setFl(""); setTool({t:"p",key:"f:"+id}); };
+  const tirarFreela=f=>{ if(!window.confirm(`Tirar ${f.nome} e limpar as células dele(a)?`)) return; const k="f:"+f.id;
+    mudar(x=>{ const C={}; Object.entries(x.celulas||{}).forEach(([rk,sl])=>{ const o={}; Object.entries(sl).forEach(([h,v])=>{ if(v!==k) o[h]=v; }); if(Object.keys(o).length) C[rk]=o; }); return {...x,celulas:C,freelas:(x.freelas||[]).filter(y=>y.id!==f.id)}; }); if(tool&&tool.key===k) setTool(null); };
+  const limparPessoa=k=>mudar(x=>{ const C={}; Object.entries(x.celulas||{}).forEach(([rk,sl])=>{ const o={}; Object.entries(sl).forEach(([h,v])=>{ if(v!==k) o[h]=v; }); if(Object.keys(o).length) C[rk]=o; }); return {...x,celulas:C}; });
+  const copiarDe=async(orig)=>{ const s=await db.collection("prod_distrib").doc(lay.id+"_"+orig).get(); if(!s.exists){ notify("Esse dia não tem distribuição"); return; } const o=s.data();
+    let C=o.celulas||{}; if(!modal.freelas){ C={}; Object.entries(o.celulas||{}).forEach(([rk,sl])=>{ const q={}; Object.entries(sl).forEach(([h,v])=>{ if(!String(v).startsWith("f:")) q[h]=v; }); if(Object.keys(q).length) C[rk]=q; }); }
+    mudar(x=>({...x,revId:o.revId||x.revId,celulas:C,marcas:o.marcas||{},freelas:modal.freelas?(o.freelas||[]):[],almoco:o.almoco||{}}));
+    setModal(null); notify(`Copiado de ${brData(orig)} ✓`); };
+  const aplicarPadrao=p=>{ mudar(x=>({...x,revId:p.revId||x.revId,celulas:p.celulas||{},marcas:p.marcas||{},freelas:p.freelas||[],almoco:p.almoco||{}})); setModal(null); notify(`Padrão "${p.nome}" aplicado ✓`); };
+  const salvarPadrao=async nome=>{ const ag=agoraISO(); await db.collection("prod_padroes").add({nome,layoutId:lay.id,revId:w.revId,celulas:w.celulas||{},marcas:w.marcas||{},freelas:w.freelas||[],almoco:w.almoco||{},criadoEm:ag,criadoPor:quem(usuario)}); setModal(null); notify(`Padrão "${nome}" salvo ✓`); };
+  const publicar=async motivo=>{ const n=(w.rev==null?-1:w.rev)+1, ag=agoraISO(); const reg={numero:n,em:ag,por:quem(usuario),motivo:motivo||""};
+    const x={...w,rev:n,publicado:true,revisoes:[...(w.revisoes||[]),reg]}; setW(x); wRef.current=x; clearTimeout(tRef.current);
+    await gravarJa(); await db.collection("prod_distrib_hist").doc(docId+"_r"+n).set({distribId:docId,data,layoutId:lay.id,revId:w.revId,numero:n,celulas:w.celulas||{},marcas:w.marcas||{},freelas:w.freelas||[],ausentes:w.ausentes||{},almoco:w.almoco||{},obs:w.obs||"",...reg});
+    setModal(null); notify(`Distribuição publicada · Revisão ${rev2(n)} ✓`); };
+  const atualizarLayout=()=>{ mudar(x=>{ const ok=new Set(); (revVig.linhas||[]).forEach(l=>(l.postos||[]).forEach(p=>{ for(let v=1;v<=p.vagas;v++) ok.add(rkey(p.id,v)); })); const hok=new Set((revVig.horarios||[]).map(h=>h.id));
+    const C={}; Object.entries(x.celulas||{}).forEach(([rk,sl])=>{ if(!ok.has(rk)) return; const o={}; Object.entries(sl).forEach(([h,v])=>{ if(hok.has(h)) o[h]=v; }); if(Object.keys(o).length) C[rk]=o; });
+    return {...x,revId:revVig.id,celulas:C}; }); notify(`Distribuição passou para a Rev ${rev2(revVig.numero)} do layout`); };
+
+  if(!lays.length) return <div><Titulo t="Distribuição"/><Card><Vazio>Para montar a distribuição, cadastre e publique um layout em <b>Layouts</b>.</Vazio></Card></div>;
+  const st=!w?["Sem distribuição","bg-slate-100 text-slate-600"]:w.publicado?[`Publicada · Revisão ${rev2(w.rev)}`,"bg-emerald-100 text-emerald-800"]:w.rev>=0?[`Alterada após a Revisão ${rev2(w.rev)}`,"bg-amber-100 text-amber-800"]:["Rascunho","bg-amber-100 text-amber-800"];
+  const corCel=k=>{ const p=P[k]; return p?p.cor:["#e2e8f0","#334155"]; };
+  const toolNome=!tool?"":tool.t==="p"?(P[tool.key]?P[tool.key].curto:""):tool.t==="b"?"Borracha":MARCAS[tool.m][0];
+
+  return <div className="space-y-4">
+    {/* cabeçalho */}
+    <div className="flex flex-wrap items-center gap-3">
+      <h1 className="text-[26px] font-bold tracking-tight mr-2">Distribuição</h1>
+      <div className="flex items-center bg-white border border-slate-200 rounded-xl">
+        <button onClick={()=>setData(somaDias(data,-1))} className="w-9 h-10 flex items-center justify-center text-slate-500 hover:text-navy" aria-label="Dia anterior"><IcEsq/></button>
+        <input type="date" value={data} onChange={e=>e.target.value&&setData(e.target.value)} className="h-10 px-1 text-sm font-semibold bg-transparent"/>
+        <button onClick={()=>setData(somaDias(data,1))} className="w-9 h-10 flex items-center justify-center text-slate-500 hover:text-navy" aria-label="Próximo dia"><IcDir/></button></div>
+      <span className="text-sm font-semibold text-slate-600">{diaSemana(data)}</span>
+      {data!==hojeISO()&&<button onClick={()=>setData(hojeISO())} className="text-sm text-brand hover:underline">Hoje</button>}
+      {lays.length>1&&<select value={lay.id} onChange={e=>{ setLayId(e.target.value); try{ localStorage.setItem("prod_lay",e.target.value); }catch(_){} }} className={inp+" w-auto"}>{lays.map(l=><option key={l.id} value={l.id}>{l.codigo} · {l.nome}</option>)}</select>}
+      <Chip cls={st[1]}>{st[0]}</Chip>
+      {rev&&<span className="text-xs text-slate-500">Layout {lay.codigo} · Rev {rev2(rev.numero)}</span>}
+      <span className="text-xs text-slate-400">{estado==="salvando"?"salvando…":estado==="sujo"?"alterações não salvas":estado==="salvo"?"salvo":estado==="erro"?"erro ao salvar":""}</span>
+      {w&&<div className="ml-auto flex flex-wrap gap-2">
+        {pode&&<Btn tipo="sec" onClick={()=>setModal({t:"copiar",data:(dias.find(d=>d.data<data)||{}).data||somaDias(data,-1),freelas:false})}>Copiar de outro dia</Btn>}
+        {pode&&<Btn tipo="sec" onClick={()=>setModal({t:"padroes"})}>Padrões</Btn>}
+        <Btn tipo="sec" onClick={()=>imprimirDistrib({lay,rev,w,P,stats,data,semArea,presentes})}><IcImp/>Imprimir</Btn>
+        {pode&&<Btn tipo="ok" disabled={w.publicado} onClick={()=>setModal({t:"publicar",motivo:""})}>{w.rev>=0?`Publicar Revisão ${rev2(w.rev+1)}`:"Publicar Revisão 00"}</Btn>}</div>}</div>
+
+    {estado==="carregando"?<p className="text-slate-500">Carregando…</p>:!w?
+      <Card><div className="py-6 text-center space-y-3"><p className="text-slate-600">Ainda não há distribuição para <b>{diaSemana(data).toLowerCase()}, {brData(data)}</b>.</p>
+        {pode&&<div className="flex flex-wrap justify-center gap-2"><Btn onClick={criarDia}>Começar em branco</Btn>
+          {dias.length>0&&<Btn tipo="sec" onClick={()=>{ criarDia(); setModal({t:"copiar",data:(dias.find(d=>d.data<data)||dias[0]).data,freelas:false}); }}>Copiar de outro dia</Btn>}
+          {D.padroes.some(p=>p.layoutId===lay.id)&&<Btn tipo="sec" onClick={()=>{ criarDia(); setModal({t:"padroes"}); }}>Usar um padrão</Btn>}</div>}</div></Card>:<>
+
+    {!rev&&<Card><Vazio>A revisão do layout usada nesta distribuição não foi encontrada.</Vazio></Card>}
+    {rev&&<>
+    {revVig&&w.revId!==revVig.id&&<div className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-2.5 text-sm flex flex-wrap items-center gap-3"><span className="flex-1">Esta distribuição foi montada na <b>Rev {rev2(rev.numero)}</b> do layout. A vigente é a <b>Rev {rev2(revVig.numero)}</b>.</span>{pode&&<Btn tipo="sec" onClick={atualizarLayout}>Passar para a Rev {rev2(revVig.numero)}</Btn>}</div>}
+
+    {/* indicadores */}
+    <div className="grid grid-cols-3 md:grid-cols-6 gap-2">
+      <Kpi rot="Disponíveis no dia" v={presentes.length}/>
+      <Kpi rot="Alocadas" v={presentes.length-semArea.length} cor="text-emerald-700"/>
+      <Kpi rot="Sem área" v={semArea.length} cor={semArea.length?"text-red-600":"text-slate-400"} dica="Disponíveis que não estão em nenhum posto"/>
+      <Kpi rot="Freelances" v={(w.freelas||[]).length} cor="text-orange-600"/>
+      <Kpi rot="Ausentes" v={pessoas.filter(p=>p.aus).length} cor="text-slate-500"/>
+      <Kpi rot="Conflitos" v={nConf} cor={nConf?"text-red-600":"text-slate-400"} dica="Horários em que a mesma pessoa está em dois postos"/></div>
+
+    {semArea.length>0&&<div className="rounded-xl border-2 border-red-300 bg-red-50 px-4 py-3"><div className="flex items-center gap-2 mb-2"><span className="w-2.5 h-2.5 rounded-full bg-red-500 animate-pulse"/><b className="text-red-800 text-sm">{semArea.length} {semArea.length===1?"pessoa sem área":"pessoas sem área"}</b><span className="text-xs text-red-700">clique para pegar o pincel e colocar num posto</span></div>
+      <div className="flex flex-wrap gap-1.5">{semArea.map(p=><PessoaChip key={p.key} p={p} sel={tool&&tool.key===p.key} onClick={()=>setTool({t:"p",key:p.key})} onHover={setHover}/>)}</div></div>}
+    {ausentesNaGrade.length>0&&<div className="rounded-xl border border-amber-300 bg-amber-50 px-4 py-2.5 text-sm text-amber-900">Ausentes que estão na grade: {ausentesNaGrade.map(p=><b key={p.key} className="mr-2">{p.curto} ({AUS_TIPOS[p.aus.tipo]||p.aus.tipo})</b>)}</div>}
+
+    <div className="flex flex-col xl:flex-row gap-4 items-start">
+      {/* grade */}
+      <div className="flex-1 min-w-0 w-full">
+        {pode&&<div className="sticky top-0 z-20 mb-2 flex flex-wrap items-center gap-2 bg-slate-100/95 backdrop-blur py-1.5">
+          <span className="text-xs font-semibold text-slate-500 uppercase tracking-wide">Ferramenta</span>
+          {tool?<span className="inline-flex items-center gap-2 text-sm rounded-lg border border-brand bg-white px-2.5 py-1">{tool.t==="p"?<span className="w-3 h-3 rounded" style={{background:corCel(tool.key)[0],border:"1px solid "+corCel(tool.key)[1]}}/>:null}<b>{toolNome}</b><button onClick={()=>setTool(null)} className="text-slate-400 hover:text-navy" aria-label="Soltar ferramenta"><IcX s={14}/></button></span>
+            :<span className="text-sm text-slate-500">nenhuma: escolha uma pessoa no painel ao lado</span>}
+          <button onClick={()=>setTool({t:"b"})} className={"inline-flex items-center gap-1 text-sm rounded-lg border px-2.5 py-1 "+(tool&&tool.t==="b"?"border-brand bg-indigo-50 text-brand font-semibold":"border-slate-300 bg-white text-slate-600")}><IcBorracha/>Borracha</button>
+          {Object.entries(MARCAS).map(([k,[r,c]])=><button key={k} onClick={()=>setTool({t:"m",m:k})} className={"inline-flex items-center gap-1.5 text-sm rounded-lg border px-2.5 py-1 "+(tool&&tool.t==="m"&&tool.m===k?"border-brand bg-indigo-50 text-brand font-semibold":"border-slate-300 bg-white text-slate-600")}><span className="w-3 h-1.5 rounded" style={{background:c}}/>{r}</button>)}
+          <span className="text-[11px] text-slate-400 w-full">Clique ou arraste pelas células para pintar · duplo clique no nome do posto preenche a linha inteira · Esc solta a ferramenta</span></div>}
+        <div className="space-y-4">
+        {(rev.linhas||[]).map(l=><div key={l.id} className="bg-white border border-slate-200 rounded-xl overflow-x-auto">
+          <table className="grade w-full border-collapse text-[11px] table-fixed" style={{minWidth:200+hs.length*66}} onMouseLeave={()=>setHover(null)}>
+            <colgroup><col style={{width:200}}/>{hs.map(h=><col key={h.id}/>)}</colgroup>
+            <thead><tr><th className="sticky left-0 z-10 text-left text-white text-sm font-bold px-3 py-1.5" style={{background:l.cor}}>{l.nome}</th>
+              {hs.map(h=><th key={h.id} className="text-white font-semibold px-1 py-1.5 whitespace-nowrap" style={{background:l.cor}}>{h.ini}<br/><span className="opacity-75">{h.fim}</span></th>)}</tr></thead>
+            <tbody>{(l.postos||[]).map(p=>Array.from({length:Number(p.vagas)||1},(_,i)=>{ const rk=rkey(p.id,i+1); const C=((w.celulas||{})[rk])||{};
+              return <tr key={rk} className={i===0?"border-t-2 border-slate-200":"border-t border-slate-100"}>
+                <td onDoubleClick={()=>linhaToda(rk)} className="sticky left-0 z-10 bg-white px-3 py-1 font-semibold text-slate-700 whitespace-nowrap truncate border-r border-slate-200" title={pode?"Duplo clique: preencher a linha inteira com a ferramenta":""}>{i===0?p.nome:<span className="text-slate-300">└</span>}{Number(p.vagas)>1&&<span className="ml-1 text-[10px] text-slate-400">{i+1}/{p.vagas}</span>}</td>
+                {hs.map(h=>{ const k=C[h.id]; const pp=k&&P[k]; const cor=k?corCel(k):null; const mk=(w.marcas||{})[rk+"|"+h.id]; const conf=stats.conflito.has(rk+"|"+h.id); const realce=hover&&k===hover||tool&&tool.t==="p"&&k===tool.key;
+                  return <td key={h.id} onMouseDown={ev=>down(rk,h.id,ev)} onMouseEnter={()=>enter(rk,h.id)}
+                    className={"cel border-l border-slate-100 px-0.5 py-0.5 text-center "+(pode?"cursor-pointer ":"")+(mk?"marca-"+mk:"")} title={pp?pp.nome+(mk?" · "+MARCAS[mk][0]:"")+(conf?" · CONFLITO: em dois postos neste horário":""):""}>
+                    {k?<div className={"rounded-md px-1 py-1 font-semibold truncate leading-tight "+(pp&&pp.freela?"border border-dashed border-orange-400 ":"")+(conf?"ring-2 ring-red-500 ":"")+(realce?"ring-2 ring-navy ":"")+(pp&&pp.aus?"line-through opacity-60 ":"")} style={{background:cor[0],color:cor[1]}}>{pp?pp.curto:"?"}</div>
+                      :<div className="rounded-md py-1 text-transparent hover:bg-slate-100">·</div>}</td>; })}</tr>; }))}
+              {!(l.postos||[]).length&&<tr><td colSpan={hs.length+1} className="px-3 py-3 text-slate-400">Sem postos nesta linha.</td></tr>}</tbody></table></div>)}
+        <div className="bg-white border border-slate-200 rounded-xl overflow-x-auto"><table className="w-full border-collapse text-[11px] table-fixed" style={{minWidth:200+hs.length*66}}><colgroup><col style={{width:200}}/>{hs.map(h=><col key={h.id}/>)}</colgroup><tbody><tr>
+          <td className="sticky left-0 bg-navy text-white font-bold px-3 py-1.5 text-sm">Pessoas por horário</td>
+          {hs.map(h=><td key={h.id} className="text-center font-bold text-sm border-l border-slate-100" title={h.ini+"–"+h.fim}>{stats.total[h.id]||""}</td>)}</tr></tbody></table></div>
+        <Campo rot="Observações do dia" className="pt-1"><textarea disabled={!pode} rows="2" value={w.obs||""} onChange={e=>mudar({obs:e.target.value})} placeholder="Ex.: Julio sai às 15h para consulta; 2 freelances chegam às 10h" className={inp+" h-auto py-2"}/></Campo>
+        {(w.revisoes||[]).length>0&&<div className="text-xs text-slate-500">Revisões publicadas: {(w.revisoes||[]).map(r=><span key={r.numero} className="mr-3">Rev {rev2(r.numero)} · {new Date(r.em).toLocaleString("pt-BR",{dateStyle:"short",timeStyle:"short"})} · {r.por}{r.motivo?` · ${r.motivo}`:""}</span>)}</div>}
+        </div></div>
+
+      {/* painel de pessoas */}
+      <aside className="w-full xl:w-80 shrink-0 xl:sticky xl:top-2 space-y-3 xl:max-h-[calc(100vh-90px)] xl:overflow-y-auto">
+        <div className="bg-white border border-slate-200 rounded-xl p-3">
+          <div className="flex items-center mb-2"><b className="text-sm flex-1">Equipe do dia</b><span className="text-xs text-slate-500">horários alocados</span></div>
+          <div className="flex flex-wrap gap-1.5">{presentes.filter(p=>!p.freela).map(p=><PessoaChip key={p.key} p={p} n={stats.cont[p.key]||0} sel={tool&&tool.key===p.key} onClick={()=>setTool({t:"p",key:p.key})} onHover={setHover} onMenu={pode?()=>setMenuP(p.key):null}/>)}</div>
+          {!presentes.filter(p=>!p.freela).length&&<p className="text-xs text-slate-500">Ninguém na equipe. Marque quem entra na distribuição em <b>Equipe</b>.</p>}</div>
+        <div className="bg-white border border-orange-200 rounded-xl p-3">
+          <b className="text-sm text-orange-800">Freelances</b>
+          <div className="flex flex-wrap gap-1.5 mt-2">{(w.freelas||[]).map(f=>{ const p=P["f:"+f.id]; return <span key={f.id} className="inline-flex items-center"><PessoaChip p={p} n={stats.cont[p.key]||0} sel={tool&&tool.key===p.key} onClick={()=>setTool({t:"p",key:p.key})} onHover={setHover}/>{pode&&<button onClick={()=>tirarFreela(f)} className="ml-0.5 text-slate-400 hover:text-red-600" aria-label="Tirar freelance"><IcX s={13}/></button>}</span>; })}</div>
+          {pode&&<div className="flex gap-1.5 mt-2"><input value={fl} onChange={e=>setFl(e.target.value)} onKeyDown={e=>e.key==="Enter"&&addFreela()} placeholder="Nome do freelance" className="flex-1 h-8 px-2 rounded-md border border-slate-300 text-sm"/><button onClick={addFreela} className="h-8 px-3 rounded-md bg-orange-500 text-white text-sm font-semibold hover:bg-orange-600">+ Incluir</button></div>}</div>
+        <div className="bg-white border border-slate-200 rounded-xl p-3">
+          <b className="text-sm">Ausentes</b>
+          <div className="mt-1.5 space-y-1">{pessoas.filter(p=>p.aus).map(p=><div key={p.key} className="flex items-center gap-2 text-sm"><span className="flex-1 truncate text-slate-600">{p.curto}</span>
+            <Chip cls={p.aus.tipo==="ferias"?"bg-sky-100 text-sky-800":"bg-slate-100 text-slate-600"} title={p.aus.auto?"Do cadastro do RH":"Marcado nesta distribuição"}>{AUS_TIPOS[p.aus.tipo]||p.aus.tipo}{p.aus.auto?" · RH":""}</Chip>
+            {pode&&!p.aus.auto&&<button onClick={()=>mudar(x=>{ const a={...(x.ausentes||{})}; delete a[p.key]; return {...x,ausentes:a}; })} className="text-xs text-brand hover:underline">voltar</button>}</div>)}
+            {!pessoas.some(p=>p.aus)&&<p className="text-xs text-slate-500">Ninguém ausente.</p>}
+            {pessoas.filter(p=>p.ausParcial&&!p.aus).map(p=><div key={p.key} className="text-xs text-amber-700">{p.curto}: ausência parcial registrada no RH</div>)}</div>
+          {pode&&<p className="text-[11px] text-slate-400 mt-2">Para marcar falta, folga ou atestado: clique no ⋯ da pessoa.</p>}</div>
+        <div className="bg-white border border-slate-200 rounded-xl p-3 text-xs space-y-1"><b className="text-sm">Legenda</b>
+          {Object.entries(MARCAS).map(([k,[r,c]])=><div key={k} className="flex items-center gap-2"><span className="w-5 h-1.5 rounded" style={{background:c}}/>{r}</div>)}
+          {ALMOCOS.map(a=><div key={a} className="flex items-center gap-2"><span className="w-2.5 h-2.5 rounded-full" style={{background:ALM_COR[a]}}/>Almoço às {a}</div>)}
+          <div className="flex items-center gap-2"><span className="w-5 h-3 rounded border border-dashed border-orange-400 bg-orange-50"/>Freelance</div>
+          <div className="flex items-center gap-2"><span className="w-5 h-3 rounded ring-2 ring-red-500"/>Mesma pessoa em dois postos</div></div>
+      </aside></div></>}</>}
+
+    {menuP&&P[menuP]&&(()=>{ const p=P[menuP]; const W=w||{}; return <Modal titulo={p.nome} onClose={()=>setMenuP(null)} rodape={<><Btn tipo="perigo" onClick={()=>{ limparPessoa(p.key); setMenuP(null); }}>Limpar da grade</Btn><Btn onClick={()=>setMenuP(null)}>Fechar</Btn></>}>
+      <p className="text-sm text-slate-600">{p.setor||""}{p.etiqueta?` · etiqueta ${p.etiqueta}`:""} · {stats.cont[p.key]||0} horário(s) alocado(s)</p>
+      <Campo rot="Almoço"><div className="flex flex-wrap gap-1.5">{["",...ALMOCOS].map(a=><button key={a||"x"} onClick={()=>mudar(x=>({...x,almoco:{...(x.almoco||{}),[p.key]:a}}))} className={"h-8 px-3 rounded-lg border text-sm inline-flex items-center gap-1.5 "+((W.almoco||{})[p.key]===a||(!a&&!(W.almoco||{})[p.key])?"border-brand bg-indigo-50 font-semibold":"border-slate-300")}>{a&&<span className="w-2.5 h-2.5 rounded-full" style={{background:ALM_COR[a]}}/>}{a||"—"}</button>)}</div></Campo>
+      <Campo rot="Presença neste dia" dica={p.aus&&p.aus.auto?"Ausência vinda do cadastro do RH (férias/afastamento).":""}><select disabled={p.aus&&p.aus.auto} value={(p.aus&&!p.aus.auto&&p.aus.tipo)||""} onChange={e=>{ const v=e.target.value; mudar(x=>{ const a={...(x.ausentes||{})}; if(v) a[p.key]={tipo:v}; else delete a[p.key]; return {...x,ausentes:a}; }); }} className={inp}>
+        <option value="">Presente</option>{Object.entries(AUS_TIPOS).map(([k,r])=><option key={k} value={k}>{r}</option>)}</select></Campo></Modal>; })()}
+
+    {modal&&modal.t==="copiar"&&<Modal titulo="Copiar de outro dia" onClose={()=>setModal(null)} rodape={<><Btn tipo="sec" onClick={()=>setModal(null)}>Cancelar</Btn><Btn onClick={()=>copiarDe(modal.data)}>Copiar</Btn></>}>
+      <p className="text-sm text-slate-600">Substitui a grade de {brData(data)} pela do dia escolhido (postos, marcas e almoço).</p>
+      <Campo rot="Dia de origem"><input type="date" value={modal.data} onChange={e=>setModal({...modal,data:e.target.value})} className={inp}/></Campo>
+      {dias.filter(d=>d.data!==data).length>0&&<div><div className="text-xs font-semibold text-slate-600 mb-1">Dias com distribuição</div><div className="flex flex-wrap gap-1.5">{dias.filter(d=>d.data!==data).slice(0,14).map(d=><button key={d.id} onClick={()=>setModal({...modal,data:d.data})} className={"text-xs px-2 py-1 rounded-md border "+(modal.data===d.data?"border-brand bg-indigo-50 font-semibold":"border-slate-200")}>{diaSemana(d.data).slice(0,3)} {brDiaMes(d.data)}</button>)}</div></div>}
+      <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={modal.freelas} onChange={e=>setModal({...modal,freelas:e.target.checked})}/>Copiar também os freelances</label></Modal>}
+    {modal&&modal.t==="padroes"&&<ModalPadroes D={D} lay={lay} w={w} onAplicar={aplicarPadrao} onSalvar={salvarPadrao} onClose={()=>setModal(null)} db={db} notify={notify}/>}
+    {modal&&modal.t==="publicar"&&<Modal titulo={w.rev>=0?`Publicar Revisão ${rev2(w.rev+1)}`:"Publicar a distribuição"} onClose={()=>setModal(null)} rodape={<><Btn tipo="sec" onClick={()=>setModal(null)}>Cancelar</Btn><Btn tipo="ok" disabled={w.rev>=0&&!modal.motivo.trim()} onClick={()=>publicar(modal.motivo.trim())}>Publicar</Btn></>}>
+      {semArea.length>0&&<div className="rounded-lg bg-red-50 border border-red-200 px-3 py-2 text-sm text-red-800">{semArea.length} pessoa(s) sem área: {semArea.map(p=>p.curto).join(", ")}</div>}
+      {nConf>0&&<div className="rounded-lg bg-red-50 border border-red-200 px-3 py-2 text-sm text-red-800">Há pessoas em dois postos no mesmo horário ({nConf} horário(s)).</div>}
+      <p className="text-sm text-slate-600">A revisão publicada fica guardada. Se a distribuição mudar durante o dia, publique de novo: vira a Revisão {rev2((w.rev<0?0:w.rev+1)+1)}.</p>
+      {w.rev>=0&&<Campo rot="O que mudou *"><input value={modal.motivo} onChange={e=>setModal({...modal,motivo:e.target.value})} placeholder="Ex.: Fernanda saiu às 13h; Graziele cobriu a Tampagem" className={inp}/></Campo>}</Modal>}
+  </div>;
+}
+
+function PessoaChip({p,n,sel,onClick,onHover,onMenu}){
+  if(!p) return null;
+  return <span className={"inline-flex items-center rounded-lg text-[11px] font-semibold "+(sel?"ring-2 ring-navy ":"")+(p.freela?"border border-dashed border-orange-400":"")} style={{background:p.cor[0],color:p.cor[1]}}
+    onMouseEnter={()=>onHover&&onHover(p.key)} onMouseLeave={()=>onHover&&onHover(null)}>
+    <button onClick={onClick} title={p.nome+(p.etiqueta?" · "+p.etiqueta:"")} className="pl-2 pr-1.5 py-1 inline-flex items-center gap-1">
+      {p.alm&&<span className="w-2 h-2 rounded-full" style={{background:ALM_COR[p.alm]}} title={"Almoço às "+p.alm}/>}
+      {p.curto}{p.etiqueta&&<span className="opacity-60 font-medium">({p.etiqueta})</span>}
+      {n!=null&&<span className={"ml-0.5 px-1 rounded "+(n?"bg-white/70":"bg-red-500 text-white")}>{n}</span>}</button>
+    {onMenu&&<button onClick={onMenu} className="pr-1.5 pl-0.5 py-1 opacity-60 hover:opacity-100" aria-label={"Opções de "+p.curto}>⋯</button>}</span>;
+}
+
+function ModalPadroes({D,lay,w,onAplicar,onSalvar,onClose,db,notify}){
+  const [nome,setNome]=useState("");
+  const lst=D.padroes.filter(p=>p.layoutId===lay.id).sort((a,b)=>String(a.nome).localeCompare(String(b.nome),"pt-BR"));
+  return <Modal titulo="Distribuições-padrão" onClose={onClose} rodape={<Btn tipo="sec" onClick={onClose}>Fechar</Btn>}>
+    <p className="text-sm text-slate-600">Padrões como "6 envases – seg e ter" ou "4 envases". Aplicar substitui a grade do dia.</p>
+    <div className="space-y-1.5">{lst.map(p=><div key={p.id} className="flex items-center gap-2 rounded-lg border border-slate-200 px-3 py-2"><span className="flex-1 text-sm font-semibold">{p.nome}<span className="block text-xs font-normal text-slate-500">{Object.keys(p.celulas||{}).length} posições · criado {brData(p.criadoEm)}</span></span>
+      <Btn tipo="sec" onClick={()=>{ if(window.confirm(`Aplicar "${p.nome}"? A grade atual será substituída.`)) onAplicar(p); }}>Aplicar</Btn>
+      <button onClick={async()=>{ if(window.confirm(`Excluir o padrão "${p.nome}"?`)){ await db.collection("prod_padroes").doc(p.id).delete(); notify("Padrão excluído"); } }} className="text-slate-400 hover:text-red-600" aria-label="Excluir padrão"><IcX s={15}/></button></div>)}
+      {!lst.length&&<p className="text-sm text-slate-500">Nenhum padrão salvo ainda.</p>}</div>
+    {w&&<div className="border-t border-slate-100 pt-3"><Campo rot="Salvar a grade de hoje como padrão"><div className="flex gap-2"><input value={nome} onChange={e=>setNome(e.target.value)} placeholder="Ex.: 6 envases – seg e ter" className={inp}/><Btn disabled={!nome.trim()} onClick={()=>onSalvar(nome.trim())}>Salvar</Btn></div></Campo></div>}
+  </Modal>;
+}
+
+function imprimirDistrib({lay,rev,w,P,stats,data,semArea,presentes}){
+  const hs=rev.horarios||[];
+  const cel=(k,mk)=>{ if(!k) return `<td></td>`; const p=P[k]; const c=p?p.cor:["#e2e8f0","#334155"]; const bm=mk?`box-shadow:inset 0 -3px 0 ${MARCAS[mk][1]};`:"";
+    return `<td style="background:${c[0]};color:${c[1]};${bm}${p&&p.freela?"outline:1px dashed #fb923c;outline-offset:-2px;":""}">${_esc(p?p.curto:"?")}</td>`; };
+  const tabelas=(rev.linhas||[]).map(l=>`<table class="g"><thead><tr><th class="lt" style="background:${l.cor}">${_esc(l.nome)}</th>${hs.map(h=>`<th style="background:${l.cor}">${h.ini}<br>${h.fim}</th>`).join("")}</tr></thead><tbody>
+    ${(l.postos||[]).map(p=>Array.from({length:Number(p.vagas)||1},(_,i)=>{ const rk=rkey(p.id,i+1); const C=(w.celulas||{})[rk]||{}; return `<tr><td class="pn">${i===0?_esc(p.nome):""}</td>${hs.map(h=>cel(C[h.id],(w.marcas||{})[rk+"|"+h.id])).join("")}</tr>`; }).join("")).join("")}</tbody></table>`).join("");
+  const ppl=Object.values(P).filter(p=>!p.fora);
+  const corpo=`<div class="band"><b>DISTRIBUIÇÃO · ${brDiaMes(data)} · ${diaSemana(data).toUpperCase()} · REVISÃO ${rev2(w.rev<0?0:w.rev)}${w.publicado?"":" (RASCUNHO)"}</b><span>${_esc(lay.codigo||"")} · LAYOUT REV ${rev2(rev.numero)}</span></div>
+    ${tabelas}
+    <table class="g"><tbody><tr><td class="pn tot">Pessoas por horário</td>${hs.map(h=>`<td class="tot">${stats.total[h.id]||""}</td>`).join("")}</tr></tbody></table>
+    <div class="box3"><div><b>Legenda</b>${Object.values(MARCAS).map(([r,c])=>`<div><i style="background:${c}"></i>${r}</div>`).join("")}${ALMOCOS.filter(a=>ppl.some(p=>p.alm===a)).map(a=>`<div><i style="background:${ALM_COR[a]};border-radius:50%;width:8px"></i>Almoço às ${a}: ${ppl.filter(p=>p.alm===a).map(p=>_esc(p.curto)).join(", ")}</div>`).join("")}</div>
+      <div><b>Ausências</b>${ppl.filter(p=>p.aus).map(p=>`<div>${_esc(p.curto)} · ${AUS_TIPOS[p.aus.tipo]||p.aus.tipo}</div>`).join("")||"<div>—</div>"}<b style="margin-top:5px">Freelances</b>${(w.freelas||[]).map(f=>`<div>${_esc(f.nome)}</div>`).join("")||"<div>—</div>"}</div>
+      <div><b>Sem área</b>${semArea.map(p=>`<div style="color:#b91c1c">${_esc(p.curto)}</div>`).join("")||"<div>Todos alocados ✓</div>"}<div style="margin-top:5px;color:#475569">Disponíveis: ${presentes.length}</div></div>
+      <div><b>Observações</b><div style="white-space:pre-wrap">${_esc(w.obs||"")||"—"}</div></div></div>`;
+  abrirImpressao(`Distribuição ${brData(data)}`,corpo,`.g{width:100%;border-collapse:collapse;margin-bottom:5px;table-layout:fixed;break-inside:avoid}.g th{color:#fff;font-size:7px;font-weight:600;padding:2px 1px;line-height:1.15}.g th.lt{font-size:9px;text-align:left;padding-left:5px;width:118px}
+    .g td{border:1px solid #cbd5e1;font-size:7.3px;font-weight:600;text-align:center;padding:1px 1px;height:12.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.g td.pn{text-align:left;padding-left:5px;width:118px;color:#334155;background:#f8fafc}.g td.tot{font-size:9px;font-weight:700;background:#f1f5f9}
+    .box3{display:grid;grid-template-columns:1.3fr 1fr 1fr 1.4fr;gap:6px;margin-top:6px;break-inside:avoid}.box3>div{border:1px solid #cbd5e1;border-radius:4px;padding:5px 7px;font-size:8px;line-height:1.5}.box3 b{display:block;font-size:8.5px;color:#0f172a;text-transform:uppercase;letter-spacing:.04em}.box3 i{display:inline-block;width:14px;height:6px;margin-right:4px;vertical-align:middle}`,true);
+}
+
+// =====================================================================
+// CASCO DO APP
+// =====================================================================
+const MENU=[["distrib","Distribuição"],["layouts","Layouts"],["equipe","Equipe"]];
+function Producao({db,usuario,nivel}){
+  const D=useDados(db);
+  const lerTela=()=>{ const h=(location.hash||"").replace(/^#\/?/,""); return MENU.some(([k])=>k===h)?h:"distrib"; };
+  const [tela,setTelaS]=useState(lerTela), [msg,setMsg]=useState(""), [menuMob,setMenuMob]=useState(false);
+  useEffect(()=>{ const f=()=>setTelaS(lerTela()); window.addEventListener("hashchange",f); return ()=>window.removeEventListener("hashchange",f); },[]);
+  const setTela=k=>{ location.hash="/"+k; setMenuMob(false); };
+  const notify=t=>{ setMsg(t); clearTimeout(window.__prT); window.__prT=setTimeout(()=>setMsg(""),3500); };
+  const pode=nivel==="editar";
+  const props={D,pode,db,usuario,notify};
+  return <div className="h-screen flex flex-col">
+    <header className="bg-navy text-white h-14 px-4 md:px-6 flex items-center gap-3 shrink-0">
+      <button onClick={()=>setMenuMob(v=>!v)} aria-label="Menu" className="md:hidden w-9 h-9 rounded-lg hover:bg-white/10 flex items-center justify-center"><Svg><path d="M4 6h16M4 12h16M4 18h16"/></Svg></button>
+      <a href="/" title="Voltar ao Braskim One" className="flex items-center gap-2.5 hover:opacity-90"><IcLogo/><span className="text-[17px]"><b>Braskim</b> <span className="font-medium text-indigo-300">One</span></span></a>
+      <span className="text-slate-400 text-[15px] hidden sm:inline">· Produção</span><span className="text-[11px] text-slate-500 ml-1">{VERSAO}</span>
+      <span className="ml-auto text-xs text-slate-400 hidden sm:inline">{usuario.displayName||usuario.email}{pode?" · edição":" · consulta"}</span></header>
+    <div className="flex-1 flex min-h-0">
+      <nav aria-label="Menu da produção" className={(menuMob?"fixed inset-y-14 left-0 z-40 shadow-2xl ":"hidden ")+"md:static md:block w-52 shrink-0 bg-white border-r border-slate-200 p-3 space-y-0.5 overflow-y-auto"}>
+        <div className="px-3 pt-1 pb-2 text-[11px] font-semibold uppercase tracking-wide text-slate-400">Pessoas nas linhas</div>
+        {MENU.map(([k,r])=><button key={k} onClick={()=>setTela(k)} aria-current={tela===k?"page":undefined} className={"w-full text-left px-3 py-2 rounded-lg text-sm "+(tela===k?"bg-indigo-50 text-brand font-semibold":"text-slate-600 hover:bg-slate-50")}>{r}</button>)}</nav>
+      <main className="flex-1 min-w-0 overflow-y-auto px-5 md:px-7 py-6">
+        {D.erro&&<div className="mb-4 rounded-xl bg-red-50 border border-red-200 px-4 py-3 text-sm text-red-800">{D.erro}</div>}
+        {D.carregando?<p className="text-slate-500">Carregando…</p>:<>
+          {tela==="distrib"&&<TelaDistrib {...props}/>}
+          {tela==="layouts"&&<TelaLayouts {...props}/>}
+          {tela==="equipe"&&<TelaEquipe {...props}/>}</>}
+      </main></div>
+    {msg&&<div role="status" className="fixed bottom-5 left-1/2 -translate-x-1/2 z-[60] bg-navy text-white text-sm px-4 py-2.5 rounded-xl shadow-lg">{msg}</div>}
+  </div>;
+}
+
+function App(){
+  const [st,setSt]=useState({fase:"carregando"});
+  useEffect(()=>{(async()=>{
+    try{
+      await carregarScript(SDK+"firebase-app-compat.js"); await carregarScript(SDK+"firebase-firestore-compat.js"); await carregarScript(SDK+"firebase-auth-compat.js");
+      const host=String(location.hostname||""); const cfg={...FIREBASE_CFG,...(/\.web\.app$|\.firebaseapp\.com$/.test(host)?{authDomain:host}:{})};
+      const app=window.firebase.apps.length?window.firebase.app():window.firebase.initializeApp(cfg);
+      const auth=window.firebase.auth(app), db=window.firebase.firestore(app);
+      auth.onAuthStateChanged(async u=>{
+        if(!u){ setSt({fase:"fora"}); return; }
+        const em=String(u.email||"").toLowerCase();
+        if(em===ADMIN_EMAIL){ setSt({fase:"ok",db,usuario:u,nivel:"editar"}); return; }
+        let nivel=""; try{ const pf=await db.collection("perfis").doc(em).get(); nivel=pf.exists?(((pf.data().modulos||{}).producao)||""):""; }catch(e){ console.warn("[perfis]",e&&e.code); }
+        setSt(nivel?{fase:"ok",db,usuario:u,nivel}:{fase:"sem"});
+      });
+    }catch(e){ console.error(e); setSt({fase:"erro"}); }
+  })();},[]);
+  const aviso=(t,s)=><div className="min-h-screen flex items-center justify-center p-6"><div className="bg-white border border-slate-200 rounded-2xl p-8 max-w-md text-center">
+    <div className="flex justify-center mb-4"><span className="bg-navy rounded-xl p-2.5"><IcLogo s={32}/></span></div><h1 className="text-xl font-bold">{t}</h1><p className="mt-2 text-sm text-slate-600">{s}</p>
+    <a href="/" className="mt-5 inline-flex h-10 px-5 items-center rounded-xl bg-brand text-white text-sm font-semibold hover:bg-navy">Ir para o Braskim One</a></div></div>;
+  if(st.fase==="carregando") return <div className="min-h-screen flex items-center justify-center text-slate-500 text-sm">Carregando…</div>;
+  if(st.fase==="fora") return aviso("Entre pelo Braskim One","Faça login no portal e abra a Produção de lá.");
+  if(st.fase==="sem") return aviso("Sem acesso à Produção","Peça o acesso ao módulo Produção à administradora.");
+  if(st.fase==="erro") return aviso("Não foi possível carregar","Verifique a internet e recarregue a página.");
+  return <Producao db={st.db} usuario={st.usuario} nivel={st.nivel}/>;
+}
+createRoot(document.getElementById("root")).render(<App/>);
+</script>
+</body>
+</html>
