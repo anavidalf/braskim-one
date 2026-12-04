@@ -5602,7 +5602,7 @@ function RelogioTopo(){ const [agora,setAgora]=useState(()=>new Date());
   return <div className="hidden md:flex items-center gap-3 text-sm text-slate-300 pl-3 lg:pl-4 border-l border-white/15 whitespace-nowrap">
     <span className="hidden xl:inline"><span className="capitalize">{dia}</span>, {data}</span><span className="xl:hidden capitalize">{curta}</span>
     <span className="text-white font-semibold tabular-nums">{hora}</span>
-    <span className="px-2 py-0.5 rounded bg-white/10 text-white text-xs font-medium" title="Semana do ano (padrão ISO)">Semana {semanaISO(agora)}</span><span className="ml-2 text-[10px] text-white/40" title="Versão do sistema carregada neste navegador">v611</span></div>; }
+    <span className="px-2 py-0.5 rounded bg-white/10 text-white text-xs font-medium" title="Semana do ano (padrão ISO)">Semana {semanaISO(agora)}</span><span className="ml-2 text-[10px] text-white/40" title="Versão do sistema carregada neste navegador">v612</span></div>; }
 
 function PessoasView({pessoas,setPessoas,eventos,commit,role,busca,notify,cargos,departamentos,configs,navGuardRef,onCriarPessoa,onExcluirPessoa,onExcluirRegistro,pessoaFoco,limparPessoaFoco}){
   const isRH=role==="RH";
@@ -15706,7 +15706,7 @@ function TreinamentosView({pessoas,cargos,fb,usuario,notify}){
   // duplicar lista: abre "Listas de assinatura" já preenchida com a lista escolhida
   const duplicar=l=>{ const ev=eventos.find(e=>e.id===l.eventoId); const ok=ev&&stEv(ev)==="agendada";
     setPreSel({k:Date.now(),dup:true,origem:l.tipo==="entrega"?l.descricao:((l.evento&&l.evento.nome)||""),tipo:l.tipo||"treinamento",evId:ok?l.eventoId:"",descricao:l.descricao||"",
-      pessoas:(l.pessoas||[]).filter(id=>pessoas.some(p=>p.id===id&&p.status==="ATIVO")),colunas:l.colunas,linhasExtras:l.linhasExtras});
+      pessoas:(l.pessoas||[]).filter(id=>pessoas.some(p=>p.id===id&&p.status==="ATIVO")),colunas:l.colunas,linhasExtras:l.linhasExtras,...(l.cipa?{cipa:l.cipa}:{})});
     setListV("gerar"); setAba("listas"); notify("Lista duplicada: confira e clique em Gerar PDF"); };
   // migração: treinamentos antigos (um cadastro por data) viram cadastro único (agrupado pelo nome) + turmas; eventos ganham situação
   const migrando=useRef(false);
@@ -16438,9 +16438,13 @@ function DocListas({pessoas,fb,usuario,notify,eventos,listas,irEventos,historico
   const tAtivo=e=>{ if(e.tipo==="evento"&&e.eventoCadId){ const c=(cadEv||[]).find(x=>x.id===e.eventoCadId); return !c||c.ativo!==false; } if(e.tipo!=="treinamento"||!e.treinamentoId) return true; const t=(treinos||[]).find(x=>x.id===e.treinamentoId); return !t||t.ativo!==false; };
   const evs=eventos.filter(e=>e.tipo===tipo&&stEv(e)==="agendada"&&tAtivo(e)).sort((a,b)=>String(a.nome).localeCompare(String(b.nome),"pt-BR")||String(a.data).localeCompare(String(b.data)));
   const ev=eventos.find(e=>e.id===evId);
+  const cadCipa=tipo==="evento"&&ev&&ev.eventoCadId?(cadEv||[]).find(x=>x.id===ev.eventoCadId&&x.cipa):null;
+  const [selCipa,setSelCipa]=useState(()=>new Set((inicial&&inicial.cipa)||[]));
+  const cipaIni=useRef(!!(inicial&&inicial.cipa));
+  useEffect(()=>{ if(cipaIni.current){ cipaIni.current=false; return; } setSelCipa(new Set(cadCipa?(cadCipa.cipaMembros||[]).filter(id=>pessoas.some(p=>p.id===id&&p.status==="ATIVO")):[])); },[evId,cadCipa&&cadCipa.id]);
   const pronto=sel.size>0&&(tipo==="entrega"?desc.trim():ev);
   const gerar=async(reg)=>{ const r=reg||{tipo,eventoId:evId,evento:ev?{nome:ev.nome,data:ev.data,horario:ev.horario,local:ev.local,responsavel:ev.responsavel,cargaHoraria:ev.cargaHoraria,descricao:ev.descricao||""}:null,
-      descricao:desc.trim(),data,colunas:cols,linhasExtras:Number(extras)||0,pessoas:[...sel]};
+      descricao:desc.trim(),data,colunas:cols,linhasExtras:Number(extras)||0,pessoas:[...sel],...(cadCipa?{cipa:[...selCipa]}:{})};
     const ps=r.pessoas.map(id=>pessoas.find(p=>p.id===id)).filter(Boolean).sort((a,b)=>String(a.nome).localeCompare(String(b.nome),"pt-BR"));
     const TIT={treinamento:"LISTA DE PRESENÇA · TREINAMENTO",evento:"LISTA DE PRESENÇA · EVENTO",entrega:"LISTA DE ENTREGA"}[r.tipo];
     const e={...(r.evento||{})}; if(r.eventoId){ const ev0=eventos.find(x=>x.id===r.eventoId); if(ev0&&String(ev0.descricao||"").trim()) e.descricao=ev0.descricao; } // pauta/descrição atual
@@ -16453,13 +16457,16 @@ function DocListas({pessoas,fb,usuario,notify,eventos,listas,irEventos,historico
     const linha=(p,i)=>`<tr><td class="n">${i+1}</td><td>${p?_esc(p.nome):""}</td>${c.matricula?`<td>${p?_esc((p.vinculo&&p.vinculo.matricula)||""):""}</td>`:""}${c.cargo?`<td>${p?_esc((p.vinculo&&p.vinculo.cargo)||""):""}</td>`:""}${c.departamento?`<td class="c">${p?_esc((p.vinculo&&p.vinculo.setor)||""):""}</td>`:""}${r.tipo==="entrega"?"<td class='c'>&nbsp;&nbsp;&nbsp;/&nbsp;&nbsp;&nbsp;&nbsp;/</td>":""}<td></td></tr>`;
     // larguras fixas (iguais em todas as páginas, inclusive nas linhas em branco)
     const LARG={n:5,"Matrícula":10,"Cargo":17,"Setor":16,"Data de recebimento":13,"Assinatura":38.5}; { const out=th.filter(t=>t!=="Nome").reduce((a,t)=>a+LARG[t],0)+LARG.n; LARG.Nome=Math.max(24,100-out); const k=100/(out+LARG.Nome); Object.keys(LARG).forEach(x=>LARG[x]=+(LARG[x]*k).toFixed(2)); }
+    const quadroCipa=r=>{ if(!r.cipa) return ""; const ms=r.cipa.map(id=>pessoas.find(p=>p.id===id)).filter(Boolean).sort((a,b)=>String(a.nome).localeCompare(String(b.nome),"pt-BR")); const nl=Math.max(ms.length,1)+2;
+      return `<div style="break-inside:avoid;page-break-inside:avoid;margin-top:14px"><div style="font-weight:700;font-size:12px;color:#0b1d4d;letter-spacing:.04em;text-transform:uppercase;border-bottom:2px solid #0b1d4d;padding-bottom:3px;margin-bottom:6px">Membros da CIPA</div>
+        <table class="lst"><thead><tr><th style="width:5%">Nº</th><th style="width:34%">Nome</th><th style="width:22%">Função na CIPA</th><th style="width:39%" class="c">Assinatura</th></tr></thead><tbody>${Array.from({length:nl},(_,i)=>{ const p=ms[i]; return `<tr><td class="n">${i+1}</td><td>${p?_esc(p.nome):""}</td><td></td><td></td></tr>`; }).join("")}</tbody></table></div>`; };
     const quemAss=r.tipo==="entrega"?"Responsável pela entrega":r.tipo==="treinamento"?"Instrutor":"Responsável";
     const nomeAss=r.tipo==="entrega"?"":(e.responsavel||"");
     const assin=`<table class="assin"><tr><td><div class="rt">Assinatura · ${quemAss}${nomeAss?`: <b>${_esc(nomeAss)}</b>`:""}</div></td><td><div class="rt">Assinatura · Recursos Humanos</div></td></tr></table>`;
     const obsQ=`<table class="assin"><tr><td colspan="2" style="width:100%"><div class="rt">Observações</div>${r.observacoes||r.obs?`<div style="font-size:11px;color:#0f172a;margin-top:2px">${_esc(r.observacoes||r.obs)}</div>`:""}</td></tr></table>`;
     const corpo=`<div style="height:4px"></div>${info}${obsQ}${assin}
       <table class="lst"><thead><tr><th style="width:${LARG.n}%">Nº</th>${th.map(t=>`<th style="width:${LARG[t]}%"${t==="Setor"||t==="Data de recebimento"||t==="Assinatura"?' class="c"':""}>${t}</th>`).join("")}</tr></thead><tbody>${ps.map(linha).join("")}${Array.from({length:r.linhasExtras||0},(_,i)=>linha(null,ps.length+i)).join("")}</tbody></table>
-      <div class="rod">Total de participantes listados: ${ps.length}</div>`;
+      <div class="rod">Total de participantes listados: ${ps.length}</div>${quadroCipa(r)}`;
     abrirHtmlPaginado(htmlListaPaginada(TIT,TIT,brDate(r.data||hoje()),corpo));
     // semUndefined: campo vazio do registro (ex.: carga horária de evento) fazia o Firestore recusar a gravação e a lista não aparecia
     if(!reg){ try{ await fb.db.collection("doc_listas").add(semUndefined({...r,criadoEm:new Date().toISOString(),criadoPor:(usuario&&usuario.email)||""})); notify&&notify("Lista gerada e registrada ✓"); }catch(e){ console.warn(e); notify&&notify("O PDF abriu, mas a lista NÃO foi registrada: "+String(e.message||e).slice(0,120)); } } };
@@ -16552,7 +16559,9 @@ function DocListas({pessoas,fb,usuario,notify,eventos,listas,irEventos,historico
           return <div className="mb-2 flex items-center gap-2 text-sm bg-sky-50 border border-sky-200 rounded-lg px-3 py-2"><span className="flex-1 text-slate-700">{ids.length} colaborador(es) com treinamento pendente de <b>{ev.documentoCodigo} {ev.documentoNome}</b>.</span>
             {ids.length>0&&<button onClick={()=>setSel(s=>new Set([...s,...ids]))} className="px-3 py-1 rounded-md bg-brand text-white hover:bg-navy">Incluir quem tem pendência</button>}</div>; })()}
         <SeletorColab pessoas={pessoas} sel={sel} setSel={setSel}/></div>
-      <div><div className="text-[11px] uppercase tracking-wide text-brand font-semibold mb-2">4 · Colunas e impressão</div>
+      {cadCipa&&<div><div className="text-[11px] uppercase tracking-wide text-violet-700 font-semibold mb-2">4 · Membros da CIPA que assinam <span className="normal-case font-normal text-slate-500">· {selCipa.size} selecionado(s); saem num quadro no fim da lista</span></div>
+        <SeletorColab pessoas={pessoas} sel={selCipa} setSel={setSelCipa}/></div>}
+      <div><div className="text-[11px] uppercase tracking-wide text-brand font-semibold mb-2">{cadCipa?5:4} · Colunas e impressão</div>
         <div className="flex flex-wrap items-center gap-4 text-sm text-slate-700">{[["matricula","Matrícula"],["cargo","Cargo"],["departamento","Setor"]].map(([k,r])=><label key={k} className="flex items-center gap-1.5"><input type="checkbox" checked={!!cols[k]} onChange={e=>setCols(c=>({...c,[k]:e.target.checked}))} className="accent-brand"/>{r}</label>)}
           <label className="flex items-center gap-1.5">Linhas em branco <input type="number" min="0" max="30" value={extras} onChange={e=>setExtras(e.target.value)} className="w-16 border border-slate-300 rounded px-2 py-1"/></label></div></div>
       <div className="flex justify-end"><button disabled={!pronto} onClick={()=>gerar()} className={"px-5 py-2 text-sm font-medium rounded-md text-white "+(pronto?"bg-brand hover:bg-navy":"bg-slate-300 cursor-not-allowed")}>Gerar PDF ({sel.size})</button></div>
@@ -16690,6 +16699,10 @@ function TreinCadastro({X}){
                 <td className="py-1 whitespace-nowrap text-right"><button type="button" disabled={i===0} onClick={()=>mv(-1)} aria-label="Subir atividade" className="px-1.5 py-1.5 text-slate-400 hover:text-brand disabled:opacity-25">▲</button><button type="button" disabled={i===fc.atividades.length-1} onClick={()=>mv(1)} aria-label="Descer atividade" className="px-1.5 py-1.5 text-slate-400 hover:text-brand disabled:opacity-25">▼</button><button type="button" onClick={()=>set({atividades:fc.atividades.filter((_,j)=>j!==i)})} aria-label="Remover atividade" className="px-1.5 py-1.5 text-slate-400 hover:text-red-600">×</button></td></tr>; })}</tbody></table>}
           <div className="flex items-center gap-3"><button type="button" onClick={()=>set({atividades:[...(fc.atividades||[]),{id:"at_"+Date.now().toString(36)+Math.random().toString(36).slice(2,5),descricao:"",horas:""}]})} className="text-sm text-teal-700 hover:underline">+ Atividade</button>
             {(fc.atividades||[]).length>0&&<span className="text-xs text-slate-500">{fc.atividades.length} {fc.atividades.length===1?"atividade":"atividades"} · {fc.atividades.reduce((t,a)=>t+(Number(a.horas)||0),0).toLocaleString("pt-BR")} h no total</span>}</div></div>}
+        {ev&&<div className="p-5 space-y-3">{sec("CIPA")}
+          <label className="flex items-center gap-2 text-sm text-slate-700 cursor-pointer w-fit"><input type="checkbox" checked={!!fc.cipa} onChange={e=>set({cipa:e.target.checked})} className="accent-violet-600"/><b>Evento da CIPA</b><span className="text-slate-500">: a lista de presença sai com um quadro final para os membros da CIPA assinarem</span></label>
+          {fc.cipa&&<div><div className="text-xs text-slate-500 mb-1.5">Membros da CIPA que assinam (padrão). Na hora de gerar a lista dá para ajustar quem assina.</div>
+            <SeletorColab pessoas={X.pessoas||[]} sel={new Set(fc.cipaMembros||[])} setSel={f=>set({cipaMembros:[...(typeof f==="function"?f(new Set(fc.cipaMembros||[])):f)]})}/></div>}</div>}
         <div className="p-5 space-y-3">{sec("Público-alvo")}
           {!ev&&<label className="flex items-center gap-2 text-sm text-slate-700 cursor-pointer"><input type="checkbox" checked={fc.obrigatorio!==false} onChange={e=>set({obrigatorio:e.target.checked})} className="accent-brand w-4 h-4"/>
             Obrigatório: gera pendência na matriz para quem está no público-alvo{fc.cat==="ojt"?" e cria o OJT na admissão / mudança de cargo":""}</label>}
