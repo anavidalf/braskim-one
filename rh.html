@@ -5602,7 +5602,7 @@ function RelogioTopo(){ const [agora,setAgora]=useState(()=>new Date());
   return <div className="hidden md:flex items-center gap-3 text-sm text-slate-300 pl-3 lg:pl-4 border-l border-white/15 whitespace-nowrap">
     <span className="hidden xl:inline"><span className="capitalize">{dia}</span>, {data}</span><span className="xl:hidden capitalize">{curta}</span>
     <span className="text-white font-semibold tabular-nums">{hora}</span>
-    <span className="px-2 py-0.5 rounded bg-white/10 text-white text-xs font-medium" title="Semana do ano (padrão ISO)">Semana {semanaISO(agora)}</span><span className="ml-2 text-[10px] text-white/40" title="Versão do sistema carregada neste navegador">v613</span></div>; }
+    <span className="px-2 py-0.5 rounded bg-white/10 text-white text-xs font-medium" title="Semana do ano (padrão ISO)">Semana {semanaISO(agora)}</span><span className="ml-2 text-[10px] text-white/40" title="Versão do sistema carregada neste navegador">v614</span></div>; }
 
 function PessoasView({pessoas,setPessoas,eventos,commit,role,busca,notify,cargos,departamentos,configs,navGuardRef,onCriarPessoa,onExcluirPessoa,onExcluirRegistro,pessoaFoco,limparPessoaFoco}){
   const isRH=role==="RH";
@@ -16457,9 +16457,9 @@ function DocListas({pessoas,fb,usuario,notify,eventos,listas,irEventos,historico
     const linha=(p,i)=>`<tr><td class="n">${i+1}</td><td>${p?_esc(p.nome):""}</td>${c.matricula?`<td>${p?_esc((p.vinculo&&p.vinculo.matricula)||""):""}</td>`:""}${c.cargo?`<td>${p?_esc((p.vinculo&&p.vinculo.cargo)||""):""}</td>`:""}${c.departamento?`<td class="c">${p?_esc((p.vinculo&&p.vinculo.setor)||""):""}</td>`:""}${r.tipo==="entrega"?"<td class='c'>&nbsp;&nbsp;&nbsp;/&nbsp;&nbsp;&nbsp;&nbsp;/</td>":""}<td></td></tr>`;
     // larguras fixas (iguais em todas as páginas, inclusive nas linhas em branco)
     const LARG={n:5,"Matrícula":10,"Cargo":17,"Setor":16,"Data de recebimento":13,"Assinatura":38.5}; { const out=th.filter(t=>t!=="Nome").reduce((a,t)=>a+LARG[t],0)+LARG.n; LARG.Nome=Math.max(24,100-out); const k=100/(out+LARG.Nome); Object.keys(LARG).forEach(x=>LARG[x]=+(LARG[x]*k).toFixed(2)); }
-    const quadroCipa=r=>{ if(!r.cipa) return ""; const ms=r.cipa.map(id=>pessoas.find(p=>p.id===id)).filter(Boolean).sort((a,b)=>String(a.nome).localeCompare(String(b.nome),"pt-BR")); const nl=Math.max(ms.length,1)+2;
+    const quadroCipa=r=>{ if(!r.cipa) return ""; const ms=r.cipa.map(id=>pessoas.find(p=>p.id===id)).filter(Boolean).sort((a,b)=>String(a.nome).localeCompare(String(b.nome),"pt-BR")); const nl=Math.max(ms.length,1);
       return `<div style="break-inside:avoid;page-break-inside:avoid;margin-top:14px"><div style="font-weight:700;font-size:12px;color:#0b1d4d;letter-spacing:.04em;text-transform:uppercase;border-bottom:2px solid #0b1d4d;padding-bottom:3px;margin-bottom:6px">Membros da CIPA</div>
-        <table class="lst"><thead><tr><th style="width:5%">Nº</th><th style="width:34%">Nome</th><th style="width:22%">Função na CIPA</th><th style="width:39%" class="c">Assinatura</th></tr></thead><tbody>${Array.from({length:nl},(_,i)=>{ const p=ms[i]; return `<tr><td class="n">${i+1}</td><td>${p?_esc(p.nome):""}</td><td></td><td></td></tr>`; }).join("")}</tbody></table></div>`; };
+        <table class="lst"><thead><tr><th style="width:5%">Nº</th><th style="width:34%">Nome</th><th style="width:22%" class="c">Função na CIPA</th><th style="width:39%" class="c">Assinatura</th></tr></thead><tbody>${Array.from({length:nl},(_,i)=>{ const p=ms[i]; return `<tr><td class="n">${i+1}</td><td>${p?_esc(p.nome):""}</td><td></td><td></td></tr>`; }).join("")}</tbody></table></div>`; };
     const quemAss=r.tipo==="entrega"?"Responsável pela entrega":r.tipo==="treinamento"?"Instrutor":"Responsável";
     const nomeAss=r.tipo==="entrega"?"":(e.responsavel||"");
     const assin=`<table class="assin"><tr><td><div class="rt">Assinatura · ${quemAss}${nomeAss?`: <b>${_esc(nomeAss)}</b>`:""}</div></td><td><div class="rt">Assinatura · Recursos Humanos</div></td></tr></table>`;
