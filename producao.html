@@ -52,7 +52,7 @@ import {createRoot} from "react-dom/client";
 const FIREBASE_CFG={apiKey:"AIzaSyB0Y1wn5kWzGiWc"+"xDowbTIuztCERx6me2M",authDomain:"braskim---one.firebaseapp.com",projectId:"braskim---one",storageBucket:"braskim---one.firebasestorage.app",messagingSenderId:"1064753515954",appId:"1:1064753515954:web:b4d2a2fd48c3e8482da8ab"};
 const ADMIN_EMAIL="ana.vidal@braskim.com.br";
 const SDK="https://www.gstatic.com/firebasejs/10.12.2/";
-const VERSAO="v1";
+const VERSAO="v2";
 
 // ---------- utilidades ----------
 const carregarScript=src=>new Promise((res,rej)=>{const s=document.createElement("script");s.src=src;s.onload=res;s.onerror=rej;document.head.appendChild(s);});
@@ -93,7 +93,10 @@ const LAYOUT_PLANILHA=[
   ["Linha Líquidos","#7c3aed",[["SAP - fabricação",1],["SAP - envase",1],["SAP - tampa",1],["SAP - rótulo",1],["SAP - embalagem",1],["DIF - fabricação",1],["DIF - envase",2],["DIF - embalagem",2],["DIF - varetas",2],["LIMP - fabricação",1],["Limpador",2]]],
 ];
 const linhasPlanilha=()=>LAYOUT_PLANILHA.map(([n,c,ps])=>({id:uid(),nome:n,cor:c,postos:ps.map(([pn,v])=>({id:uid(),nome:pn,vagas:v}))}));
-const horariosPlanilha=()=>HORARIOS_PLANILHA.map(([i,f])=>({id:uid(),ini:i,fim:f}));
+const hm=t=>{ const [h,m]=String(t||"0:0").split(":").map(Number); return h*60+(m||0); };
+const mh=n=>String(Math.floor(n/60)).padStart(2,"0")+":"+String(n%60).padStart(2,"0");
+const gerarGrade=(ini,fim,passo=30)=>{ const out=[]; for(let t=hm(ini);t+passo<=hm(fim);t+=passo) out.push({id:uid(),ini:mh(t),fim:mh(t+passo)}); return out; };
+const horariosPlanilha=()=>gerarGrade("05:30","19:30",30);
 const totVagas=rev=>((rev&&rev.linhas)||[]).reduce((t,l)=>t+(l.postos||[]).reduce((u,p)=>u+(Number(p.vagas)||1),0),0);
 const totPostos=rev=>((rev&&rev.linhas)||[]).reduce((t,l)=>t+(l.postos||[]).length,0);
 
@@ -177,8 +180,10 @@ const diffRevs=(a,b)=>{ // o que muda de a (vigente) para b (nova)
   const la=a.linhas||[], lb=b.linhas||[];
   lb.forEach(l=>{ const o=la.find(x=>x.id===l.id); if(!o){ out.push(["+",`Linha nova: ${l.nome}`]); return; }
     if(o.nome!==l.nome) out.push(["~",`Linha renomeada: ${o.nome} → ${l.nome}`]);
+    if(la.indexOf(o)!==lb.indexOf(l)) out.push(["~",`Linha "${l.nome}" mudou de posição`]);
     (l.postos||[]).forEach(p=>{ const q=(o.postos||[]).find(x=>x.id===p.id); if(!q) out.push(["+",`${l.nome}: posto novo "${p.nome}" (${p.vagas} vaga${p.vagas>1?"s":""})`]);
-      else{ if(q.nome!==p.nome) out.push(["~",`${l.nome}: "${q.nome}" passou a "${p.nome}"`]); if(Number(q.vagas)!==Number(p.vagas)) out.push(["~",`${l.nome} · ${p.nome}: ${q.vagas} → ${p.vagas} vaga(s)`]); } });
+      else{ if(q.nome!==p.nome) out.push(["~",`${l.nome}: "${q.nome}" passou a "${p.nome}"`]); if(Number(q.vagas)!==Number(p.vagas)) out.push(["~",`${l.nome} · ${p.nome}: ${q.vagas} → ${p.vagas} vaga(s)`]); if(!!q.obrigatorio!==!!p.obrigatorio) out.push(["~",`${l.nome} · ${p.nome}: ${p.obrigatorio?"passou a ser obrigatório":"deixou de ser obrigatório"}`]);
+        const ia=(o.postos||[]).findIndex(x=>x.id===p.id), ib=(l.postos||[]).findIndex(x=>x.id===p.id); if(ia!==ib&&ia>=0) out.push(["~",`${l.nome}: "${p.nome}" mudou de posição`]); } });
     (o.postos||[]).forEach(q=>{ if(!(l.postos||[]).some(x=>x.id===q.id)) out.push(["-",`${l.nome}: posto removido "${q.nome}"`]); }); });
   la.forEach(l=>{ if(!lb.some(x=>x.id===l.id)) out.push(["-",`Linha removida: ${nomeL(l)}`]); });
   const ha=(a.horarios||[]).map(h=>h.ini+"–"+h.fim).join(", "), hb=(b.horarios||[]).map(h=>h.ini+"–"+h.fim).join(", ");
@@ -190,42 +195,66 @@ function VisaoLayout({rev}){
     <div className="grid md:grid-cols-2 xl:grid-cols-3 gap-3">
       {(rev.linhas||[]).map(l=><div key={l.id} className="rounded-xl border border-slate-200 overflow-hidden bg-white">
         <div className="px-3 py-2 text-white font-semibold text-sm flex items-center" style={{background:l.cor}}><span className="flex-1">{l.nome}</span><span className="text-xs opacity-80">{(l.postos||[]).reduce((t,p)=>t+(Number(p.vagas)||1),0)} vagas</span></div>
-        <div className="p-2.5 flex flex-wrap gap-1.5">{(l.postos||[]).map(p=><span key={p.id} className="text-xs rounded-lg border px-2 py-1" style={{borderColor:l.cor+"55",background:l.cor+"0f"}}>{p.nome}{Number(p.vagas)>1&&<b className="ml-1" style={{color:l.cor}}>×{p.vagas}</b>}</span>)}
+        <div className="p-2.5 flex flex-wrap gap-1.5">{(l.postos||[]).map(p=><span key={p.id} className="text-xs rounded-lg border px-2 py-1" style={{borderColor:l.cor+"55",background:l.cor+"0f"}}>{p.obrigatorio&&<span className="text-red-600 mr-1" title="Obrigatório">●</span>}{p.nome}{Number(p.vagas)>1&&<b className="ml-1" style={{color:l.cor}}>×{p.vagas}</b>}</span>)}
           {!(l.postos||[]).length&&<span className="text-xs text-slate-400">Sem postos</span>}</div></div>)}</div>
-    <div className="text-xs text-slate-500"><b className="text-slate-700">Horários:</b> {(rev.horarios||[]).map(h=>h.ini+"–"+h.fim).join(" · ")||"—"}</div></div>;
+    <div className="text-xs text-slate-500"><span className="text-red-600">●</span> posto obrigatório · <b className="text-slate-700">Horários:</b> {(rev.horarios||[]).map(h=>h.ini+"–"+h.fim).join(" · ")||"—"}</div></div>;
 }
 
 function EditorLayout({rev,setRev}){
   const linhas=rev.linhas||[], hs=rev.horarios||[];
   const setL=f=>setRev({...rev,linhas:f(linhas)});
   const mv=(arr,i,d)=>{ const j=i+d; if(j<0||j>=arr.length) return arr; const c=[...arr]; [c[i],c[j]]=[c[j],c[i]]; return c; };
+  const mover=(arr,de,para)=>{ if(de===para) return arr; const c=[...arr]; const [x]=c.splice(de,1); c.splice(para,0,x); return c; };
   const setLinha=(i,o)=>setL(ls=>ls.map((l,k)=>k===i?{...l,...o}:l));
   const setPosto=(i,j,o)=>setLinha(i,{postos:linhas[i].postos.map((p,k)=>k===j?{...p,...o}:p)});
+  const [arr,setArr]=useState(null), [alvo,setAlvo]=useState(null); // arrastar: {t:"l",i} ou {t:"p",i,j}
+  const [grade,setGrade]=useState(null);
+  const soltar=dest=>{ if(!arr) return;
+    if(arr.t==="l"&&dest.t==="l") setL(ls=>mover(ls,arr.i,dest.i));
+    if(arr.t==="p"&&dest.t==="p"){ if(arr.i===dest.i) setLinha(arr.i,{postos:mover(linhas[arr.i].postos,arr.j,dest.j)});
+      else{ const p=linhas[arr.i].postos[arr.j]; setL(ls=>ls.map((l,k)=>k===arr.i?{...l,postos:l.postos.filter((_,z)=>z!==arr.j)}:k===dest.i?{...l,postos:[...l.postos.slice(0,dest.j),p,...l.postos.slice(dest.j)]}:l)); } }
+    setArr(null); setAlvo(null); };
   const bt="w-7 h-7 rounded-md inline-flex items-center justify-center text-slate-500 hover:bg-slate-100 disabled:opacity-30";
+  const alca="cursor-grab active:cursor-grabbing select-none text-slate-400 hover:text-navy px-1 text-lg leading-none";
   return <div className="space-y-4">
-    {linhas.map((l,i)=><div key={l.id} className="rounded-xl border border-slate-200 bg-white overflow-hidden">
+    <p className="text-xs text-slate-500">Arraste pela alça ⠿ para mudar a ordem das linhas e dos postos (dá para levar um posto para outra linha), ou use as setas.</p>
+    {linhas.map((l,i)=><div key={l.id} onDragOver={e=>{ if(arr&&arr.t==="l"){ e.preventDefault(); setAlvo("l"+i); } }} onDrop={e=>{ e.preventDefault(); soltar({t:"l",i}); }}
+      className={"rounded-xl border bg-white overflow-hidden "+(alvo==="l"+i&&arr&&arr.t==="l"&&arr.i!==i?"border-brand ring-2 ring-brand/30":"border-slate-200")+(arr&&arr.t==="l"&&arr.i===i?" opacity-50":"")}>
       <div className="flex items-center gap-2 px-3 py-2" style={{background:l.cor+"14",borderBottom:"3px solid "+l.cor}}>
+        <span draggable onDragStart={e=>{ e.dataTransfer.effectAllowed="move"; try{ e.dataTransfer.setData("text/plain","x"); }catch(_){} setArr({t:"l",i}); }} onDragEnd={()=>{ setArr(null); setAlvo(null); }} className={alca} title="Arraste para mudar a ordem da linha">⠿</span>
         <input aria-label="Nome da linha" value={l.nome} onChange={e=>setLinha(i,{nome:e.target.value})} className="flex-1 h-9 px-2 rounded-md border border-slate-300 text-sm font-semibold"/>
         <div className="flex gap-1">{CORES_LINHA.map(c=><button key={c} title="Cor da linha" onClick={()=>setLinha(i,{cor:c})} className={"w-5 h-5 rounded-full "+(l.cor===c?"ring-2 ring-offset-1 ring-navy":"")} style={{background:c}}/>)}</div>
-        <button className={bt} title="Subir" disabled={i===0} onClick={()=>setL(ls=>mv(ls,i,-1))}><IcCima/></button>
-        <button className={bt} title="Descer" disabled={i===linhas.length-1} onClick={()=>setL(ls=>mv(ls,i,1))}><IcBaixo/></button>
+        <button className={bt} title="Subir a linha" disabled={i===0} onClick={()=>setL(ls=>mv(ls,i,-1))}><IcCima/></button>
+        <button className={bt} title="Descer a linha" disabled={i===linhas.length-1} onClick={()=>setL(ls=>mv(ls,i,1))}><IcBaixo/></button>
         <button className={bt+" hover:text-red-600"} title="Excluir linha" onClick={()=>{ if(window.confirm(`Excluir a linha "${l.nome}" e os postos dela?`)) setL(ls=>ls.filter((_,k)=>k!==i)); }}><IcX s={15}/></button></div>
-      <div className="p-3 space-y-1.5">
-        {(l.postos||[]).map((p,j)=><div key={p.id} className="flex items-center gap-2">
+      <div className="p-3 space-y-1.5" onDragOver={e=>{ if(arr&&arr.t==="p"&&!(l.postos||[]).length){ e.preventDefault(); } }} onDrop={e=>{ if(arr&&arr.t==="p"&&!(l.postos||[]).length){ e.preventDefault(); e.stopPropagation(); soltar({t:"p",i,j:0}); } }}>
+        {(l.postos||[]).map((p,j)=><div key={p.id} onDragOver={e=>{ if(arr&&arr.t==="p"){ e.preventDefault(); e.stopPropagation(); setAlvo("p"+i+"_"+j); } }} onDrop={e=>{ if(arr&&arr.t==="p"){ e.preventDefault(); e.stopPropagation(); soltar({t:"p",i,j}); } }}
+          className={"flex items-center gap-2 rounded-lg "+(alvo==="p"+i+"_"+j&&arr&&arr.t==="p"?"bg-indigo-50 ring-1 ring-brand/40":"")+(arr&&arr.t==="p"&&arr.i===i&&arr.j===j?" opacity-40":"")}>
+          <span draggable onDragStart={e=>{ e.stopPropagation(); e.dataTransfer.effectAllowed="move"; try{ e.dataTransfer.setData("text/plain","x"); }catch(_){} setArr({t:"p",i,j}); }} onDragEnd={()=>{ setArr(null); setAlvo(null); }} className={alca} title="Arraste para mudar a ordem do posto">⠿</span>
           <span className="w-5 text-xs text-slate-400 text-right">{j+1}</span>
           <input aria-label="Posto de trabalho" value={p.nome} onChange={e=>setPosto(i,j,{nome:e.target.value})} className="flex-1 h-8 px-2 rounded-md border border-slate-300 text-sm"/>
           <label className="flex items-center gap-1 text-xs text-slate-500">vagas<input type="number" min="1" max="20" value={p.vagas} onChange={e=>setPosto(i,j,{vagas:Math.max(1,Math.min(20,Number(e.target.value)||1))})} className="w-14 h-8 px-2 rounded-md border border-slate-300 text-sm"/></label>
+          <button onClick={()=>setPosto(i,j,{obrigatorio:!p.obrigatorio})} title="Posto obrigatório: tem que estar ocupado durante o funcionamento da linha" className={"h-8 px-2.5 rounded-md border text-xs font-semibold inline-flex items-center gap-1.5 "+(p.obrigatorio?"border-red-300 bg-red-50 text-red-700":"border-slate-300 text-slate-500 hover:bg-slate-50")}>
+            <span className={"w-3.5 h-3.5 rounded border inline-flex items-center justify-center text-[10px] "+(p.obrigatorio?"bg-red-600 border-red-600 text-white":"border-slate-400")}>{p.obrigatorio?"✓":""}</span>Obrigatório</button>
           <button className={bt} disabled={j===0} onClick={()=>setLinha(i,{postos:mv(l.postos,j,-1)})}><IcCima/></button>
           <button className={bt} disabled={j===l.postos.length-1} onClick={()=>setLinha(i,{postos:mv(l.postos,j,1)})}><IcBaixo/></button>
           <button className={bt+" hover:text-red-600"} title="Excluir posto" onClick={()=>setLinha(i,{postos:l.postos.filter((_,k)=>k!==j)})}><IcX s={14}/></button></div>)}
-        <button onClick={()=>setLinha(i,{postos:[...(l.postos||[]),{id:uid(),nome:"",vagas:1}]})} className="text-sm text-brand font-semibold hover:underline ml-7">+ posto de trabalho</button></div></div>)}
+        {!(l.postos||[]).length&&arr&&arr.t==="p"&&<div className="h-9 rounded-lg border-2 border-dashed border-brand/40 text-xs text-brand flex items-center justify-center">solte aqui</div>}
+        <button onClick={()=>setLinha(i,{postos:[...(l.postos||[]),{id:uid(),nome:"",vagas:1,obrigatorio:false}]})} className="text-sm text-brand font-semibold hover:underline ml-12">+ posto de trabalho</button></div></div>)}
     <button onClick={()=>setL(ls=>[...ls,{id:uid(),nome:"Nova linha",cor:CORES_LINHA[ls.length%CORES_LINHA.length],postos:[]}])} className="w-full h-11 rounded-xl border-2 border-dashed border-slate-300 text-sm font-semibold text-slate-600 hover:border-brand hover:text-brand">+ Linha / área</button>
-    <Card titulo="Grade de horários" acao={<span className="text-xs text-slate-500">As colunas da distribuição</span>}>
+    <Card titulo="Grade de horários" acao={<div className="flex items-center gap-2"><span className="text-xs text-slate-500">As colunas da distribuição</span><button onClick={()=>setGrade({ini:(hs[0]||{}).ini||"05:30",fim:(hs[hs.length-1]||{}).fim||"19:30",passo:30})} className="h-8 px-3 rounded-lg border border-brand text-brand text-xs font-semibold hover:bg-indigo-50">Padronizar de 30 em 30 min</button></div>}>
+      {grade&&<div className="mb-3 rounded-xl border border-indigo-200 bg-indigo-50/60 p-3 flex flex-wrap items-end gap-3">
+        <Campo rot="Começa às"><input type="time" value={grade.ini} onChange={e=>setGrade({...grade,ini:e.target.value})} className={inp+" w-32"}/></Campo>
+        <Campo rot="Termina às"><input type="time" value={grade.fim} onChange={e=>setGrade({...grade,fim:e.target.value})} className={inp+" w-32"}/></Campo>
+        <Campo rot="Intervalo"><select value={grade.passo} onChange={e=>setGrade({...grade,passo:Number(e.target.value)})} className={inp+" w-32"}><option value={30}>30 min</option><option value={60}>1 hora</option><option value={15}>15 min</option></select></Campo>
+        <span className="text-sm text-slate-600 pb-2">{gerarGrade(grade.ini,grade.fim,grade.passo).length} colunas</span>
+        <Btn onClick={()=>{ const g=gerarGrade(grade.ini,grade.fim,grade.passo); if(!g.length) return; setRev({...rev,horarios:g}); setGrade(null); }}>Aplicar</Btn><Btn tipo="sec" onClick={()=>setGrade(null)}>Cancelar</Btn>
+        <p className="w-full text-[11px] text-slate-500">Substitui a grade desta revisão. Ao passar uma distribuição para esta revisão, as pessoas são levadas para os novos horários pelo intervalo (ex.: quem estava das 08:00 às 09:00 fica nas colunas 08:00 e 08:30).</p></div>}
       <div className="flex flex-wrap gap-2">{hs.map((h,k)=><div key={h.id} className="flex items-center gap-1 rounded-lg border border-slate-200 px-1.5 py-1 bg-slate-50">
         <input aria-label="Início" type="time" value={h.ini} onChange={e=>setRev({...rev,horarios:hs.map((x,z)=>z===k?{...x,ini:e.target.value}:x)})} className="h-8 px-1 rounded border border-slate-300 text-xs"/>–
         <input aria-label="Fim" type="time" value={h.fim} onChange={e=>setRev({...rev,horarios:hs.map((x,z)=>z===k?{...x,fim:e.target.value}:x)})} className="h-8 px-1 rounded border border-slate-300 text-xs"/>
         <button className={bt+" hover:text-red-600"} onClick={()=>setRev({...rev,horarios:hs.filter((_,z)=>z!==k)})}><IcX s={13}/></button></div>)}
-        <button onClick={()=>{ const u=hs[hs.length-1]; setRev({...rev,horarios:[...hs,{id:uid(),ini:u?u.fim:"07:00",fim:""}]}); }} className="h-10 px-3 rounded-lg border-2 border-dashed border-slate-300 text-sm text-slate-600 hover:border-brand hover:text-brand">+ horário</button>
+        <button onClick={()=>{ const u=hs[hs.length-1]; setRev({...rev,horarios:[...hs,{id:uid(),ini:u?u.fim:"07:00",fim:u?mh(hm(u.fim)+30):"07:30"}]}); }} className="h-10 px-3 rounded-lg border-2 border-dashed border-slate-300 text-sm text-slate-600 hover:border-brand hover:text-brand">+ horário</button>
         <button onClick={()=>setRev({...rev,horarios:[...hs].sort((a,b)=>a.ini.localeCompare(b.ini))})} className="h-10 px-3 text-sm text-slate-500 hover:underline">Ordenar</button></div></Card>
   </div>;
 }
@@ -313,8 +342,8 @@ function TelaLayouts({D,pode,db,usuario,notify}){
 
 function imprimirLayout(lay,rev){
   const corpo=`<div class="band"><b>${_esc((lay.codigo?lay.codigo+" · ":"")+lay.nome)}</b><span>LAYOUT DE PRODUÇÃO · REV ${rev2(rev.numero)}${rev.status!=="vigente"?" ("+ST_REV[rev.status][0].toUpperCase()+")":""}</span></div>
-    <div class="cols">${(rev.linhas||[]).map(l=>`<div class="lin"><div class="lt" style="background:${l.cor}">${_esc(l.nome)}</div><table>${(l.postos||[]).map((p,i)=>`<tr><td class="n">${i+1}</td><td>${_esc(p.nome)}</td><td class="v">${p.vagas}</td></tr>`).join("")}</table></div>`).join("")}</div>
-    <p class="h"><b>Horários:</b> ${(rev.horarios||[]).map(h=>h.ini+"–"+h.fim).join(" · ")}</p>
+    <div class="cols">${(rev.linhas||[]).map(l=>`<div class="lin"><div class="lt" style="background:${l.cor}">${_esc(l.nome)}</div><table>${(l.postos||[]).map((p,i)=>`<tr><td class="n">${i+1}</td><td>${p.obrigatorio?'<b style="color:#dc2626">● </b>':""}${_esc(p.nome)}</td><td class="v">${p.vagas}</td></tr>`).join("")}</table></div>`).join("")}</div>
+    <p class="h"><b style="color:#dc2626">●</b> posto obrigatório · <b>Horários:</b> ${(rev.horarios||[]).map(h=>h.ini+"–"+h.fim).join(" · ")}</p>
     <p class="h">${rev.publicadoEm?`Publicada em ${brData(rev.publicadoEm)} por ${_esc(rev.publicadoPor||"")}`:""}${rev.motivo?` · Motivo: ${_esc(rev.motivo)}`:""}</p>`;
   abrirImpressao(`Layout ${lay.nome} Rev ${rev2(rev.numero)}`,corpo,`.cols{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}.lin{border:1px solid #cbd5e1;border-radius:6px;overflow:hidden;break-inside:avoid}.lt{color:#fff;font-weight:700;padding:5px 8px;font-size:11px}.lin table{width:100%;border-collapse:collapse}.lin td{border-top:1px solid #e2e8f0;padding:3px 6px;font-size:10px}.lin td.n{width:16px;color:#94a3b8}.lin td.v{width:20px;text-align:center;font-weight:700}.h{font-size:10px;color:#475569;margin:8px 0 0}`,false);
 }
@@ -410,12 +439,18 @@ function TelaDistrib({D,pode,db,usuario,notify}){
     Object.entries(C).forEach(([rk,sl])=>Object.entries(sl).forEach(([h,k])=>{ if(!k) return; cont[k]=(cont[k]||0)+1; const s=(porSlot[h]=porSlot[h]||{}); (s[k]=s[k]||[]).push(rk); }));
     Object.entries(porSlot).forEach(([h,s])=>Object.entries(s).forEach(([k,rks])=>{ if(rks.length>1) rks.forEach(rk=>conflito.add(rk+"|"+h)); }));
     const total={}; hs.forEach(h=>{ total[h.id]=Object.keys(porSlot[h.id]||{}).length; });
-    return {cont,conflito,total}; },[w&&w.celulas,hs]);
+    // posto obrigatório descoberto: vaga vazia dentro do horário em que a linha está funcionando (do 1º ao último horário com alguém na linha)
+    const buraco=new Set(), faixa={};
+    ((rev&&rev.linhas)||[]).forEach(l=>{ const rks=[]; (l.postos||[]).forEach(p=>{ for(let v=1;v<=(Number(p.vagas)||1);v++) rks.push([rkey(p.id,v),p]); });
+      let a=-1,b=-1; hs.forEach((h,ix)=>{ if(rks.some(([rk])=>(C[rk]||{})[h.id])){ if(a<0) a=ix; b=ix; } }); faixa[l.id]=[a,b];
+      if(a<0) return; rks.forEach(([rk,p])=>{ if(!p.obrigatorio) return; for(let ix=a;ix<=b;ix++){ const h=hs[ix]; if(!(C[rk]||{})[h.id]) buraco.add(rk+"|"+h.id); } }); });
+    return {cont,conflito,total,buraco,faixa}; },[w&&w.celulas,hs,rev]);
   const pessoas=Object.values(P).filter(p=>!p.fora);
   const presentes=pessoas.filter(p=>!p.aus);
   const semArea=presentes.filter(p=>!stats.cont[p.key]);
   const ausentesNaGrade=pessoas.filter(p=>p.aus&&stats.cont[p.key]);
   const nConf=new Set([...stats.conflito].map(x=>x.split("|")[1])).size;
+  const nBur=stats.buraco.size, postosBur=new Set([...stats.buraco].map(x=>x.split("|")[0].split("~")[0]));
 
   // ---------- pintura ----------
   const aplicar=(rk,h)=>{ if(!pode||!tool) return; const mk=rk+"|"+h;
@@ -445,9 +480,13 @@ function TelaDistrib({D,pode,db,usuario,notify}){
     const x={...w,rev:n,publicado:true,revisoes:[...(w.revisoes||[]),reg]}; setW(x); wRef.current=x; clearTimeout(tRef.current);
     await gravarJa(); await db.collection("prod_distrib_hist").doc(docId+"_r"+n).set({distribId:docId,data,layoutId:lay.id,revId:w.revId,numero:n,celulas:w.celulas||{},marcas:w.marcas||{},freelas:w.freelas||[],ausentes:w.ausentes||{},almoco:w.almoco||{},obs:w.obs||"",...reg});
     setModal(null); notify(`Distribuição publicada · Revisão ${rev2(n)} ✓`); };
-  const atualizarLayout=()=>{ mudar(x=>{ const ok=new Set(); (revVig.linhas||[]).forEach(l=>(l.postos||[]).forEach(p=>{ for(let v=1;v<=p.vagas;v++) ok.add(rkey(p.id,v)); })); const hok=new Set((revVig.horarios||[]).map(h=>h.id));
-    const C={}; Object.entries(x.celulas||{}).forEach(([rk,sl])=>{ if(!ok.has(rk)) return; const o={}; Object.entries(sl).forEach(([h,v])=>{ if(hok.has(h)) o[h]=v; }); if(Object.keys(o).length) C[rk]=o; });
-    return {...x,revId:revVig.id,celulas:C}; }); notify(`Distribuição passou para a Rev ${rev2(revVig.numero)} do layout`); };
+  const atualizarLayout=()=>{ mudar(x=>{ const ok=new Set(); (revVig.linhas||[]).forEach(l=>(l.postos||[]).forEach(p=>{ for(let v=1;v<=p.vagas;v++) ok.add(rkey(p.id,v)); }));
+    const hv=(rev&&rev.horarios)||[], hn=revVig.horarios||[];
+    // cada horário antigo vai para os horários novos que se sobrepõem a ele (ex.: 08:00–09:00 → 08:00–08:30 e 08:30–09:00)
+    const mapa={}; hv.forEach(h=>{ const a=hm(h.ini), b=hm(h.fim); mapa[h.id]=hn.filter(n=>hm(n.ini)<b&&hm(n.fim)>a&&(Math.min(b,hm(n.fim))-Math.max(a,hm(n.ini)))*2>=(hm(n.fim)-hm(n.ini))).map(n=>n.id); });
+    const C={}, M={}; Object.entries(x.celulas||{}).forEach(([rk,sl])=>{ if(!ok.has(rk)) return; const o={}; Object.entries(sl).forEach(([h,v])=>{ (mapa[h]||(hn.some(n=>n.id===h)?[h]:[])).forEach(n=>{ o[n]=v; }); }); if(Object.keys(o).length) C[rk]=o; });
+    Object.entries(x.marcas||{}).forEach(([k,m])=>{ const [rk,h]=k.split("|"); if(!ok.has(rk)) return; (mapa[h]||[h]).forEach(n=>{ M[rk+"|"+n]=m; }); });
+    return {...x,revId:revVig.id,celulas:C,marcas:M}; }); notify(`Distribuição passou para a Rev ${rev2(revVig.numero)} do layout`); };
 
   if(!lays.length) return <div><Titulo t="Distribuição"/><Card><Vazio>Para montar a distribuição, cadastre e publique um layout em <b>Layouts</b>.</Vazio></Card></div>;
   const st=!w?["Sem distribuição","bg-slate-100 text-slate-600"]:w.publicado?[`Publicada · Revisão ${rev2(w.rev)}`,"bg-emerald-100 text-emerald-800"]:w.rev>=0?[`Alterada após a Revisão ${rev2(w.rev)}`,"bg-amber-100 text-amber-800"]:["Rascunho","bg-amber-100 text-amber-800"];
@@ -485,12 +524,13 @@ function TelaDistrib({D,pode,db,usuario,notify}){
     {revVig&&w.revId!==revVig.id&&<div className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-2.5 text-sm flex flex-wrap items-center gap-3"><span className="flex-1">Esta distribuição foi montada na <b>Rev {rev2(rev.numero)}</b> do layout. A vigente é a <b>Rev {rev2(revVig.numero)}</b>.</span>{pode&&<Btn tipo="sec" onClick={atualizarLayout}>Passar para a Rev {rev2(revVig.numero)}</Btn>}</div>}
 
     {/* indicadores */}
-    <div className="grid grid-cols-3 md:grid-cols-6 gap-2">
+    <div className="grid grid-cols-3 md:grid-cols-7 gap-2">
       <Kpi rot="Disponíveis no dia" v={presentes.length}/>
       <Kpi rot="Alocadas" v={presentes.length-semArea.length} cor="text-emerald-700"/>
       <Kpi rot="Sem área" v={semArea.length} cor={semArea.length?"text-red-600":"text-slate-400"} dica="Disponíveis que não estão em nenhum posto"/>
       <Kpi rot="Freelances" v={(w.freelas||[]).length} cor="text-orange-600"/>
       <Kpi rot="Ausentes" v={pessoas.filter(p=>p.aus).length} cor="text-slate-500"/>
+      <Kpi rot="Obrigatórios descobertos" v={postosBur.size} cor={postosBur.size?"text-red-600":"text-slate-400"} dica={nBur?`${nBur} célula(s) vazia(s) em postos obrigatórios, dentro do horário de funcionamento da linha`:"Todos os postos obrigatórios cobertos"}/>
       <Kpi rot="Conflitos" v={nConf} cor={nConf?"text-red-600":"text-slate-400"} dica="Horários em que a mesma pessoa está em dois postos"/></div>
 
     {semArea.length>0&&<div className="rounded-xl border-2 border-red-300 bg-red-50 px-4 py-3"><div className="flex items-center gap-2 mb-2"><span className="w-2.5 h-2.5 rounded-full bg-red-500 animate-pulse"/><b className="text-red-800 text-sm">{semArea.length} {semArea.length===1?"pessoa sem área":"pessoas sem área"}</b><span className="text-xs text-red-700">clique para pegar o pincel e colocar num posto</span></div>
@@ -509,20 +549,21 @@ function TelaDistrib({D,pode,db,usuario,notify}){
           <span className="text-[11px] text-slate-400 w-full">Clique ou arraste pelas células para pintar · duplo clique no nome do posto preenche a linha inteira · Esc solta a ferramenta</span></div>}
         <div className="space-y-4">
         {(rev.linhas||[]).map(l=><div key={l.id} className="bg-white border border-slate-200 rounded-xl overflow-x-auto">
-          <table className="grade w-full border-collapse text-[11px] table-fixed" style={{minWidth:200+hs.length*66}} onMouseLeave={()=>setHover(null)}>
+          <table className="grade w-full border-collapse text-[11px] table-fixed" style={{minWidth:200+hs.length*58}} onMouseLeave={()=>setHover(null)}>
             <colgroup><col style={{width:200}}/>{hs.map(h=><col key={h.id}/>)}</colgroup>
             <thead><tr><th className="sticky left-0 z-10 text-left text-white text-sm font-bold px-3 py-1.5" style={{background:l.cor}}>{l.nome}</th>
               {hs.map(h=><th key={h.id} className="text-white font-semibold px-1 py-1.5 whitespace-nowrap" style={{background:l.cor}}>{h.ini}<br/><span className="opacity-75">{h.fim}</span></th>)}</tr></thead>
             <tbody>{(l.postos||[]).map(p=>Array.from({length:Number(p.vagas)||1},(_,i)=>{ const rk=rkey(p.id,i+1); const C=((w.celulas||{})[rk])||{};
               return <tr key={rk} className={i===0?"border-t-2 border-slate-200":"border-t border-slate-100"}>
-                <td onDoubleClick={()=>linhaToda(rk)} className="sticky left-0 z-10 bg-white px-3 py-1 font-semibold text-slate-700 whitespace-nowrap truncate border-r border-slate-200" title={pode?"Duplo clique: preencher a linha inteira com a ferramenta":""}>{i===0?p.nome:<span className="text-slate-300">└</span>}{Number(p.vagas)>1&&<span className="ml-1 text-[10px] text-slate-400">{i+1}/{p.vagas}</span>}</td>
+                <td onDoubleClick={()=>linhaToda(rk)} className="sticky left-0 z-10 bg-white px-3 py-1 font-semibold text-slate-700 whitespace-nowrap truncate border-r border-slate-200" title={pode?"Duplo clique: preencher a linha inteira com a ferramenta":""}>{i===0?<>{p.obrigatorio&&<span className="text-red-600 mr-1" title="Posto obrigatório">●</span>}{p.nome}</>:<span className="text-slate-300">└</span>}{Number(p.vagas)>1&&<span className="ml-1 text-[10px] text-slate-400">{i+1}/{p.vagas}</span>}</td>
                 {hs.map(h=>{ const k=C[h.id]; const pp=k&&P[k]; const cor=k?corCel(k):null; const mk=(w.marcas||{})[rk+"|"+h.id]; const conf=stats.conflito.has(rk+"|"+h.id); const realce=hover&&k===hover||tool&&tool.t==="p"&&k===tool.key;
                   return <td key={h.id} onMouseDown={ev=>down(rk,h.id,ev)} onMouseEnter={()=>enter(rk,h.id)}
                     className={"cel border-l border-slate-100 px-0.5 py-0.5 text-center "+(pode?"cursor-pointer ":"")+(mk?"marca-"+mk:"")} title={pp?pp.nome+(mk?" · "+MARCAS[mk][0]:"")+(conf?" · CONFLITO: em dois postos neste horário":""):""}>
-                    {k?<div className={"rounded-md px-1 py-1 font-semibold truncate leading-tight "+(pp&&pp.freela?"border border-dashed border-orange-400 ":"")+(conf?"ring-2 ring-red-500 ":"")+(realce?"ring-2 ring-navy ":"")+(pp&&pp.aus?"line-through opacity-60 ":"")} style={{background:cor[0],color:cor[1]}}>{pp?pp.curto:"?"}</div>
+                    {k?<div className={"rounded-md px-0.5 py-1 text-[10px] tracking-tight font-semibold truncate leading-tight "+(pp&&pp.freela?"border border-dashed border-orange-400 ":"")+(conf?"ring-2 ring-red-500 ":"")+(realce?"ring-2 ring-navy ":"")+(pp&&pp.aus?"line-through opacity-60 ":"")} style={{background:cor[0],color:cor[1]}}>{pp?pp.curto:"?"}</div>
+                      :stats.buraco.has(rk+"|"+h.id)?<div title="Posto obrigatório sem ninguém neste horário" className="rounded-md py-1 border border-dashed border-red-400 bg-red-50 text-red-400 font-bold">!</div>
                       :<div className="rounded-md py-1 text-transparent hover:bg-slate-100">·</div>}</td>; })}</tr>; }))}
               {!(l.postos||[]).length&&<tr><td colSpan={hs.length+1} className="px-3 py-3 text-slate-400">Sem postos nesta linha.</td></tr>}</tbody></table></div>)}
-        <div className="bg-white border border-slate-200 rounded-xl overflow-x-auto"><table className="w-full border-collapse text-[11px] table-fixed" style={{minWidth:200+hs.length*66}}><colgroup><col style={{width:200}}/>{hs.map(h=><col key={h.id}/>)}</colgroup><tbody><tr>
+        <div className="bg-white border border-slate-200 rounded-xl overflow-x-auto"><table className="w-full border-collapse text-[11px] table-fixed" style={{minWidth:200+hs.length*58}}><colgroup><col style={{width:200}}/>{hs.map(h=><col key={h.id}/>)}</colgroup><tbody><tr>
           <td className="sticky left-0 bg-navy text-white font-bold px-3 py-1.5 text-sm">Pessoas por horário</td>
           {hs.map(h=><td key={h.id} className="text-center font-bold text-sm border-l border-slate-100" title={h.ini+"–"+h.fim}>{stats.total[h.id]||""}</td>)}</tr></tbody></table></div>
         <Campo rot="Observações do dia" className="pt-1"><textarea disabled={!pode} rows="2" value={w.obs||""} onChange={e=>mudar({obs:e.target.value})} placeholder="Ex.: Julio sai às 15h para consulta; 2 freelances chegam às 10h" className={inp+" h-auto py-2"}/></Campo>
@@ -551,7 +592,8 @@ function TelaDistrib({D,pode,db,usuario,notify}){
           {Object.entries(MARCAS).map(([k,[r,c]])=><div key={k} className="flex items-center gap-2"><span className="w-5 h-1.5 rounded" style={{background:c}}/>{r}</div>)}
           {ALMOCOS.map(a=><div key={a} className="flex items-center gap-2"><span className="w-2.5 h-2.5 rounded-full" style={{background:ALM_COR[a]}}/>Almoço às {a}</div>)}
           <div className="flex items-center gap-2"><span className="w-5 h-3 rounded border border-dashed border-orange-400 bg-orange-50"/>Freelance</div>
-          <div className="flex items-center gap-2"><span className="w-5 h-3 rounded ring-2 ring-red-500"/>Mesma pessoa em dois postos</div></div>
+          <div className="flex items-center gap-2"><span className="w-5 h-3 rounded ring-2 ring-red-500"/>Mesma pessoa em dois postos</div>
+          <div className="flex items-center gap-2"><span className="w-5 h-3 rounded border border-dashed border-red-400 bg-red-50"/><span><span className="text-red-600">●</span> Posto obrigatório descoberto</span></div></div>
       </aside></div></>}</>}
 
     {menuP&&P[menuP]&&(()=>{ const p=P[menuP]; const W=w||{}; return <Modal titulo={p.nome} onClose={()=>setMenuP(null)} rodape={<><Btn tipo="perigo" onClick={()=>{ limparPessoa(p.key); setMenuP(null); }}>Limpar da grade</Btn><Btn onClick={()=>setMenuP(null)}>Fechar</Btn></>}>
@@ -568,6 +610,7 @@ function TelaDistrib({D,pode,db,usuario,notify}){
     {modal&&modal.t==="padroes"&&<ModalPadroes D={D} lay={lay} w={w} onAplicar={aplicarPadrao} onSalvar={salvarPadrao} onClose={()=>setModal(null)} db={db} notify={notify}/>}
     {modal&&modal.t==="publicar"&&<Modal titulo={w.rev>=0?`Publicar Revisão ${rev2(w.rev+1)}`:"Publicar a distribuição"} onClose={()=>setModal(null)} rodape={<><Btn tipo="sec" onClick={()=>setModal(null)}>Cancelar</Btn><Btn tipo="ok" disabled={w.rev>=0&&!modal.motivo.trim()} onClick={()=>publicar(modal.motivo.trim())}>Publicar</Btn></>}>
       {semArea.length>0&&<div className="rounded-lg bg-red-50 border border-red-200 px-3 py-2 text-sm text-red-800">{semArea.length} pessoa(s) sem área: {semArea.map(p=>p.curto).join(", ")}</div>}
+      {postosBur.size>0&&<div className="rounded-lg bg-red-50 border border-red-200 px-3 py-2 text-sm text-red-800">{postosBur.size} posto(s) obrigatório(s) com horário descoberto.</div>}
       {nConf>0&&<div className="rounded-lg bg-red-50 border border-red-200 px-3 py-2 text-sm text-red-800">Há pessoas em dois postos no mesmo horário ({nConf} horário(s)).</div>}
       <p className="text-sm text-slate-600">A revisão publicada fica guardada. Se a distribuição mudar durante o dia, publique de novo: vira a Revisão {rev2((w.rev<0?0:w.rev+1)+1)}.</p>
       {w.rev>=0&&<Campo rot="O que mudou *"><input value={modal.motivo} onChange={e=>setModal({...modal,motivo:e.target.value})} placeholder="Ex.: Fernanda saiu às 13h; Graziele cobriu a Tampagem" className={inp}/></Campo>}</Modal>}
@@ -603,12 +646,12 @@ function imprimirDistrib({lay,rev,w,P,stats,data,semArea,presentes}){
   const cel=(k,mk)=>{ if(!k) return `<td></td>`; const p=P[k]; const c=p?p.cor:["#e2e8f0","#334155"]; const bm=mk?`box-shadow:inset 0 -3px 0 ${MARCAS[mk][1]};`:"";
     return `<td style="background:${c[0]};color:${c[1]};${bm}${p&&p.freela?"outline:1px dashed #fb923c;outline-offset:-2px;":""}">${_esc(p?p.curto:"?")}</td>`; };
   const tabelas=(rev.linhas||[]).map(l=>`<table class="g"><thead><tr><th class="lt" style="background:${l.cor}">${_esc(l.nome)}</th>${hs.map(h=>`<th style="background:${l.cor}">${h.ini}<br>${h.fim}</th>`).join("")}</tr></thead><tbody>
-    ${(l.postos||[]).map(p=>Array.from({length:Number(p.vagas)||1},(_,i)=>{ const rk=rkey(p.id,i+1); const C=(w.celulas||{})[rk]||{}; return `<tr><td class="pn">${i===0?_esc(p.nome):""}</td>${hs.map(h=>cel(C[h.id],(w.marcas||{})[rk+"|"+h.id])).join("")}</tr>`; }).join("")).join("")}</tbody></table>`).join("");
+    ${(l.postos||[]).map(p=>Array.from({length:Number(p.vagas)||1},(_,i)=>{ const rk=rkey(p.id,i+1); const C=(w.celulas||{})[rk]||{}; return `<tr><td class="pn">${i===0?(p.obrigatorio?'<b style="color:#dc2626">● </b>':"")+_esc(p.nome):""}</td>${hs.map(h=>!C[h.id]&&stats.buraco.has(rk+"|"+h.id)?`<td style="background:#fef2f2;color:#dc2626">!</td>`:cel(C[h.id],(w.marcas||{})[rk+"|"+h.id])).join("")}</tr>`; }).join("")).join("")}</tbody></table>`).join("");
   const ppl=Object.values(P).filter(p=>!p.fora);
   const corpo=`<div class="band"><b>DISTRIBUIÇÃO · ${brDiaMes(data)} · ${diaSemana(data).toUpperCase()} · REVISÃO ${rev2(w.rev<0?0:w.rev)}${w.publicado?"":" (RASCUNHO)"}</b><span>${_esc(lay.codigo||"")} · LAYOUT REV ${rev2(rev.numero)}</span></div>
     ${tabelas}
     <table class="g"><tbody><tr><td class="pn tot">Pessoas por horário</td>${hs.map(h=>`<td class="tot">${stats.total[h.id]||""}</td>`).join("")}</tr></tbody></table>
-    <div class="box3"><div><b>Legenda</b>${Object.values(MARCAS).map(([r,c])=>`<div><i style="background:${c}"></i>${r}</div>`).join("")}${ALMOCOS.filter(a=>ppl.some(p=>p.alm===a)).map(a=>`<div><i style="background:${ALM_COR[a]};border-radius:50%;width:8px"></i>Almoço às ${a}: ${ppl.filter(p=>p.alm===a).map(p=>_esc(p.curto)).join(", ")}</div>`).join("")}</div>
+    <div class="box3"><div><b>Legenda</b><div><b style="display:inline;color:#dc2626">●</b> posto obrigatório · <span style="color:#dc2626">!</span> descoberto</div>${Object.values(MARCAS).map(([r,c])=>`<div><i style="background:${c}"></i>${r}</div>`).join("")}${ALMOCOS.filter(a=>ppl.some(p=>p.alm===a)).map(a=>`<div><i style="background:${ALM_COR[a]};border-radius:50%;width:8px"></i>Almoço às ${a}: ${ppl.filter(p=>p.alm===a).map(p=>_esc(p.curto)).join(", ")}</div>`).join("")}</div>
       <div><b>Ausências</b>${ppl.filter(p=>p.aus).map(p=>`<div>${_esc(p.curto)} · ${AUS_TIPOS[p.aus.tipo]||p.aus.tipo}</div>`).join("")||"<div>—</div>"}<b style="margin-top:5px">Freelances</b>${(w.freelas||[]).map(f=>`<div>${_esc(f.nome)}</div>`).join("")||"<div>—</div>"}</div>
       <div><b>Sem área</b>${semArea.map(p=>`<div style="color:#b91c1c">${_esc(p.curto)}</div>`).join("")||"<div>Todos alocados ✓</div>"}<div style="margin-top:5px;color:#475569">Disponíveis: ${presentes.length}</div></div>
       <div><b>Observações</b><div style="white-space:pre-wrap">${_esc(w.obs||"")||"—"}</div></div></div>`;
