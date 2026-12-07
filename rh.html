@@ -4548,9 +4548,9 @@ function AfastamentosView({pessoas,fb,usuario,notify,role,commit}){
   </div>;
 }
 
-// ---------- Feriados (aba em Cadastros e Parâmetros) ----------
-function FeriadosCfg({fb,notify}){
-  const lista=useColecao(fb,"feriados",notify); const [ano,setAno]=useState(new Date().getFullYear()); const [novo,setNovo]=useState({data:"",nome:""});
+// ---------- Feriados (aba em Configurações › Calendário) ----------
+function FeriadosCfg({fb,notify,ano:anoP,setAno:setAnoP}){
+  const lista=useColecao(fb,"feriados",notify); const [anoL,setAnoL]=useState(new Date().getFullYear()); const ano=anoP||anoL, setAno=setAnoP||setAnoL; const [novo,setNovo]=useState({data:"",nome:""});
   if(!fb) return <p className="text-sm text-slate-500">Conecte ao Firebase.</p>;
   if(lista===null) return <p className="text-sm text-slate-400">Carregando…</p>;
   const falha=e=>notify("Erro: "+String(e.message||e).slice(0,90));
@@ -4563,7 +4563,7 @@ function FeriadosCfg({fb,notify}){
   const del=async f=>{ if(!window.confirm("Excluir o feriado “"+f.nome+"”?")) return; try{await fb.db.collection("feriados").doc(f.id).delete();}catch(e){falha(e);} };
   return <div className="space-y-4">
     <div className="flex flex-wrap items-center gap-3"><p className="text-sm text-slate-600 flex-1 min-w-[240px]">Feriados do Sistema. No Programa de Reconhecimento, ficam destacados e sem checklist, e saem dos dias úteis do mês.</p>
-      <select value={ano} onChange={e=>setAno(+e.target.value)} className={REC_SEL}>{recAnos().map(y=><option key={y} value={y}>{y}</option>)}</select>
+      {!anoP&&<select value={ano} onChange={e=>setAno(+e.target.value)} className={REC_SEL}>{recAnos().map(y=><option key={y} value={y}>{y}</option>)}</select>}
       <button onClick={importar} className={REC_BTN2}>Adicionar feriados nacionais de {ano}</button></div>
     <div className="bg-white rounded-xl border border-brand/30 shadow-sm p-4 flex flex-wrap items-end gap-3">
       <RecCampo l="Data"><input type="date" value={novo.data} onChange={e=>setNovo(n=>({...n,data:e.target.value}))} className={REC_SEL}/></RecCampo>
@@ -5038,7 +5038,7 @@ function App(){
   // guarda de navegação: telas podem registrar uma função que retorna true se pode sair (ou trata o "voltar")
   const navGuardRef=React.useRef(null); // ()=>{dirty:boolean, voltarParaLista:()=>void} | null
   // acesso a um módulo: Documentos vale também para quem tinha Procedimentos; Processos e Treinamentos saíram de Documentos
-  const temModulo=id=>["ambientes","ghe","pgr"].includes(id)?temModulo("departamentos"):id==="indicadores"?temModulo("pessoas"):id==="proc_dash"?temModulo("docs"):id==="cfg_catalogo"?temModulo("configs"):String(id).startsWith("aud_")?!!(nivelDoAcesso(meuAcesso,"auditoria")||nivelDoAcesso(meuAcesso,"pessoas")):id==="automacoes"?!!nivelDoAcesso(meuAcesso,"atividades"):!!(nivelDoAcesso(meuAcesso,String(id).startsWith("rec_")?"reconhecimento":id)||(["docs","processos","treinamentos"].includes(id)&&(nivelDoAcesso(meuAcesso,"docs")||nivelDoAcesso(meuAcesso,"procedimentos"))));
+  const temModulo=id=>["ambientes","ghe","pgr"].includes(id)?temModulo("departamentos"):id==="indicadores"?temModulo("pessoas"):id==="proc_dash"?temModulo("docs"):(id==="cfg_catalogo"||id==="cfg_calendario")?temModulo("configs"):String(id).startsWith("aud_")?!!(nivelDoAcesso(meuAcesso,"auditoria")||nivelDoAcesso(meuAcesso,"pessoas")):id==="automacoes"?!!nivelDoAcesso(meuAcesso,"atividades"):!!(nivelDoAcesso(meuAcesso,String(id).startsWith("rec_")?"reconhecimento":id)||(["docs","processos","treinamentos"].includes(id)&&(nivelDoAcesso(meuAcesso,"docs")||nivelDoAcesso(meuAcesso,"procedimentos"))));
   const irPara=(destino)=>{
     // guarda de permissão: admin passa em tudo; demais só nos módulos liberados (e sempre em telas próprias)
     const livres=["acessos","perfil"];
@@ -5355,7 +5355,7 @@ function App(){
     ["Desenvolvimento",[["comp","Competências",true],["aval","Avaliações",true],["pdi","PDI",true],["treinamentos","Treinamentos",true],["matriz","Matriz de Performance",true]]],
     ["Auditoria",[["aud_matriz","Matriz documental",true]]],
     ["Inteligência",[["indicadores","Indicadores",true],["analytics","People Analytics",false]]],
-    ["Configurações",[["configs","Cadastros e Parâmetros",true],["cfg_catalogo","Catálogo de documentos",true],["modelos","Modelos",true],["acessos","Perfis de Acesso",true]]],
+    ["Configurações",[["configs","Cadastros e Parâmetros",true],["cfg_calendario","Calendário",true],["cfg_catalogo","Catálogo de documentos",true],["modelos","Modelos",true],["acessos","Perfis de Acesso",true]]],
   ];
   const NAV_PROC=[["Início",[["proc_dash","Dashboard",true]]],["Documentos",[["docs","Documentos",true]]]];
 
@@ -5595,6 +5595,7 @@ function App(){
         {view==="comp" && <CompetenciasView {...{competencias,setCompetencias,cargos,role:roleMod("comp"),busca,notify}}/>}
         {view==="acessos" && ehAdmin && <AcessosView {...{acessos,fb,usuario,notify,pessoas}}/>}
         {view==="configs" && ehAdmin && <ConfigsView configs={configs} setConfigs={setConfigs} notify={notify} fb={fb} pessoas={pessoas}/>}
+        {view==="cfg_calendario" && ehAdmin && <CalendarioView fb={fb} notify={notify} irPara={irPara}/>}
         {view==="cfg_catalogo" && ehAdmin && <ConfigsView key="catalogo" soCatalogo configs={configs} setConfigs={setConfigs} notify={notify} fb={fb} pessoas={pessoas}/>}
         </div>
         );})()}
@@ -5624,7 +5625,7 @@ function RelogioTopo(){ const [agora,setAgora]=useState(()=>new Date());
   return <div className="hidden md:flex items-center gap-3 text-sm text-slate-300 pl-3 lg:pl-4 border-l border-white/15 whitespace-nowrap">
     <span className="hidden xl:inline"><span className="capitalize">{dia}</span>, {data}</span><span className="xl:hidden capitalize">{curta}</span>
     <span className="text-white font-semibold tabular-nums">{hora}</span>
-    <span className="px-2 py-0.5 rounded bg-white/10 text-white text-xs font-medium" title="Semana do ano (padrão ISO)">Semana {semanaISO(agora)}</span><span className="ml-2 text-[10px] text-white/40" title="Versão do sistema carregada neste navegador">v615</span></div>; }
+    <span className="px-2 py-0.5 rounded bg-white/10 text-white text-xs font-medium" title="Semana do ano (padrão ISO)">Semana {semanaISO(agora)}</span><span className="ml-2 text-[10px] text-white/40" title="Versão do sistema carregada neste navegador">v616</span></div>; }
 
 function PessoasView({pessoas,setPessoas,eventos,commit,role,busca,notify,cargos,departamentos,configs,navGuardRef,onCriarPessoa,onExcluirPessoa,onExcluirRegistro,pessoaFoco,limparPessoaFoco}){
   const isRH=role==="RH";
@@ -7647,6 +7648,254 @@ function RevisaoCompare({cargo,revInicial,onClose}){
 // ================================================================
 //  MÓDULO DEPARTAMENTOS (Objeto Mestre)
 // ================================================================
+// ===================== CALENDÁRIO DO ANO (Configurações › Calendário) =====================
+// feriados: coleção "feriados" (a mesma usada no Reconhecimento, férias e afastamentos)
+// férias coletivas, pontes/compensações e jornadas: documento doc_config/calendario
+const CAL_DOW=["Dom","Seg","Ter","Qua","Qui","Sex","Sáb"];
+const CAL_DOW_EXT=["domingo","segunda","terça","quarta","quinta","sexta","sábado"];
+const CAL_MESES=["Janeiro","Fevereiro","Março","Abril","Maio","Junho","Julho","Agosto","Setembro","Outubro","Novembro","Dezembro"];
+const CAL_ORD=[1,2,3,4,5,6,0]; // ordem de exibição da jornada: segunda → domingo
+const CAL_TIPOS={feriado:{rot:"Feriado",bg:"#fde2e2",tx:"#b91c1c",tw:"bg-rose-100 text-rose-700"},
+  coletiva:{rot:"Férias coletivas",bg:"#ede9fe",tx:"#6d28d9",tw:"bg-violet-100 text-violet-700"},
+  ponte:{rot:"Ponte (folga)",bg:"#fef3c7",tx:"#b45309",tw:"bg-amber-100 text-amber-700"},
+  compensa:{rot:"Dia de compensação",bg:"#dcfce7",tx:"#15803d",tw:"bg-emerald-100 text-emerald-700"},
+  folga:{rot:"Sem expediente",bg:"#f1f5f9",tx:"#64748b",tw:"bg-slate-100 text-slate-400"},
+  util:{rot:"Dia útil",bg:"#ffffff",tx:"#0b1d4d",tw:"bg-white text-navy"}};
+const calMin=s=>{ const m=/^(\d{1,2}):(\d{2})$/.exec(String(s||"")); return m?(+m[1])*60+(+m[2]):null; };
+const calHoraTx=s=>{ const m=calMin(s); if(m==null) return ""; const h=String(Math.floor(m/60)).padStart(2,"0"), mm=m%60; return mm?`${h}h${String(mm).padStart(2,"0")}`:`${h}h`; };
+const calHorasFmt=min=>{ const h=Math.floor(min/60), m=Math.round(min%60); return m?`${h}h${String(m).padStart(2,"0")}`:`${h}h`; };
+const calDiaVazio=()=>({t:false,e1:"",s1:"",e2:"",s2:""});
+const calJornadaPadrao=()=>({id:uid(),nome:"Administrativo e produção (44h)",padrao:true,
+  dias:[0,1,2,3,4,5,6].map(d=>d===0||d===6?calDiaVazio():{t:true,e1:"07:00",s1:"12:00",e2:"13:00",s2:d===5?"16:00":"17:00"})});
+// minutos trabalhados num dia da jornada (dois turnos; o segundo é opcional)
+const calMinDia=d=>{ if(!d||!d.t) return 0; let t=0; const a=calMin(d.e1),b=calMin(d.s1),c=calMin(d.e2),e=calMin(d.s2);
+  if(a!=null&&b!=null) t+=(b>a?b-a:b+1440-a); if(c!=null&&e!=null) t+=(e>c?e-c:e+1440-c); return t; };
+const calMinSemana=j=>((j&&j.dias)||[]).reduce((s,d)=>s+calMinDia(d),0);
+// texto da jornada (igual ao usado na proposta de contratação): agrupa os dias seguidos com o mesmo horário
+const calTextoJornada=j=>{ if(!j||!j.dias) return ""; const sig=d=>d&&d.t?[d.e1,d.s1,d.e2,d.s2].join("|"):"";
+  const grupos=[]; CAL_ORD.forEach(dw=>{ const d=j.dias[dw]; const s=sig(d); if(!s) { grupos.push(null); return; } const g=grupos[grupos.length-1]; if(g&&g.s===s) g.fim=dw; else grupos.push({s,ini:dw,fim:dw,d}); });
+  const nomeDia=(dw,fim)=>dw>=1&&dw<=5&&fim?CAL_DOW_EXT[dw]+"-feira":CAL_DOW_EXT[dw];
+  const partes=grupos.filter(Boolean).map(g=>{ const quando=g.ini===g.fim?nomeDia(g.ini,true):`de ${CAL_DOW_EXT[g.ini]} a ${nomeDia(g.fim,true)}`;
+    const t1=`das ${calHoraTx(g.d.e1)} às ${calHoraTx(g.d.s1)}`, t2=g.d.e2&&g.d.s2?` e das ${calHoraTx(g.d.e2)} às ${calHoraTx(g.d.s2)}`:""; return `${quando}, ${t1}${t2}`; });
+  if(!partes.length) return ""; const txt=partes.length===1?partes[0]:partes.slice(0,-1).join("; ")+", e "+partes[partes.length-1]; return txt.charAt(0).toUpperCase()+txt.slice(1)+"."; };
+const calIso=(y,m,d)=>`${y}-${String(m+1).padStart(2,"0")}-${String(d).padStart(2,"0")}`;
+const calDiasMes=(y,m)=>new Date(y,m+1,0).getDate();
+// classifica cada dia do ano: feriado > férias coletivas > ponte > compensação > dia útil / sem expediente
+const calMapaAno=(ano,feriados,cfg,jornada)=>{ const mp={}; const fer={}; (feriados||[]).forEach(f=>{ if(f.data&&f.data.startsWith(String(ano))) fer[f.data]=f; });
+  const col=((cfg&&cfg.coletivas)||[]).filter(c=>c.inicio&&c.fim&&c.fim>=c.inicio);
+  const esp={}; ((cfg&&cfg.pontes)||[]).forEach(p=>{ if(p.data) esp[p.data]=p; });
+  for(let m=0;m<12;m++) for(let d=1;d<=calDiasMes(ano,m);d++){ const ds=calIso(ano,m,d); const dw=new Date(ano,m,d).getDay(); const jd=jornada&&jornada.dias?jornada.dias[dw]:null; const trab=!!(jd&&jd.t);
+    let tipo=trab?"util":"folga", rot="", min=trab?calMinDia(jd):0;
+    const c=col.find(x=>ds>=x.inicio&&ds<=x.fim), e=esp[ds];
+    if(fer[ds]){ tipo="feriado"; rot=fer[ds].nome||"Feriado"; min=0; }
+    else if(c){ tipo="coletiva"; rot=c.nome||"Férias coletivas"; min=0; }
+    else if(e&&e.tipo==="ponte"){ tipo="ponte"; rot=e.nome||"Ponte"; min=0; }
+    else if(e&&e.tipo==="compensa"){ tipo="compensa"; rot=e.nome||"Compensação"; min=Number(e.horas)>0?Math.round(Number(e.horas)*60):(trab?calMinDia(jd):0); }
+    mp[ds]={ds,dw,tipo,rot,min,trabalha:tipo==="util"||tipo==="compensa"}; }
+  return mp; };
+const calResumoMes=(mp,ano)=>CAL_MESES.map((n,m)=>{ let dias=0,min=0,fer=0,folgas=0; for(let d=1;d<=calDiasMes(ano,m);d++){ const x=mp[calIso(ano,m,d)]; if(!x) continue; if(x.trabalha){ dias++; min+=x.min; } if(x.tipo==="feriado") fer++; if(x.tipo==="ponte"||x.tipo==="coletiva") folgas++; } return {m,nome:n,dias,min,fer,folgas}; });
+// lista das datas do ano (para a lateral do calendário impresso e a tela)
+const calEventos=(ano,feriados,cfg)=>{ const a=String(ano); const ev=[];
+  (feriados||[]).filter(f=>f.data&&f.data.startsWith(a)).forEach(f=>ev.push({tipo:"feriado",ini:f.data,fim:f.data,nome:f.nome||"Feriado"}));
+  ((cfg&&cfg.coletivas)||[]).filter(c=>c.inicio&&c.fim&&(c.inicio.startsWith(a)||c.fim.startsWith(a))).forEach(c=>ev.push({tipo:"coletiva",ini:c.inicio,fim:c.fim,nome:c.nome||"Férias coletivas"}));
+  ((cfg&&cfg.pontes)||[]).filter(p=>p.data&&p.data.startsWith(a)).forEach(p=>ev.push({tipo:p.tipo==="compensa"?"compensa":"ponte",ini:p.data,fim:p.data,nome:p.nome||(p.tipo==="compensa"?"Compensação":"Ponte"),horas:p.horas}));
+  return ev.sort((x,y)=>x.ini.localeCompare(y.ini)); };
+const calDataCurta=ds=>{ const d=new Date(ds+"T12:00:00"); return `${String(d.getDate()).padStart(2,"0")}/${String(d.getMonth()+1).padStart(2,"0")}`; };
+
+// ---------- impressão: calendário do ano numa folha A4 deitada ----------
+const calendarioAnualHTML=({ano,feriados,cfg,jornada})=>{ const mp=calMapaAno(ano,feriados,cfg,jornada); const res=calResumoMes(mp,ano); const ev=calEventos(ano,feriados,cfg);
+  const totD=res.reduce((s,r)=>s+r.dias,0), totM=res.reduce((s,r)=>s+r.min,0);
+  const mesHtml=m=>{ const pri=new Date(ano,m,1).getDay(), nd=calDiasMes(ano,m); const cel=[]; for(let i=0;i<pri;i++) cel.push(null); for(let d=1;d<=nd;d++) cel.push(d); while(cel.length<42) cel.push(null);
+    const linhas=[]; for(let w=0;w<6;w++) linhas.push(cel.slice(w*7,w*7+7));
+    const r=res[m];
+    return `<div class="mes"><div class="mh"><span class="mn">${CAL_MESES[m]}</span><span class="mr">${r.dias} dias úteis${jornada?` · ${calHorasFmt(r.min)}`:""}</span></div>
+      <table class="cal"><tr>${CAL_DOW.map((d,i)=>`<th class="${i===0||i===6?"fs":""}">${d.charAt(0)}</th>`).join("")}</tr>
+      ${linhas.map(l=>`<tr>${l.map(d=>{ if(!d) return `<td class="vz"></td>`; const x=mp[calIso(ano,m,d)]; const T=CAL_TIPOS[x.tipo];
+        return `<td class="t-${x.tipo}" style="background:${T.bg};color:${T.tx}"${x.rot?` title="${_esc(x.rot)}"`:""}>${d}</td>`; }).join("")}</tr>`).join("")}</table></div>`; };
+  const LEG_CURTA={util:"Dia útil",folga:"Sem expediente",feriado:"Feriado",ponte:"Ponte",compensa:"Compensação",coletiva:"Férias coletivas"};
+  const leg=["util","feriado","ponte","folga","compensa","coletiva"].map(k=>`<span class="lg"><b style="background:${CAL_TIPOS[k].bg};border-color:${k==="util"?"#cbd5e1":CAL_TIPOS[k].tx+"55"}"></b>${LEG_CURTA[k]}</span>`).join("");
+  const evHtml=ev.length?ev.map(e=>{ const T=CAL_TIPOS[e.tipo]; const d0=new Date(e.ini+"T12:00:00");
+    const quando=e.ini===e.fim?`${calDataCurta(e.ini)} <i>${CAL_DOW[d0.getDay()].toLowerCase()}</i>`:`${calDataCurta(e.ini)} a ${calDataCurta(e.fim)}`;
+    return `<tr><td class="ed"><b class="pt" style="background:${T.tx}"></b>${quando}</td><td>${_esc(e.nome)}${e.tipo==="compensa"&&Number(e.horas)>0?` <i>(${String(e.horas).replace(".",",")}h)</i>`:""}${e.tipo==="coletiva"?` <i>(${recDiasEntre(e.ini,e.fim)} dias)</i>`:""}</td></tr>`; }).join(""):`<tr><td colspan="2" class="nd">Nenhuma data cadastrada.</td></tr>`;
+  const fx={tema:"escuro",tipo:"CALENDÁRIO",doc:`Planejamento anual ${ano}`,rev:""};
+  return `<!DOCTYPE html><html lang="pt-BR"><head><meta charset="utf-8"><title>Calendário ${ano} · Braskim</title><style>
+  @page{size:A4 landscape;margin:21mm 10mm 9mm 10mm;${faixaPaginaCss(fx,10,297)}}
+  *{box-sizing:border-box}body{margin:0;font-family:'Segoe UI',Arial,sans-serif;color:#0b1d4d;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+  .tit{display:flex;align-items:baseline;gap:4mm;margin:0 0 2.6mm}.tit h1{font-size:17pt;margin:0;letter-spacing:-.2px}.tit h1 b{color:#7ac143}.tit .sub{font-size:8pt;color:#64748b}
+  .wrap{display:grid;grid-template-columns:1fr 68mm;gap:5mm;height:170mm}
+  .grade{display:grid;grid-template-columns:repeat(4,1fr);grid-template-rows:repeat(3,auto);align-content:start;gap:3mm 4mm}
+  .mes{border:1px solid #d6dcea;border-radius:2.2mm;overflow:hidden;display:flex;flex-direction:column}
+  .mh{background:#0b1d4d;color:#fff;display:flex;justify-content:space-between;align-items:center;padding:1.3mm 2.2mm;border-bottom:.7mm solid #7ac143}
+  .mn{font-weight:700;font-size:9.2pt}.mr{font-size:6.3pt;color:#a5b4fc;white-space:nowrap}
+  table.cal{width:100%;border-collapse:collapse;table-layout:fixed}
+  .cal th{font-size:6.4pt;font-weight:700;color:#44527d;background:#eef1f8;padding:0;height:4.2mm;text-align:center}.cal th.fs{color:#94a3b8}
+  .cal td{text-align:center;font-size:7.6pt;font-weight:600;border-top:1px solid #eef1f8;padding:0;height:6.95mm}
+  .cal td.vz{background:#fafbfd}.cal td.t-feriado,.cal td.t-ponte,.cal td.t-compensa,.cal td.t-coletiva{font-weight:800}.cal td.t-folga{font-weight:500}
+  .lado{display:flex;flex-direction:column;gap:3mm;min-height:0}
+  .box{border:1px solid #d6dcea;border-radius:2.2mm;overflow:hidden}.box h3{margin:0;font-size:7.4pt;text-transform:uppercase;letter-spacing:.5px;background:#eef1f8;color:#44527d;padding:1.2mm 2.2mm}
+  .leg{display:grid;grid-template-columns:1fr 1fr;gap:1.1mm 2mm;padding:1.8mm 2.2mm;font-size:6.6pt;color:#334155}.lg{display:flex;align-items:center;gap:1.4mm}.lg b{width:3mm;height:3mm;border-radius:.7mm;border:1px solid}
+  table.ev{width:100%;border-collapse:collapse;font-size:6.6pt}.ev td{padding:.42mm 2.2mm;border-top:1px solid #f1f5f9;vertical-align:top}.ev td.ed{white-space:nowrap;font-weight:700;width:1%}.ev i{font-style:normal;color:#94a3b8;font-weight:400}
+  .pt{display:inline-block;width:1.8mm;height:1.8mm;border-radius:50%;margin-right:1.3mm;vertical-align:middle}.nd{color:#94a3b8;text-align:center}
+  table.rs{width:100%;border-collapse:collapse;font-size:6.6pt}.rs th{font-weight:700;color:#64748b;text-align:right;padding:.6mm 2.2mm}.rs th:first-child,.rs td:first-child{text-align:left}
+  .rs td{padding:.3mm 2.2mm;text-align:right;border-top:1px solid #f1f5f9}.rs tr.tot td{border-top:1px solid #0b1d4d;font-weight:800}.rs .sp{text-align:left!important;border-left:1px solid #e2e8f0}
+  .jor{padding:1.6mm 2.2mm;font-size:6.6pt;color:#334155;line-height:1.35}
+  .evb{flex:1;min-height:0;overflow:hidden}</style></head><body>
+  <div class="tit"><h1>Calendário <b>${ano}</b></h1><span class="sub">Braskim Química · feriados, pontes, compensações e férias coletivas${jornada?` · jornada: ${_esc(jornada.nome)}`:""}</span></div>
+  <div class="wrap"><div class="grade">${CAL_MESES.map((_,m)=>mesHtml(m)).join("")}</div>
+    <div class="lado"><div class="box"><h3>Legenda</h3><div class="leg">${leg}</div></div>
+      <div class="box evb"><h3>Datas do ano</h3><table class="ev"${ev.length>16?` style="font-size:${ev.length>26?5.5:ev.length>21?5.9:6.2}pt"`:""}>${evHtml}</table></div>
+      <div class="box"><h3>Dias úteis${jornada?" e horas":""} por mês</h3><table class="rs"><tr><th>Mês</th><th>Dias</th>${jornada?"<th>Horas</th>":""}<th class="sp">Mês</th><th>Dias</th>${jornada?"<th>Horas</th>":""}</tr>
+        ${res.slice(0,6).map((r,i)=>{ const r2=res[i+6]; const c=x=>`<td${x===r2?' class="sp"':""}>${x.nome.slice(0,3)}</td><td>${x.dias}</td>${jornada?`<td>${calHorasFmt(x.min)}</td>`:""}`; return `<tr>${c(r)}${c(r2)}</tr>`; }).join("")}
+        <tr class="tot"><td colspan="${jornada?3:2}">Total ${ano}</td><td colspan="${jornada?3:2}" style="text-align:right">${totD} dias${jornada?` · ${calHorasFmt(totM)}`:""}</td></tr></table></div>
+      ${jornada?`<div class="box"><h3>Jornada de trabalho</h3><div class="jor">${_esc(calTextoJornada(jornada))} <b>${calHorasFmt(calMinSemana(jornada))} semanais.</b></div></div>`:""}</div></div>
+  </body></html>`; };
+
+// ---------- tela ----------
+function useCalCfg(fb,notify){ const [cfg,setCfg]=useState(null);
+  useEffect(()=>{ if(!fb||!fb.db) return; return fb.db.collection("doc_config").doc("calendario").onSnapshot(d=>setCfg(d.exists?d.data():{}),e=>{ console.warn("[calendario]",e); setCfg({}); }); },[fb]);
+  const salvar=async patch=>{ try{ await fb.db.collection("doc_config").doc("calendario").set({...patch,atualizadoEm:new Date().toISOString()},{merge:true}); return true; }catch(e){ notify("Erro ao salvar: "+String(e.message||e).slice(0,90)); return false; } };
+  return [cfg,salvar]; }
+const calJornadaAtiva=cfg=>{ const js=(cfg&&cfg.jornadas)||[]; return js.find(j=>j.padrao)||js[0]||null; };
+
+function CalendarioView({fb,notify,irPara}){
+  const hojeD=new Date(); const [ano,setAno]=useState(hojeD.getMonth()>=9?hojeD.getFullYear()+1:hojeD.getFullYear());
+  const [aba,setAba]=useState("ano"); const feriados=useColecao(fb,"feriados",notify); const [cfg,salvar]=useCalCfg(fb,notify);
+  if(!fb) return <div className="p-6 text-sm text-slate-500">Conecte ao Firebase.</div>;
+  const anos=[hojeD.getFullYear()-1,hojeD.getFullYear(),hojeD.getFullYear()+1,hojeD.getFullYear()+2];
+  const ABAS=[["ano","Visão do ano"],["feriados","Feriados"],["coletivas","Férias coletivas"],["pontes","Pontes e compensações"],["jornada","Jornada de trabalho"]];
+  const carregando=feriados===null||cfg===null;
+  return <div className="p-6 max-w-[1400px] mx-auto space-y-5">
+    <div className="flex flex-wrap items-end justify-between gap-3"><div><h1 className="text-2xl font-bold text-navy">Calendário</h1>
+      <p className="text-sm text-slate-500">Planejamento do ano: feriados, pontes, férias coletivas e jornada de trabalho. Os feriados valem para o Programa de Reconhecimento, férias e afastamentos.</p></div>
+      <div className="flex items-center gap-2"><span className="text-xs uppercase tracking-wide text-slate-500">Ano</span>
+        <div className="inline-flex rounded-lg border border-slate-200 bg-white p-0.5">{anos.map(y=><button key={y} onClick={()=>setAno(y)} className={"px-3 py-1.5 text-sm rounded-md "+(ano===y?"bg-brand text-white font-semibold":"text-slate-500 hover:text-navy")}>{y}</button>)}</div></div></div>
+    <div className="flex gap-1 border-b border-slate-200 overflow-x-auto">{ABAS.map(([id,l])=><button key={id} onClick={()=>setAba(id)} className={"px-4 py-2 text-sm font-medium border-b-2 whitespace-nowrap "+(aba===id?"border-brand text-brand":"border-transparent text-slate-400 hover:text-slate-600")}>{l}</button>)}</div>
+    {carregando?<p className="text-sm text-slate-400">Carregando…</p>
+    :aba==="ano"?<CalVisaoAno ano={ano} feriados={feriados} cfg={cfg} setAba={setAba}/>
+    :aba==="feriados"?<FeriadosCfg fb={fb} notify={notify} ano={ano} setAno={setAno}/>
+    :aba==="coletivas"?<CalColetivas ano={ano} cfg={cfg} salvar={salvar} feriados={feriados} notify={notify} irPara={irPara}/>
+    :aba==="pontes"?<CalPontes ano={ano} cfg={cfg} salvar={salvar} feriados={feriados} notify={notify}/>
+    :<CalJornadas cfg={cfg} salvar={salvar} notify={notify}/>}
+  </div>; }
+
+function CalVisaoAno({ano,feriados,cfg,setAba}){
+  const js=(cfg.jornadas||[]); const [jid,setJid]=useState(null); const jornada=js.find(j=>j.id===jid)||calJornadaAtiva(cfg);
+  const mp=useMemo(()=>calMapaAno(ano,feriados,cfg,jornada),[ano,feriados,cfg,jornada]); const res=calResumoMes(mp,ano); const ev=calEventos(ano,feriados,cfg);
+  const totD=res.reduce((s,r)=>s+r.dias,0), totM=res.reduce((s,r)=>s+r.min,0); const hojeS=hoje();
+  const imprimir=()=>imprimirHtmlBruto(calendarioAnualHTML({ano,feriados,cfg,jornada}));
+  return <div className="space-y-4">
+    {!js.length&&<div className="rounded-lg bg-amber-50 ring-1 ring-amber-200 text-sm text-amber-800 px-4 py-2.5">Cadastre a <button onClick={()=>setAba("jornada")} className="font-semibold underline">jornada de trabalho</button> para o calendário saber quais dias da semana têm expediente e somar as horas do mês. Sem ela, segunda a sexta contam como dias úteis.</div>}
+    <div className="flex flex-wrap items-center gap-3">
+      <div className="flex flex-wrap gap-x-4 gap-y-1.5 text-xs text-slate-600 flex-1">{["util","folga","feriado","ponte","compensa","coletiva"].map(k=><span key={k} className="inline-flex items-center gap-1.5"><b className="inline-block w-3.5 h-3.5 rounded" style={{background:CAL_TIPOS[k].bg,border:"1px solid "+(k==="util"?"#cbd5e1":CAL_TIPOS[k].tx+"55")}}/>{CAL_TIPOS[k].rot}</span>)}</div>
+      {js.length>1&&<select value={jornada?jornada.id:""} onChange={e=>setJid(e.target.value)} className={REC_SEL}>{js.map(j=><option key={j.id} value={j.id}>{j.nome}{j.padrao?" (padrão)":""}</option>)}</select>}
+      <button onClick={imprimir} className={REC_BTN}>Imprimir calendário {ano}</button></div>
+    <div className="grid xl:grid-cols-[1fr_300px] gap-5 items-start">
+      <div className="grid sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-4 gap-3">{CAL_MESES.map((nm,m)=>{ const pri=new Date(ano,m,1).getDay(), nd=calDiasMes(ano,m); const cel=[...Array(pri).fill(null),...Array.from({length:nd},(_,i)=>i+1)]; while(cel.length%7) cel.push(null); const r=res[m];
+        return <div key={m} className="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
+          <div className="bg-[#0b1d4d] text-white px-3 py-1.5 flex items-baseline justify-between border-b-[3px] border-[#7ac143]"><span className="font-semibold text-sm">{nm}</span><span className="text-[11px] text-indigo-200">{r.dias} dias{jornada||!js.length?"":""}{jornada?` · ${calHorasFmt(r.min)}`:""}</span></div>
+          <div className="grid grid-cols-7 text-center text-[10px] font-semibold text-slate-500 bg-slate-50">{CAL_DOW.map((d,i)=><div key={i} className={"py-1 "+(i===0||i===6?"text-slate-400":"")}>{d.charAt(0)}</div>)}</div>
+          <div className="grid grid-cols-7 text-center">{cel.map((d,i)=>{ if(!d) return <div key={i} className="h-7 border-t border-slate-100 bg-slate-50/50"/>; const ds=calIso(ano,m,d); const x=mp[ds]; const T=CAL_TIPOS[x.tipo];
+            return <div key={i} title={x.rot||(x.tipo==="folga"?"Sem expediente":"")} className={"h-7 border-t border-slate-100 grid place-items-center text-xs "+T.tw+(x.tipo==="util"||x.tipo==="folga"?"":" font-bold")+(ds===hojeS?" ring-2 ring-inset ring-brand":"")}>{d}</div>; })}</div></div>; })}</div>
+      <div className="space-y-4 xl:sticky xl:top-4">
+        <div className="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden"><div className="px-4 py-2 text-xs font-semibold uppercase tracking-wide text-slate-500 bg-slate-50">Datas de {ano}</div>
+          <div className="max-h-[360px] overflow-y-auto divide-y divide-slate-100">{ev.map((e,i)=><div key={i} className="px-4 py-1.5 flex gap-2 text-sm"><span className="mt-1.5 w-2 h-2 rounded-full shrink-0" style={{background:CAL_TIPOS[e.tipo].tx}}/>
+            <span className="font-semibold text-navy whitespace-nowrap">{e.ini===e.fim?calDataCurta(e.ini):`${calDataCurta(e.ini)} a ${calDataCurta(e.fim)}`}</span><span className="text-slate-600">{e.nome}</span></div>)}
+            {!ev.length&&<div className="px-4 py-6 text-center text-sm text-slate-400">Nenhuma data cadastrada em {ano}.</div>}</div></div>
+        <div className="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden"><div className="px-4 py-2 text-xs font-semibold uppercase tracking-wide text-slate-500 bg-slate-50">Dias úteis{jornada?" e horas":""} por mês</div>
+          <table className="w-full text-sm"><tbody>{res.map(r=><tr key={r.m} className="border-t border-slate-100"><td className="px-4 py-1 text-slate-600">{r.nome}</td><td className="px-2 py-1 text-right font-medium text-navy">{r.dias}</td>{jornada&&<td className="px-4 py-1 text-right text-slate-500">{calHorasFmt(r.min)}</td>}</tr>)}
+            <tr className="border-t-2 border-navy"><td className="px-4 py-1.5 font-bold text-navy">Total</td><td className="px-2 py-1.5 text-right font-bold text-navy">{totD}</td>{jornada&&<td className="px-4 py-1.5 text-right font-bold text-navy">{calHorasFmt(totM)}</td>}</tr></tbody></table></div></div></div></div>; }
+
+function CalColetivas({ano,cfg,salvar,feriados,notify,irPara}){
+  const lista=(cfg.coletivas||[]); const vazio={id:"",nome:`Férias coletivas ${ano}`,inicio:"",fim:"",obs:""}; const [f,setF]=useState(vazio);
+  useEffect(()=>{ if(!f.id) setF(x=>({...x,nome:`Férias coletivas ${ano}`})); },[ano]);
+  const vis=lista.filter(c=>(c.inicio||"").startsWith(String(ano))||(c.fim||"").startsWith(String(ano))).sort((a,b)=>a.inicio.localeCompare(b.inicio));
+  const dias=f.inicio&&f.fim&&f.fim>=f.inicio?recDiasEntre(f.inicio,f.fim):0;
+  const gravar=async()=>{ if(!f.inicio||!f.fim||f.fim<f.inicio){ notify("Informe início e fim (o fim não pode ser antes do início)."); return; }
+    const outro=lista.find(c=>c.id!==f.id&&!(f.fim<c.inicio||f.inicio>c.fim)); if(outro){ notify(`Esse período se sobrepõe a “${outro.nome}”.`); return; }
+    const item={...f,id:f.id||uid(),nome:String(f.nome||"").trim()||"Férias coletivas"}; const nova=f.id?lista.map(c=>c.id===f.id?item:c):[...lista,item];
+    if(await salvar({coletivas:nova})){ notify(f.id?"Período atualizado ✓":"Férias coletivas cadastradas ✓"); setF(vazio); } };
+  const del=async c=>{ if(!window.confirm(`Excluir “${c.nome}” (${brDate(c.inicio)} a ${brDate(c.fim)})?`)) return; if(await salvar({coletivas:lista.filter(x=>x.id!==c.id)})) notify("Excluído."); };
+  const ferSet=new Set((feriados||[]).map(x=>x.data));
+  return <div className="space-y-4">
+    <p className="text-sm text-slate-600">Planeje aqui os períodos em que a empresa para. Eles aparecem no calendário e não contam como dias úteis. Para lançar as férias de cada colaborador, use <button onClick={()=>irPara&&irPara("ferias")} className="text-brand font-medium hover:underline">Jornada do colaborador › Férias › Férias coletivas</button>.</p>
+    <div className="bg-white rounded-xl border border-brand/30 shadow-sm p-4 flex flex-wrap items-end gap-3">
+      <RecCampo l="Descrição" cls="flex-1 min-w-[220px]"><input value={f.nome} onChange={e=>setF(x=>({...x,nome:e.target.value}))} className={REC_INP}/></RecCampo>
+      <RecCampo l="Início"><input type="date" value={f.inicio} onChange={e=>setF(x=>({...x,inicio:e.target.value}))} className={REC_SEL}/></RecCampo>
+      <RecCampo l="Fim"><input type="date" value={f.fim} min={f.inicio||undefined} onChange={e=>setF(x=>({...x,fim:e.target.value}))} className={REC_SEL}/></RecCampo>
+      <RecCampo l="Observação" cls="flex-1 min-w-[200px]"><input value={f.obs||""} onChange={e=>setF(x=>({...x,obs:e.target.value}))} placeholder="Ex.: retorno em 04/01" className={REC_INP}/></RecCampo>
+      <div className="flex gap-2">{f.id&&<button onClick={()=>setF(vazio)} className={REC_BTN2}>Cancelar</button>}<button onClick={gravar} className={REC_BTN}>{f.id?"Salvar":"+ Adicionar"}</button></div>
+      {dias>0&&<div className="w-full text-xs text-slate-500">{dias} dias corridos · retorno em {brDate(somaDias(f.fim,1))}{dias<10&&<span className="text-amber-700"> · pela CLT, cada período de férias coletivas precisa ter pelo menos 10 dias.</span>}</div>}</div>
+    <div className={REC_CARD+" overflow-hidden"}><table className="w-full text-sm"><thead className="bg-slate-50"><tr><th className={REC_TH+" text-left"}>Período</th><th className={REC_TH+" text-left"}>Descrição</th><th className={REC_TH+" text-right"}>Dias corridos</th><th className={REC_TH+" text-left"}>Retorno</th><th className={REC_TH+" text-left"}>Observação</th><th/></tr></thead>
+      <tbody>{vis.map(c=>{ const nf=[]; for(let d=c.inicio;d<=c.fim;d=somaDias(d,1)) if(ferSet.has(d)) nf.push(d);
+        return <tr key={c.id} className="border-t border-slate-100"><td className="px-3 py-2 font-medium whitespace-nowrap">{brDate(c.inicio)} a {brDate(c.fim)}</td><td className="px-3 py-2 text-navy">{c.nome}{nf.length?<span className="ml-1 text-xs text-slate-400">(inclui {nf.length} feriado{nf.length>1?"s":""})</span>:null}</td>
+          <td className="px-3 py-2 text-right">{recDiasEntre(c.inicio,c.fim)}</td><td className="px-3 py-2 text-slate-500">{brDate(somaDias(c.fim,1))}</td><td className="px-3 py-2 text-slate-500">{c.obs}</td>
+          <td className="px-3 py-2 text-right whitespace-nowrap"><button onClick={()=>setF({...vazio,...c})} className={REC_BTN2}>Editar</button> <button onClick={()=>del(c)} className={REC_BTN2+" !text-red-500"}>✕</button></td></tr>; })}
+        {!vis.length&&<tr><td colSpan={6} className="px-3 py-8 text-center text-slate-400">Nenhum período de férias coletivas em {ano}.</td></tr>}</tbody></table></div></div>; }
+
+function CalPontes({ano,cfg,salvar,feriados,notify}){
+  const lista=(cfg.pontes||[]); const vazio={id:"",data:"",tipo:"ponte",nome:"",horas:""}; const [f,setF]=useState(vazio);
+  const vis=lista.filter(p=>(p.data||"").startsWith(String(ano))).sort((a,b)=>a.data.localeCompare(b.data));
+  const ferMap=Object.fromEntries((feriados||[]).map(x=>[x.data,x.nome]));
+  // sugestões: segunda antes de feriado na terça / sexta depois de feriado na quinta
+  const sug=(feriados||[]).filter(x=>x.data&&x.data.startsWith(String(ano))).map(x=>{ const dw=new Date(x.data+"T12:00:00").getDay(); const d=dw===2?somaDias(x.data,-1):dw===4?somaDias(x.data,1):null; return d?{data:d,nome:`Ponte — ${x.nome}`}:null; }).filter(s=>s&&!lista.some(p=>p.data===s.data)&&!ferMap[s.data]);
+  const gravar=async()=>{ if(!f.data){ notify("Informe a data."); return; } if(ferMap[f.data]){ notify(`${brDate(f.data)} já é feriado (${ferMap[f.data]}).`); return; } if(lista.some(p=>p.id!==f.id&&p.data===f.data)){ notify("Já existe uma data cadastrada nesse dia."); return; }
+    const item={...f,id:f.id||uid(),nome:String(f.nome||"").trim()||(f.tipo==="ponte"?"Ponte":"Compensação"),horas:f.tipo==="compensa"?String(f.horas||"").replace(",","."):""};
+    if(await salvar({pontes:f.id?lista.map(p=>p.id===f.id?item:p):[...lista,item]})){ notify("Salvo ✓"); setF(vazio); } };
+  const addSug=async s=>{ if(await salvar({pontes:[...lista,{id:uid(),data:s.data,tipo:"ponte",nome:s.nome,horas:""}]})) notify("Ponte adicionada ✓"); };
+  const del=async p=>{ if(!window.confirm(`Excluir ${brDate(p.data)} — ${p.nome}?`)) return; if(await salvar({pontes:lista.filter(x=>x.id!==p.id)})) notify("Excluído."); };
+  return <div className="space-y-4">
+    <p className="text-sm text-slate-600"><b>Ponte</b>: dia útil sem expediente (emenda de feriado). <b>Compensação</b>: dia normalmente sem expediente (ex.: sábado) em que se trabalha para compensar as pontes; informe as horas trabalhadas.</p>
+    {sug.length>0&&<div className="rounded-xl bg-amber-50 ring-1 ring-amber-200 p-3"><div className="text-xs font-semibold uppercase tracking-wide text-amber-800 mb-2">Possíveis pontes em {ano}</div>
+      <div className="flex flex-wrap gap-2">{sug.map(s=><button key={s.data} onClick={()=>addSug(s)} className="text-sm bg-white rounded-md ring-1 ring-amber-300 px-3 py-1 hover:bg-amber-100" title="Clique para cadastrar como ponte">+ {brDate(s.data)} ({CAL_DOW[new Date(s.data+"T12:00:00").getDay()].toLowerCase()}) · {s.nome.replace("Ponte — ","")}</button>)}</div></div>}
+    <div className="bg-white rounded-xl border border-brand/30 shadow-sm p-4 flex flex-wrap items-end gap-3">
+      <RecCampo l="Tipo"><select value={f.tipo} onChange={e=>setF(x=>({...x,tipo:e.target.value}))} className={REC_SEL}><option value="ponte">Ponte (sem expediente)</option><option value="compensa">Compensação (dia trabalhado)</option></select></RecCampo>
+      <RecCampo l="Data"><input type="date" value={f.data} onChange={e=>setF(x=>({...x,data:e.target.value}))} className={REC_SEL}/></RecCampo>
+      <RecCampo l="Descrição" cls="flex-1 min-w-[220px]"><input value={f.nome} onChange={e=>setF(x=>({...x,nome:e.target.value}))} placeholder={f.tipo==="ponte"?"Ex.: Ponte de Corpus Christi":"Ex.: Sábado de compensação"} className={REC_INP}/></RecCampo>
+      {f.tipo==="compensa"&&<RecCampo l="Horas"><input value={f.horas} onChange={e=>setF(x=>({...x,horas:e.target.value}))} placeholder="ex.: 4" className={REC_SEL+" w-20"}/></RecCampo>}
+      <div className="flex gap-2">{f.id&&<button onClick={()=>setF(vazio)} className={REC_BTN2}>Cancelar</button>}<button onClick={gravar} className={REC_BTN}>{f.id?"Salvar":"+ Adicionar"}</button></div></div>
+    <div className={REC_CARD+" overflow-hidden"}><table className="w-full text-sm"><thead className="bg-slate-50"><tr><th className={REC_TH+" text-left"}>Data</th><th className={REC_TH+" text-left"}>Dia</th><th className={REC_TH+" text-left"}>Tipo</th><th className={REC_TH+" text-left"}>Descrição</th><th className={REC_TH+" text-right"}>Horas</th><th/></tr></thead>
+      <tbody>{vis.map(p=><tr key={p.id} className="border-t border-slate-100"><td className="px-3 py-2 font-medium">{brDate(p.data)}</td><td className="px-3 py-2 text-slate-500">{new Date(p.data+"T12:00:00").toLocaleDateString("pt-BR",{weekday:"long"})}</td>
+        <td className="px-3 py-2"><span className={"text-xs rounded px-1.5 py-0.5 "+CAL_TIPOS[p.tipo==="compensa"?"compensa":"ponte"].tw}>{p.tipo==="compensa"?"Compensação":"Ponte"}</span></td><td className="px-3 py-2 text-navy">{p.nome}</td><td className="px-3 py-2 text-right text-slate-500">{p.tipo==="compensa"&&p.horas?String(p.horas).replace(".",",")+"h":""}</td>
+        <td className="px-3 py-2 text-right whitespace-nowrap"><button onClick={()=>setF({...vazio,...p})} className={REC_BTN2}>Editar</button> <button onClick={()=>del(p)} className={REC_BTN2+" !text-red-500"}>✕</button></td></tr>)}
+        {!vis.length&&<tr><td colSpan={6} className="px-3 py-8 text-center text-slate-400">Nenhuma ponte ou compensação em {ano}.</td></tr>}</tbody></table></div></div>; }
+
+function CalJornadas({cfg,salvar,notify}){
+  const salvas=cfg.jornadas||[]; const [ed,setEd]=useState(null); // cópia em edição
+  const editar=j=>setEd(JSON.parse(JSON.stringify(j)));
+  const setDia=(dw,k,v)=>setEd(j=>({...j,dias:j.dias.map((d,i)=>i===dw?{...d,[k]:v}:d)}));
+  const gravar=async()=>{ if(!String(ed.nome||"").trim()){ notify("Dê um nome à jornada."); return; }
+    for(const dw of CAL_ORD){ const d=ed.dias[dw]; if(d.t&&(calMin(d.e1)==null||calMin(d.s1)==null)){ notify(`Informe entrada e saída de ${CAL_DOW_EXT[dw]}.`); return; } if(d.t&&(!!d.e2!==!!d.s2)){ notify(`Em ${CAL_DOW_EXT[dw]}, preencha a volta e a saída do 2º turno (ou deixe os dois vazios).`); return; } }
+    let lista=salvas.some(j=>j.id===ed.id)?salvas.map(j=>j.id===ed.id?ed:j):[...salvas,ed]; if(ed.padrao||lista.length===1) lista=lista.map(j=>({...j,padrao:j.id===ed.id}));
+    if(await salvar({jornadas:lista})){ notify("Jornada salva ✓"); setEd(null); } };
+  const tornarPadrao=async j=>{ if(await salvar({jornadas:salvas.map(x=>({...x,padrao:x.id===j.id}))})) notify(`“${j.nome}” é a jornada padrão ✓`); };
+  const del=async j=>{ if(!window.confirm(`Excluir a jornada “${j.nome}”?`)) return; let l=salvas.filter(x=>x.id!==j.id); if(j.padrao&&l.length) l=l.map((x,i)=>({...x,padrao:i===0})); if(await salvar({jornadas:l})) notify("Excluída."); };
+  const copiarSeg=()=>setEd(j=>({...j,dias:j.dias.map((d,i)=>i>=2&&i<=5?{...j.dias[1]}:d)}));
+  if(ed){ const tot=calMinSemana(ed);
+    return <div className="bg-white rounded-xl border border-brand/30 shadow-sm overflow-hidden max-w-4xl">
+      <div className="p-4 flex flex-wrap items-end gap-3 border-b border-slate-100"><RecCampo l="Nome da jornada" cls="flex-1 min-w-[240px]"><input autoFocus value={ed.nome} onChange={e=>setEd(j=>({...j,nome:e.target.value}))} placeholder="Ex.: Administrativo (44h)" className={REC_INP}/></RecCampo>
+        <label className="flex items-center gap-2 text-sm text-slate-700 pb-1.5"><input type="checkbox" checked={!!ed.padrao} onChange={e=>setEd(j=>({...j,padrao:e.target.checked}))} className="accent-brand w-4 h-4"/>Jornada padrão da empresa</label></div>
+      <table className="w-full text-sm"><thead className="bg-slate-50"><tr><th className={REC_TH+" text-left"}>Dia</th><th className={REC_TH+" text-center"}>Expediente</th><th className={REC_TH+" text-center"}>Entrada</th><th className={REC_TH+" text-center"}>Saída intervalo</th><th className={REC_TH+" text-center"}>Volta intervalo</th><th className={REC_TH+" text-center"}>Saída</th><th className={REC_TH+" text-right"}>Horas</th></tr></thead>
+        <tbody>{CAL_ORD.map(dw=>{ const d=ed.dias[dw]; const inp="text-sm border border-slate-300 rounded-md px-2 py-1 w-[104px] disabled:bg-slate-50 disabled:text-slate-300";
+          return <tr key={dw} className={"border-t border-slate-100 "+(d.t?"":"bg-slate-50/60")}><td className="px-3 py-2 font-medium text-navy capitalize">{CAL_DOW_EXT[dw]}{dw>=1&&dw<=5?"-feira":""}</td>
+            <td className="px-3 py-2 text-center"><input type="checkbox" checked={!!d.t} onChange={e=>setDia(dw,"t",e.target.checked)} className="accent-brand w-4 h-4"/></td>
+            {["e1","s1","e2","s2"].map(k=><td key={k} className="px-2 py-2 text-center"><input type="time" step="1800" disabled={!d.t} value={d[k]||""} onChange={e=>setDia(dw,k,e.target.value)} className={inp}/></td>)}
+            <td className="px-3 py-2 text-right font-medium text-navy">{d.t?calHorasFmt(calMinDia(d)):"—"}</td></tr>; })}
+          <tr className="border-t-2 border-navy"><td colSpan={6} className="px-3 py-2 text-right font-semibold text-navy">Total semanal</td><td className={"px-3 py-2 text-right font-bold "+(tot>44*60?"text-red-600":"text-navy")}>{calHorasFmt(tot)}</td></tr></tbody></table>
+      <div className="px-4 py-3 bg-slate-50 border-t border-slate-100 space-y-1"><div className="text-[11px] uppercase tracking-wide text-slate-500 font-semibold">Texto da jornada (sai na proposta de contratação e no calendário)</div><p className="text-sm text-navy">{calTextoJornada(ed)||"—"}</p>
+        {tot>44*60&&<p className="text-xs text-red-600">Passa de 44 horas semanais (limite da CLT).</p>}</div>
+      <div className="p-3 flex flex-wrap justify-between gap-2 border-t border-slate-100"><button onClick={copiarSeg} className={REC_BTN2}>Copiar segunda para terça a sexta</button>
+        <div className="flex gap-2"><button onClick={()=>setEd(null)} className="px-4 py-2 text-sm text-slate-500">Cancelar</button><button onClick={gravar} className={REC_BTN}>Salvar jornada</button></div></div></div>; }
+  return <div className="space-y-4">
+    <div className="flex flex-wrap items-center gap-3"><p className="text-sm text-slate-600 flex-1 min-w-[260px]">Os horários por dia da semana definem quais dias têm expediente no calendário e as horas do mês. A <b>jornada padrão</b> preenche o horário de trabalho da proposta de contratação.</p>
+      <button onClick={()=>editar({...calJornadaPadrao(),id:uid(),nome:salvas.length?"":"Administrativo e produção (44h)",padrao:!salvas.length})} className={REC_BTN}>+ Nova jornada</button></div>
+    <div className="grid md:grid-cols-2 gap-3">{salvas.map(j=><div key={j.id} className={"bg-white rounded-xl border shadow-sm p-4 space-y-2 "+(j.padrao?"border-brand ring-1 ring-brand/30":"border-slate-200")}>
+      <div className="flex items-start justify-between gap-2"><div><div className="font-semibold text-navy">{j.nome}</div><div className="text-xs text-slate-500">{calHorasFmt(calMinSemana(j))} semanais</div></div>
+        {j.padrao?<span className="text-[11px] rounded-full bg-brand text-white px-2 py-0.5 font-medium">Padrão</span>:<button onClick={()=>tornarPadrao(j)} className="text-xs text-brand hover:underline">Tornar padrão</button>}</div>
+      <div className="grid grid-cols-7 gap-1 text-center">{CAL_ORD.map(dw=>{ const d=j.dias[dw]; return <div key={dw} className={"rounded-md py-1 text-[10.5px] "+(d.t?"bg-indigo-50 text-navy":"bg-slate-50 text-slate-300")}><div className="font-semibold">{CAL_DOW[dw]}</div><div>{d.t?calHorasFmt(calMinDia(d)):"—"}</div></div>; })}</div>
+      <p className="text-xs text-slate-600">{calTextoJornada(j)}</p>
+      <div className="flex justify-end gap-2"><button onClick={()=>editar(j)} className={REC_BTN2}>Editar</button><button onClick={()=>del(j)} className={REC_BTN2+" !text-red-500"}>Excluir</button></div></div>)}
+      {!salvas.length&&<div className="md:col-span-2 bg-white rounded-xl border border-dashed border-slate-300 p-8 text-center text-sm text-slate-400">Nenhuma jornada cadastrada. Clique em <b>+ Nova jornada</b>: ela já vem com segunda a quinta das 07h às 17h e sexta até 16h, e você ajusta.</div>}</div></div>; }
+
 // Dados da empresa (usados nos termos e documentos gerados) — em Configurações › Cadastros e Parâmetros
 function DadosEmpresaCfg({fb,notify,pessoas}){ const [emp,setEmp]=useState(null);
   useEffect(()=>{ if(!fb) return; return fb.db.collection("doc_config").doc("empresa").onSnapshot(d=>setEmp(d.exists?d.data():{}),()=>setEmp({})); },[fb]);
@@ -7657,7 +7906,7 @@ function ConfigsView({configs,setConfigs,notify,fb,pessoas,soCatalogo}){
   const [abaAtiva,setAbaAtiva]=useState("empresa"), [fPasta,setFPasta]=useState("todas");
   const [form,setForm]=useState(null); // null=fechado, {}=novo, {id,...}=editando
   const mestresVinc=useMestresVinc();
-  const abas=[["empresa","Dados da empresa"],["feriados","Feriados"]];
+  const abas=[["empresa","Dados da empresa"]]; // feriados foram para Configurações › Calendário
   const inpC="w-full text-sm border border-slate-200 rounded-md px-2.5 py-2 outline-none focus:ring-2 ring-brand/30";
 
   // ── Tipos de Documento ──
@@ -7741,13 +7990,12 @@ function ConfigsView({configs,setConfigs,notify,fb,pessoas,soCatalogo}){
       </div>
 
       {/* abas */}
-      {!soCatalogo&&<div className="flex gap-1 border-b border-slate-200 mb-5">
+      {!soCatalogo&&abas.length>1&&<div className="flex gap-1 border-b border-slate-200 mb-5">
         {abas.map(([id,label])=><button key={id} onClick={()=>setAbaAtiva(id)} className={"px-4 py-2 text-sm font-medium border-b-2 "+(abaAtiva===id?"border-brand text-brand":"border-transparent text-slate-400 hover:text-slate-600")}>{label}</button>)}
       </div>}
 
       {/* Tipos de Documento */}
       {!soCatalogo&&abaAtiva==="empresa"&&<DadosEmpresaCfg fb={fb} notify={notify} pessoas={pessoas}/>}
-      {!soCatalogo&&abaAtiva==="feriados"&&<FeriadosCfg fb={fb} notify={notify}/>}
       {(soCatalogo||abaAtiva==="tiposDocumento")&&(()=>{ const visIdx=tipos.map((t,i)=>i).filter(i=>fPasta==="todas"||blocoDoc(tipos[i])===fPasta);
         const semVinc=mestresVinc.filter(m=>m.ativo!==false&&!m.paraCandidato&&m.revVigente&&m.revVigente.exigeAssinatura&&!tipos.some(t=>tipoVincId(t,mestresVinc)===m.id))
           .sort((a,b)=>codDoc(a).localeCompare(codDoc(b),"pt-BR",{numeric:true}));
@@ -12028,10 +12276,10 @@ const faixaTxtSvg=(o0)=>{ const o=normFx(o0); const FX=FX_CORES[o.tema]||FX_CORE
 // fundo da faixa = UMA imagem (SVG) na caixa do canto superior esquerdo, que transborda pela largura da folha:
 // imagem sai na impressão mesmo com "Gráficos de segundo plano" desmarcado (fundo de margem de página é descartado nesse caso).
 // logo e textos continuam nas caixas da esquerda/direita, por cima da imagem. lat = margem lateral da página (mm)
-const faixaPaginaCss=(o0,lat=18)=>{ const o=normFx(o0); const FX=FX_CORES[o.tema]||FX_CORES.escuro; const q=t=>JSON.stringify(String(t||""));
+const faixaPaginaCss=(o0,lat=18,largFolha=210)=>{ const o=normFx(o0); const FX=FX_CORES[o.tema]||FX_CORES.escuro; const q=t=>JSON.stringify(String(t||""));
   const lgB=FX.logo==="cor"?(window.__logoCabCor||""):(window.__logoCabBranco||""); const txtCab=faixaTxtSvg(o);
   const PX=3.7795275591, f=n=>(Math.round(n*100)/100);
-  const fundo="data:image/svg+xml;charset=utf-8,"+encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" width="${f(210*PX)}" height="${f(16.4*PX)}" viewBox="0 0 ${f(210*PX)} ${f(16.4*PX)}"><rect x="0" y="0" width="${f(210*PX)}" height="${f(15*PX)}" fill="${FX.fundo}"/><rect x="${f(lat*PX)}" y="${f(15*PX)}" width="${f(14*PX)}" height="${f(1.4*PX)}" fill="#7ac143"/></svg>`);
+  const fundo="data:image/svg+xml;charset=utf-8,"+encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" width="${f(largFolha*PX)}" height="${f(16.4*PX)}" viewBox="0 0 ${f(largFolha*PX)} ${f(16.4*PX)}"><rect x="0" y="0" width="${f(largFolha*PX)}" height="${f(15*PX)}" fill="${FX.fundo}"/><rect x="${f(lat*PX)}" y="${f(15*PX)}" width="${f(14*PX)}" height="${f(1.4*PX)}" fill="#7ac143"/></svg>`);
   return `@top-left-corner{content:url(${q(fundo)});vertical-align:top;text-align:left;padding:0;margin:0;overflow:visible}
     @top-left{content:${lgB?`image-set(url(${q(lgB)}) 3x)`:q("BRASKIM")};vertical-align:top;padding-top:4.6mm;width:40%;color:${FX.doc};font-family:'Segoe UI',Arial,sans-serif;font-weight:700}
     @top-right{content:url(${q(txtCab)});text-align:right;vertical-align:top;padding-top:5.4mm;width:60%}
@@ -13816,9 +14064,12 @@ function GerarCandidatoModal({mestre,rev:rev0,fb,usuario,notify,emp,onClose,pess
   const chH="bsk_horario_cand"; let hor0=""; try{ hor0=localStorage.getItem(chH)||""; }catch(e){} if(!String(hor0).trim()) hor0=HOR_PADRAO; // horário padrão da Braskim, editável
   // dentro de um processo (admissão), já vem preenchido com o que estiver no cadastro da pessoa — dá para ajustar antes de gerar
   const vp=(pessoa&&pessoa.vinculo)||{}; const sal0=vp.salario?(fmtSalario(vp.salario)||"").replace(/^R\$\s*/,""):"";
+  const [horPad,setHorPad]=useState(HOR_PADRAO);
   const [c,setC]=useState(cand0&&!pessoa?{nome:cand0.nome||"",cargo:cand0.cargo||"",dataAdmissao:cand0.dataAdmissao||"",horario:cand0.horario||hor0,salario:cand0.salario||""}:{nome:(pessoa&&pessoa.nome)||"",cargo:vp.cargo||"",dataAdmissao:vp.admissao||"",horario:hor0,salario:sal0}), [busy,setBusy]=useState(false);
   const cargos=[...new Set((window.__bskCargos||[]).map(x=>x.nome||x.titulo||x.cargo).filter(Boolean))].sort((a,b)=>a.localeCompare(b,"pt-BR"));
   const set=(k,v)=>setC(p=>({...p,[k]:v}));
+  // jornada padrão cadastrada em Configurações › Calendário vira o horário padrão da proposta
+  useEffect(()=>{ if(!fb||!fb.db) return; fb.db.collection("doc_config").doc("calendario").get().then(d=>{ const t=calTextoJornada(calJornadaAtiva(d.exists?d.data():{})); if(!t) return; setHorPad(t); setC(p=>p.horario===HOR_PADRAO?{...p,horario:t}:p); }).catch(()=>{}); },[]);
   // só pede o que o modelo usa (ficha em branco, por ex., só precisa do nome para o registro)
   const txtMod=`${(rev.modelo&&rev.modelo.titulo)||""} ${(rev.modelo&&rev.modelo.corpo)||""}`; const usa=k=>new RegExp("\\{\\{\\s*"+k+"\\s*\\}\\}").test(txtMod);
   const U={cargo:usa("cargo_candidato")||usa("cargo"),data:usa("data_prevista_admissao")||usa("data_admissao")||usa("admissao"),hor:usa("horario_trabalho"),sal:usa("salario_inicial")||usa("salario")};
@@ -13853,7 +14104,7 @@ function GerarCandidatoModal({mestre,rev:rev0,fb,usuario,notify,emp,onClose,pess
         {U.data&&<L t="Data prevista de admissão *"><input type="date" value={c.dataAdmissao} onChange={e=>set("dataAdmissao",e.target.value)} className={inp}/></L>}
         {U.sal&&<L t="Salário inicial (R$) *"><input value={c.salario} onChange={e=>set("salario",e.target.value)} onBlur={e=>{ const f=fmtSalario(e.target.value); if(f) set("salario",f.replace(/^R\$\s*/,"")); }} placeholder="ex.: 3.500,00" className={inp}/></L>}
         {U.hor&&<div className="sm:col-span-2"><L t="Horário de trabalho *"><textarea rows="3" value={c.horario} onChange={e=>set("horario",e.target.value)} placeholder="ex.: De segunda a quinta-feira, das 07h às 12h e das 13h às 17h, e sexta-feira, das 07h às 12h e das 13h às 16h." className={inp}/></L>
-          <span className="text-[11px] text-slate-400">Vem com o horário padrão (ou o último usado neste navegador) e pode ser editado. {c.horario!==HOR_PADRAO&&<button type="button" onClick={()=>set("horario",HOR_PADRAO)} className="text-brand hover:underline">Voltar ao padrão</button>}</span></div>}</div>
+          <span className="text-[11px] text-slate-400">Vem com a jornada padrão (Configurações › Calendário) ou o último horário usado neste navegador, e pode ser editado. {c.horario!==horPad&&<button type="button" onClick={()=>set("horario",horPad)} className="text-brand hover:underline">Voltar ao padrão</button>}</span></div>}</div>
       <div className="px-5 py-3 border-t border-slate-200 flex justify-end gap-2">
         <button onClick={onClose} className="px-4 py-2 text-sm rounded-md text-slate-500">Cancelar</button>
         <button disabled={!ok||busy} onClick={()=>gerar("word")} className="px-4 py-2 text-sm font-medium rounded-md border border-brand text-brand hover:bg-brand/5 disabled:opacity-40">Gerar em Word</button>
