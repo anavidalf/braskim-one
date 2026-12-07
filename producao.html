@@ -52,7 +52,7 @@ import {createRoot} from "react-dom/client";
 const FIREBASE_CFG={apiKey:"AIzaSyB0Y1wn5kWzGiWc"+"xDowbTIuztCERx6me2M",authDomain:"braskim---one.firebaseapp.com",projectId:"braskim---one",storageBucket:"braskim---one.firebasestorage.app",messagingSenderId:"1064753515954",appId:"1:1064753515954:web:b4d2a2fd48c3e8482da8ab"};
 const ADMIN_EMAIL="ana.vidal@braskim.com.br";
 const SDK="https://www.gstatic.com/firebasejs/10.12.2/";
-const VERSAO="v17";
+const VERSAO="v18";
 
 // ---------- utilidades ----------
 const carregarScript=src=>new Promise((res,rej)=>{const s=document.createElement("script");s.src=src;s.onload=res;s.onerror=rej;document.head.appendChild(s);});
@@ -740,7 +740,8 @@ function TelaDistrib({D,pode,db,usuario,notify}){
       {w&&<div className="ml-auto flex flex-wrap gap-2">
         {pode&&<Btn tipo="sec" onClick={()=>setModal({t:"copiar",data:(dias.find(d=>d.data<data)||{}).data||somaDias(data,-1),freelas:false})}>Copiar de outro dia</Btn>}
         {pode&&<Btn tipo="sec" onClick={()=>setModal({t:"padroes"})}>Padrões</Btn>}
-        <Btn tipo="sec" onClick={()=>imprimirDistrib({lay,rev,w,P,stats,data,semArea,presentes})}><IcImp/>Imprimir</Btn>
+        <Btn tipo="sec" onClick={()=>{ const usadas=(rev.linhas||[]).filter(l=>(l.postos||[]).some(p=>{ for(let v=1;v<=(Number(p.vagas)||1);v++) if(Object.keys((w.celulas||{})[rkey(p.id,v)]||{}).length) return true; return false; })||Object.keys(((w.progCel||{})[l.id])||{}).length).map(l=>l.id);
+          setModal({t:"imprimir",linhas:usadas.length?usadas:(rev.linhas||[]).map(l=>l.id),dividir:true}); }}><IcImp/>Imprimir</Btn>
         {pode&&<Btn tipo="ok" disabled={w.publicado} onClick={()=>setModal({t:"publicar",motivo:""})}>{w.rev>=0?`Publicar Revisão ${rev2(w.rev+1)}`:"Publicar Revisão 00"}</Btn>}</div>}</div>
 
     {estado==="carregando"?<p className="text-slate-500">Carregando…</p>:!w?
@@ -858,6 +859,11 @@ function TelaDistrib({D,pode,db,usuario,notify}){
       <Campo rot="Dia de origem"><input type="date" value={modal.data} onChange={e=>setModal({...modal,data:e.target.value})} className={inp}/></Campo>
       {dias.filter(d=>d.data!==data).length>0&&<div><div className="text-xs font-semibold text-slate-600 mb-1">Dias com distribuição</div><div className="flex flex-wrap gap-1.5">{dias.filter(d=>d.data!==data).slice(0,14).map(d=><button key={d.id} onClick={()=>setModal({...modal,data:d.data})} className={"text-xs px-2 py-1 rounded-md border "+(modal.data===d.data?"border-brand bg-indigo-50 font-semibold":"border-slate-200")}>{diaSemana(d.data).slice(0,3)} {brDiaMes(d.data)}</button>)}</div></div>}
       <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={modal.freelas} onChange={e=>setModal({...modal,freelas:e.target.checked})}/>Copiar também os freelances</label></Modal>}
+    {modal&&modal.t==="imprimir"&&<Modal titulo="Imprimir a distribuição" onClose={()=>setModal(null)} rodape={<><Btn tipo="sec" onClick={()=>setModal(null)}>Cancelar</Btn><Btn disabled={!modal.linhas.length} onClick={()=>{ imprimirDistrib({lay,rev,w,P,stats,data,semArea,presentes,op:modal}); setModal(null); }}><IcImp/>Gerar PDF</Btn></>}>
+      <div><div className="flex items-center gap-3 mb-1.5"><b className="text-sm flex-1">Linhas que saem no PDF</b><button onClick={()=>setModal({...modal,linhas:(rev.linhas||[]).map(l=>l.id)})} className="text-xs text-brand hover:underline">todas</button><button onClick={()=>setModal({...modal,linhas:[]})} className="text-xs text-slate-500 hover:underline">nenhuma</button></div>
+        <div className="grid sm:grid-cols-2 gap-1.5">{(rev.linhas||[]).map(l=>{ const on=modal.linhas.includes(l.id); return <label key={l.id} className={"flex items-center gap-2 rounded-lg border px-3 py-2 text-sm cursor-pointer "+(on?"border-brand bg-indigo-50":"border-slate-200")}>
+          <input type="checkbox" checked={on} onChange={()=>setModal({...modal,linhas:on?modal.linhas.filter(x=>x!==l.id):[...modal.linhas,l.id]})}/><span className="w-2.5 h-2.5 rounded-full" style={{background:l.cor}}/><span className="flex-1 truncate">{l.nome}</span></label>; })}</div></div>
+      <label className="flex items-start gap-2 text-sm cursor-pointer"><input type="checkbox" className="mt-0.5" checked={modal.dividir} onChange={e=>setModal({...modal,dividir:e.target.checked})}/><span><b>Dividir o dia em duas folhas</b><span className="block text-xs text-slate-500">Das 00:00 às 12:00 numa página e das 12:00 às 24:00 em outra. Linhas que não funcionam num dos períodos não aparecem nele.</span></span></label></Modal>}
     {modal&&modal.t==="padroes"&&<ModalPadroes D={D} lay={lay} w={w} onAplicar={aplicarPadrao} onSalvar={salvarPadrao} onClose={()=>setModal(null)} db={db} notify={notify}/>}
     {modal&&modal.t==="publicar"&&<Modal titulo={w.rev>=0?`Publicar Revisão ${rev2(w.rev+1)}`:"Publicar a distribuição"} onClose={()=>setModal(null)} rodape={<><Btn tipo="sec" onClick={()=>setModal(null)}>Cancelar</Btn><Btn tipo="ok" disabled={w.rev>=0&&!modal.motivo.trim()} onClick={()=>publicar(modal.motivo.trim())}>Publicar</Btn></>}>
       {semArea.length>0&&<div className="rounded-lg bg-red-50 border border-red-200 px-3 py-2 text-sm text-red-800">{semArea.length} pessoa(s) sem área: {semArea.map(p=>p.curto).join(", ")}</div>}
@@ -894,22 +900,27 @@ function ModalPadroes({D,lay,w,onAplicar,onSalvar,onClose,db,notify}){
   </Modal>;
 }
 
-function imprimirDistrib({lay,rev,w,P,stats,data,semArea,presentes}){
-  const hs=rev.horarios||[];
+function imprimirDistrib({lay,rev,w,P,stats,data,semArea,presentes,op}){
+  const hsTodos=rev.horarios||[];
+  const linhasSel=(rev.linhas||[]).filter(l=>!op||op.linhas.includes(l.id));
+  // períodos: o dia inteiro numa sequência, ou dividido (00:00–12:00 numa folha e 12:00–24:00 em outra)
+  const partes=op&&op.dividir?[[0,720],[720,1440]]:[[0,1440]];
   const cel=(k,mk)=>{ if(!k) return `<td></td>`; const p=P[k]; const c=p?p.cor:["#e2e8f0","#334155"]; const bm=mk?`box-shadow:inset 0 -3px 0 ${MARCAS[mk][1]};`:"";
     return `<td style="background:${c[0]};color:${c[1]};${bm}${p&&p.freela?"outline:1px dashed #fb923c;outline-offset:-2px;":""}">${_esc(p?p.curto:"?")}</td>`; };
-  const tabelas=(rev.linhas||[]).map(l=>(hs=>`<table class="g"><thead><tr><th class="lt" style="background:${l.cor}">${_esc(l.nome)}${textoProg(l,w,hs)?`<div style="font-size:7px;font-weight:600;opacity:.9">${_esc(textoProg(l,w,hs))}</div>`:""}</th>${hs.map(h=>`<th style="background:${l.cor}">${h.ini}<br>${h.fim}</th>`).join("")}</tr></thead><tbody>
+  const tabelasDe=hs=>linhasSel.map(l=>(hs=>!hs.length?"":`<table class="g"><thead><tr><th class="lt" style="background:${l.cor}">${_esc(l.nome)}${textoProg(l,w,hs)?`<div style="font-size:7px;font-weight:600;opacity:.9">${_esc(textoProg(l,w,hs))}</div>`:""}</th>${hs.map(h=>`<th style="background:${l.cor}">${h.ini}<br>${h.fim}</th>`).join("")}</tr></thead><tbody>
     ${(l.postos||[]).map(p=>Array.from({length:Number(p.vagas)||1},(_,i)=>{ const rk=rkey(p.id,i+1); const C=(w.celulas||{})[rk]||{}; if(hs.every(h=>stats.inat.has(rk+"|"+h.id))&&!Object.keys(C).length) return ""; return `<tr><td class="pn">${i===0?(p.gargalo?'<b style="color:#d97706">'+SVG_GARG+' </b>':"")+(nObrig(p)?'<b style="color:#dc2626">● </b>':"")+(p.codigo?'<span style="color:#64748b;font-family:monospace">'+_esc(p.codigo)+'</span> ':"")+_esc(p.nome)+(p.alterna?' <b style="color:#6d28d9">⇄'+p.alterna+'</b>':""):""}</td>${hs.map(h=>!C[h.id]&&stats.inat.has(rk+"|"+h.id)?`<td style="background:#f1f5f9"></td>`:!C[h.id]&&(w.semOp||{})[rk+"|"+h.id]?`<td style="background:#e2e8f0;color:#64748b">✕</td>`:!C[h.id]&&stats.gargParado.has(rk+"|"+h.id)?`<td style="background:#fef3c7;color:#b45309">${SVG_GARG}</td>`:!C[h.id]&&stats.folga.has(rk+"|"+h.id)?`<td style="background:#f5f3ff;color:#c4b5fd">⇄</td>`:!C[h.id]&&stats.buraco.has(rk+"|"+h.id)?`<td style="background:#fef2f2;color:#dc2626">!</td>`:cel(C[h.id],(w.marcas||{})[rk+"|"+h.id])).join("")}</tr>`; }).join("")).join("")}</tbody></table>`)(hsDe(l,hs))).join("");
   const ppl=Object.values(P).filter(p=>!p.fora);
   const sitD=w.publicado?"":w.rev>=0?`ALTERADA APÓS A REV ${rev2(w.rev)}`:"RASCUNHO"; const ult=(w.revisoes||[]).slice(-1)[0];
   const corpo=abreDoc(`Distribuição · ${diaSemana(data)}, ${brData(data)}`,[["Revisão","REV "+rev2(w.rev<0?0:w.rev)],["Data da revisão",ult?brData(ult.em):""],["Publicada por",ult?ult.por:""],["Layout",`${lay.codigo||""} REV ${rev2(rev.numero)}`],["Disponíveis",String(presentes.length)],["Sem área",String(semArea.length)]],sitD)+`
-    ${tabelas}
-    <table class="g"><tbody><tr><td class="pn tot">Pessoas por horário</td>${hs.map(h=>`<td class="tot">${stats.total[h.id]||""}</td>`).join("")}</tr></tbody></table>
+    ${partes.map(([a,b],ix)=>{ const hs=hsTodos.filter(h=>hm(h.ini)>=a&&hm(h.fim)<=b); if(!hs.length) return "";
+      return `${ix>0?'<div style="break-before:page;page-break-before:always"></div>':""}${partes.length>1?`<div class="per">Das ${mh(a)} às ${mh(b)}</div>`:""}${tabelasDe(hs)}
+      <table class="g"><tbody><tr><td class="pn tot">Pessoas por horário</td>${hs.map(h=>`<td class="tot">${stats.total[h.id]||""}</td>`).join("")}</tr></tbody></table>`; }).join("")}
     <div class="box3"><div><b>Legenda</b><div><b style="display:inline;color:#64748b">✕</b> não opera · <b style="display:inline;color:#d97706">${SVG_GARG}</b> gargalo (vazio = parado) · <b style="display:inline;color:#dc2626">●</b> posto obrigatório · <span style="color:#dc2626">!</span> descoberto</div>${Object.values(MARCAS).map(([r,c])=>`<div><i style="background:${c}"></i>${r}</div>`).join("")}${ALMOCOS.filter(a=>ppl.some(p=>p.alm===a)).map(a=>`<div><i style="background:${ALM_COR[a]};border-radius:50%;width:8px"></i>Almoço às ${a}: ${ppl.filter(p=>p.alm===a).map(p=>_esc(p.curto)).join(", ")}</div>`).join("")}</div>
       <div><b>Ausências</b>${ppl.filter(p=>p.aus).map(p=>`<div>${_esc(p.curto)} · ${AUS_TIPOS[p.aus.tipo]||p.aus.tipo}</div>`).join("")||"<div>—</div>"}<b style="margin-top:5px">Freelances</b>${(w.freelas||[]).map(f=>`<div>${_esc(f.nome)}</div>`).join("")||"<div>—</div>"}</div>
       <div><b>Sem área</b>${semArea.map(p=>`<div style="color:#b91c1c">${_esc(p.curto)}</div>`).join("")||"<div>Todos alocados ✓</div>"}<div style="margin-top:5px;color:#475569">Disponíveis: ${presentes.length}</div></div>
       <div><b>Observações</b><div style="white-space:pre-wrap">${_esc(w.obs||"")||"—"}</div></div></div>`;
-  abrirImpressao(`Distribuição ${brData(data)}`,corpo,{tipo:"DISTRIBUIÇÃO DE PRODUÇÃO",doc:`${brData(data)} · ${diaSemana(data)}`,rev:"REV "+rev2(w.rev<0?0:w.rev)},`.g{width:100%;border-collapse:collapse;margin-bottom:5px;table-layout:fixed;break-inside:avoid}.g th{color:#fff;font-size:7px;font-weight:600;padding:2px 1px;line-height:1.15}.g th.lt{font-size:9px;text-align:left;padding-left:5px;width:118px}
+  abrirImpressao(`Distribuição ${brData(data)}`,corpo,{tipo:"DISTRIBUIÇÃO DE PRODUÇÃO",doc:`${brData(data)} · ${diaSemana(data)}`,rev:"REV "+rev2(w.rev<0?0:w.rev)},`.per{font-size:10pt;font-weight:700;color:#0b1d4d;margin:2px 0 6px;padding:3px 8px;background:#eef2ff;border-left:4px solid #1a2e8a;border-radius:3px}
+    .g{width:100%;border-collapse:collapse;margin-bottom:5px;table-layout:fixed;break-inside:avoid}.g th{color:#fff;font-size:7px;font-weight:600;padding:2px 1px;line-height:1.15}.g th.lt{font-size:9px;text-align:left;padding-left:5px;width:118px}
     .g td{border:1px solid #cbd5e1;font-size:7.3px;font-weight:600;text-align:center;padding:1px 1px;height:12.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.g td.pn{text-align:left;padding-left:5px;width:118px;color:#334155;background:#f8fafc}.g td.tot{font-size:9px;font-weight:700;background:#f1f5f9}
     .box3{display:grid;grid-template-columns:1.3fr 1fr 1fr 1.4fr;gap:6px;margin-top:6px;break-inside:avoid}.box3>div{border:1px solid #cbd5e1;border-radius:4px;padding:5px 7px;font-size:8px;line-height:1.5}.box3 b{display:block;font-size:8.5px;color:#0f172a;text-transform:uppercase;letter-spacing:.04em}.box3 i{display:inline-block;width:14px;height:6px;margin-right:4px;vertical-align:middle}`,true);
 }
