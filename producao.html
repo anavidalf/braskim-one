@@ -52,7 +52,7 @@ import {createRoot} from "react-dom/client";
 const FIREBASE_CFG={apiKey:"AIzaSyB0Y1wn5kWzGiWc"+"xDowbTIuztCERx6me2M",authDomain:"braskim---one.firebaseapp.com",projectId:"braskim---one",storageBucket:"braskim---one.firebasestorage.app",messagingSenderId:"1064753515954",appId:"1:1064753515954:web:b4d2a2fd48c3e8482da8ab"};
 const ADMIN_EMAIL="ana.vidal@braskim.com.br";
 const SDK="https://www.gstatic.com/firebasejs/10.12.2/";
-const VERSAO="v14";
+const VERSAO="v15";
 
 // ---------- utilidades ----------
 const carregarScript=src=>new Promise((res,rej)=>{const s=document.createElement("script");s.src=src;s.onload=res;s.onerror=rej;document.head.appendChild(s);});
@@ -132,6 +132,17 @@ const postoAtivo=(p,cfg)=>cfg===undefined?true:!cfg?false:(cfg.postos||[]).inclu
 // trechos seguidos do mesmo produto numa linha
 const trechosProg=(l,W,hs)=>{ const out=[]; hs.forEach((h,i)=>{ const pr=prodNoHorario(l,W,h); const k=pr===undefined?undefined:pr?pr.id:"parada"; if(k===undefined) return; const u=out[out.length-1];
   if(u&&u.k===k&&u.ult===i-1){ u.fim=h.fim; u.ult=i; u.min+=hm(h.fim)-hm(h.ini); } else out.push({k,pr,ini:h.ini,fim:h.fim,ult:i,min:hm(h.fim)-hm(h.ini)}); }); return out; };
+// leva uma distribuição (pessoas, marcas, ✕ e programação) de uma revisão do layout para outra:
+// os postos e as linhas são casados pelo id; cada horário antigo vai para os horários novos que se sobrepõem a ele (08:00–09:00 → 08:00 e 08:30)
+const migrarRev=(x,revOld,revNew)=>{ const ok=new Set(); (revNew.linhas||[]).forEach(l=>(l.postos||[]).forEach(p=>{ for(let v=1;v<=(Number(p.vagas)||1);v++) ok.add(rkey(p.id,v)); }));
+  const hv=(revOld&&revOld.horarios)||[], hn=revNew.horarios||[];
+  const mapa={}; hv.forEach(h=>{ const a=hm(h.ini), b=hm(h.fim); mapa[h.id]=hn.filter(n=>hm(n.ini)<b&&hm(n.fim)>a&&(Math.min(b,hm(n.fim))-Math.max(a,hm(n.ini)))*2>=(hm(n.fim)-hm(n.ini))).map(n=>n.id); });
+  const para=h=>mapa[h]||(hn.some(n=>n.id===h)?[h]:[]);
+  const C={}, M={}, X={}, PC={}; Object.entries(x.celulas||{}).forEach(([rk,sl])=>{ if(!ok.has(rk)) return; const o={}; Object.entries(sl).forEach(([h,v])=>{ para(h).forEach(n=>{ o[n]=v; }); }); if(Object.keys(o).length) C[rk]=o; });
+  Object.entries(x.marcas||{}).forEach(([k,m])=>{ const [rk,h]=k.split("|"); if(!ok.has(rk)) return; para(h).forEach(n=>{ M[rk+"|"+n]=m; }); });
+  Object.keys(x.semOp||{}).forEach(k=>{ const [rk,h]=k.split("|"); if(!ok.has(rk)) return; para(h).forEach(n=>{ X[rk+"|"+n]=true; }); });
+  const lok=new Set((revNew.linhas||[]).map(l=>l.id)); Object.entries(x.progCel||{}).forEach(([lid,sl])=>{ if(!lok.has(lid)) return; const o={}; Object.entries(sl).forEach(([h,v])=>{ para(h).forEach(n=>{ o[n]=v; }); }); if(Object.keys(o).length) PC[lid]=o; });
+  return {...x,revId:revNew.id,celulas:C,marcas:M,semOp:X,progCel:PC}; };
 const lotesDe=(pr,min)=>pr&&Number(pr.tempoMin)>0?min/Number(pr.tempoMin):0;
 const fmtNum=(n,d=1)=>Number(n||0).toLocaleString("pt-BR",{maximumFractionDigits:d});
 const textoProg=(l,W,hs)=>{ const c=((W&&W.progCel)||{})[l.id]; if(c&&Object.keys(c).length&&hs) return trechosProg(l,W,hs).filter(t=>t.k!=="parada").map(t=>`${t.pr.produto}${t.pr.fragrancia?" "+t.pr.fragrancia:""} ${t.ini}–${t.fim}`).join(" · ");
@@ -689,14 +700,7 @@ function TelaDistrib({D,pode,db,usuario,notify}){
     const x={...w,rev:n,publicado:true,revisoes:[...(w.revisoes||[]),reg]}; setW(x); wRef.current=x; clearTimeout(tRef.current);
     await gravarJa(); await db.collection("prod_distrib_hist").doc(docId+"_r"+n).set({distribId:docId,data,layoutId:lay.id,revId:w.revId,numero:n,celulas:w.celulas||{},marcas:w.marcas||{},semOp:w.semOp||{},freelas:w.freelas||[],ausentes:w.ausentes||{},almoco:w.almoco||{},obs:w.obs||"",...reg});
     setModal(null); notify(`Distribuição publicada · Revisão ${rev2(n)} ✓`); };
-  const atualizarLayout=()=>{ mudar(x=>{ const ok=new Set(); (revVig.linhas||[]).forEach(l=>(l.postos||[]).forEach(p=>{ for(let v=1;v<=p.vagas;v++) ok.add(rkey(p.id,v)); }));
-    const hv=(rev&&rev.horarios)||[], hn=revVig.horarios||[];
-    // cada horário antigo vai para os horários novos que se sobrepõem a ele (ex.: 08:00–09:00 → 08:00–08:30 e 08:30–09:00)
-    const mapa={}; hv.forEach(h=>{ const a=hm(h.ini), b=hm(h.fim); mapa[h.id]=hn.filter(n=>hm(n.ini)<b&&hm(n.fim)>a&&(Math.min(b,hm(n.fim))-Math.max(a,hm(n.ini)))*2>=(hm(n.fim)-hm(n.ini))).map(n=>n.id); });
-    const C={}, M={}; Object.entries(x.celulas||{}).forEach(([rk,sl])=>{ if(!ok.has(rk)) return; const o={}; Object.entries(sl).forEach(([h,v])=>{ (mapa[h]||(hn.some(n=>n.id===h)?[h]:[])).forEach(n=>{ o[n]=v; }); }); if(Object.keys(o).length) C[rk]=o; });
-    Object.entries(x.marcas||{}).forEach(([k,m])=>{ const [rk,h]=k.split("|"); if(!ok.has(rk)) return; (mapa[h]||[h]).forEach(n=>{ M[rk+"|"+n]=m; }); });
-    const X={}; Object.keys(x.semOp||{}).forEach(k=>{ const [rk,h]=k.split("|"); if(!ok.has(rk)) return; (mapa[h]||[h]).forEach(n=>{ X[rk+"|"+n]=true; }); });
-    return {...x,revId:revVig.id,celulas:C,marcas:M,semOp:X}; }); notify(`Distribuição passou para a Rev ${rev2(revVig.numero)} do layout`); };
+  const atualizarLayout=()=>{ mudar(x=>migrarRev(x,rev,revVig)); notify(`Distribuição passou para a Rev ${rev2(revVig.numero)} do layout`); };
 
   if(!lays.length) return <div><Titulo t="Distribuição"/><Card><Vazio>Para montar a distribuição, cadastre e publique um layout em <b>Layouts</b>.</Vazio></Card></div>;
   const st=!w?["Sem distribuição","bg-slate-100 text-slate-600"]:w.publicado?[`Publicada · Revisão ${rev2(w.rev)}`,"bg-emerald-100 text-emerald-800"]:w.rev>=0?[`Alterada após a Revisão ${rev2(w.rev)}`,"bg-amber-100 text-amber-800"]:["Rascunho","bg-amber-100 text-amber-800"];
@@ -731,7 +735,7 @@ function TelaDistrib({D,pode,db,usuario,notify}){
 
     {!rev&&<Card><Vazio>A revisão do layout usada nesta distribuição não foi encontrada.</Vazio></Card>}
     {rev&&<>
-    {revVig&&w.revId!==revVig.id&&<div className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-2.5 text-sm flex flex-wrap items-center gap-3"><span className="flex-1">Esta distribuição foi montada na <b>Rev {rev2(rev.numero)}</b> do layout. A vigente é a <b>Rev {rev2(revVig.numero)}</b>.</span>{pode&&<Btn tipo="sec" onClick={atualizarLayout}>Passar para a Rev {rev2(revVig.numero)}</Btn>}</div>}
+    {revVig&&w.revId!==revVig.id&&<div className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-2.5 text-sm flex flex-wrap items-center gap-3"><span className="flex-1">Esta distribuição foi montada na <b>Rev {rev2(rev.numero)}</b> do layout ({(rev.linhas||[]).length} linhas, {(rev.horarios||[]).length} horários). A vigente é a <b>Rev {rev2(revVig.numero)}</b> ({(revVig.linhas||[]).length} linhas, {(revVig.horarios||[]).length} horários de 30 min). As pessoas já colocadas são levadas junto.</span>{pode&&<Btn tipo="sec" onClick={atualizarLayout}>Passar para a Rev {rev2(revVig.numero)}</Btn>}</div>}
 
     {/* indicadores */}
     <div className="grid grid-cols-4 md:grid-cols-8 gap-2">
@@ -914,6 +918,8 @@ function TelaProg({D,pode,db,usuario,notify}){
   const rev=(doc&&D.revs.find(r=>r.id===doc.revId))||revVig;
   const hs=(rev&&rev.horarios)||[]; const linhas=(rev&&rev.linhas)||[];
   const W={progCel:pc,prog:(doc&&doc.prog)||{}};
+  const passarVig=async()=>{ clearTimeout(tRef.current); const d=docRef.current; if(!d) return; const n=migrarRev({...d,progCel:pcRef.current},rev,revVig);
+    try{ await db.collection("prod_distrib").doc(docId).set({...n,publicado:false,atualizadoEm:agoraISO(),atualizadoPor:quem(usuario)}); sujo.current=false; setPc(n.progCel||{}); pcRef.current=n.progCel||{}; notify(`Dia passou para a Rev ${rev2(revVig.numero)} ✓`); }catch(e){ notify("Erro: "+String(e.message||e).slice(0,80)); } };
   const [tool,setTool]=useState(null), [q,setQ]=useState(""), [lotes,setLotes]=useState(null);
   const arr=useRef(false);
   useEffect(()=>{ const up=()=>{ arr.current=false; }; const esc=e=>{ if(e.key==="Escape") setTool(null); }; window.addEventListener("mouseup",up); window.addEventListener("keydown",esc); return ()=>{ window.removeEventListener("mouseup",up); window.removeEventListener("keydown",esc); }; },[]);
@@ -944,6 +950,8 @@ function TelaProg({D,pode,db,usuario,notify}){
       {rev&&<span className="text-xs text-slate-500">Layout {lay.codigo} · Rev {rev2(rev.numero)}</span>}<span className="text-xs text-slate-400">{estado}</span>
       <div className="ml-auto flex flex-wrap gap-2">{pode&&<Btn tipo="sec" onClick={repetir}>Repetir o último dia</Btn>}{pode&&<Btn tipo="sec" onClick={()=>setLotes({linha:(linhas[0]||{}).id||"",prod:"",n:1,ini:(hs[0]||{}).ini||""})}>+ Programar por lotes</Btn>}
         <a href="#/distrib" onClick={()=>{ try{ sessionStorage.setItem("prod_dia",data); }catch(_){} }} className="h-9 px-3.5 rounded-xl text-sm font-semibold bg-brand text-white hover:bg-navy inline-flex items-center">Ir para a distribuição →</a></div></div>
+    {doc&&revVig&&rev&&rev.id!==revVig.id&&<div className="rounded-xl border-2 border-amber-300 bg-amber-50 px-4 py-3 text-sm flex flex-wrap items-center gap-3"><span className="flex-1">Este dia foi aberto na <b>Rev {rev2(rev.numero)}</b> do layout ({(rev.linhas||[]).length} linhas, {(rev.horarios||[]).length} horários). A vigente é a <b>Rev {rev2(revVig.numero)}</b> ({(revVig.linhas||[]).length} linhas, {(revVig.horarios||[]).length} horários de 30 min). As pessoas já colocadas e a programação são levadas junto.</span>
+      {pode&&<Btn onClick={passarVig}>Passar este dia para a Rev {rev2(revVig.numero)}</Btn>}</div>}
     {!D.produtos.length&&<div className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">Nenhum produto cadastrado. Cadastre em <a href="#/produtos" className="font-semibold underline">Produtos</a>: linha, produto, fragrância, embalagem, rendimento e tempo de 1 lote.</div>}
     {doc===undefined?<p className="text-slate-500">Carregando…</p>:
     <div className="flex flex-col xl:flex-row gap-4 items-start">
