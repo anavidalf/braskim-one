@@ -52,7 +52,7 @@ import {createRoot} from "react-dom/client";
 const FIREBASE_CFG={apiKey:"AIzaSyB0Y1wn5kWzGiWc"+"xDowbTIuztCERx6me2M",authDomain:"braskim---one.firebaseapp.com",projectId:"braskim---one",storageBucket:"braskim---one.firebasestorage.app",messagingSenderId:"1064753515954",appId:"1:1064753515954:web:b4d2a2fd48c3e8482da8ab"};
 const ADMIN_EMAIL="ana.vidal@braskim.com.br";
 const SDK="https://www.gstatic.com/firebasejs/10.12.2/";
-const VERSAO="v15";
+const VERSAO="v16";
 
 // ---------- utilidades ----------
 const carregarScript=src=>new Promise((res,rej)=>{const s=document.createElement("script");s.src=src;s.onload=res;s.onerror=rej;document.head.appendChild(s);});
@@ -143,6 +143,10 @@ const migrarRev=(x,revOld,revNew)=>{ const ok=new Set(); (revNew.linhas||[]).for
   Object.keys(x.semOp||{}).forEach(k=>{ const [rk,h]=k.split("|"); if(!ok.has(rk)) return; para(h).forEach(n=>{ X[rk+"|"+n]=true; }); });
   const lok=new Set((revNew.linhas||[]).map(l=>l.id)); Object.entries(x.progCel||{}).forEach(([lid,sl])=>{ if(!lok.has(lid)) return; const o={}; Object.entries(sl).forEach(([h,v])=>{ para(h).forEach(n=>{ o[n]=v; }); }); if(Object.keys(o).length) PC[lid]=o; });
   return {...x,revId:revNew.id,celulas:C,marcas:M,semOp:X,progCel:PC}; };
+// horário de funcionamento da linha (ex.: Injeção 24h; as outras 05:30–19:30). Sem configuração, vale a grade inteira.
+const janela=(l,hs)=>({ini:l.hIni||((hs[0]||{}).ini)||"00:00",fim:l.hFim||((hs[hs.length-1]||{}).fim)||"24:00"});
+const dentroJanela=(l,hs,h)=>{ const j=janela(l,hs); return hm(h.ini)>=hm(j.ini)&&hm(h.fim)<=hm(j.fim); };
+const hsDe=(l,hs)=>(hs||[]).filter(h=>dentroJanela(l,hs,h));
 const lotesDe=(pr,min)=>pr&&Number(pr.tempoMin)>0?min/Number(pr.tempoMin):0;
 const fmtNum=(n,d=1)=>Number(n||0).toLocaleString("pt-BR",{maximumFractionDigits:d});
 const textoProg=(l,W,hs)=>{ const c=((W&&W.progCel)||{})[l.id]; if(c&&Object.keys(c).length&&hs) return trechosProg(l,W,hs).filter(t=>t.k!=="parada").map(t=>`${t.pr.produto}${t.pr.fragrancia?" "+t.pr.fragrancia:""} ${t.ini}–${t.fim}`).join(" · ");
@@ -255,6 +259,7 @@ const diffRevs=(a,b)=>{ // o que muda de a (vigente) para b (nova)
   lb.forEach(l=>{ const o=la.find(x=>x.id===l.id); if(!o){ out.push(["+",`Linha nova: ${l.nome}`]); return; }
     if(o.nome!==l.nome) out.push(["~",`Linha renomeada: ${o.nome} → ${l.nome}`]);
     if(la.indexOf(o)!==lb.indexOf(l)) out.push(["~",`Linha "${l.nome}" mudou de posição`]);
+    if((o.hIni||"")!==(l.hIni||"")||(o.hFim||"")!==(l.hFim||"")) out.push(["~",`${l.nome}: funcionamento ${l.hIni==="00:00"&&l.hFim==="24:00"?"24 horas":(l.hIni||"?")+" às "+(l.hFim||"?")}`]);
     (l.postos||[]).forEach(p=>{ const q=(o.postos||[]).find(x=>x.id===p.id); if(!q) out.push(["+",`${l.nome}: posto novo "${p.nome}" (${p.vagas} vaga${p.vagas>1?"s":""})`]);
       else{ if(q.nome!==p.nome) out.push(["~",`${l.nome}: "${q.nome}" passou a "${p.nome}"`]); if(Number(q.vagas)!==Number(p.vagas)) out.push(["~",`${l.nome} · ${p.nome}: ${q.vagas} → ${p.vagas} vaga(s)`]); if((q.codigo||"")!==(p.codigo||"")&&q.codigo) out.push(["~",`${l.nome} · ${p.nome}: ID ${q.codigo} → ${p.codigo||"—"}`]); if((q.pai||"")!==(p.pai||"")){ const pp=(l.postos||[]).find(x=>x.id===p.pai); out.push(["~",`${l.nome} · ${p.codigo||p.nome}: ${pp?"passou a ser vaga de "+(pp.codigo||pp.nome):"deixou de ser vaga ligada"}`]); } if(!!q.gargalo!==!!p.gargalo) out.push(["~",`${l.nome} · ${p.nome}: ${p.gargalo?"passou a ser o gargalo":"deixou de ser gargalo"}`]); if((q.alterna||"")!==(p.alterna||"")) out.push(["~",`${l.nome} · ${p.nome}: ${p.alterna?"alterna no grupo "+p.alterna:"deixou de alternar"}`]); if(nObrig(q)!==nObrig(p)) out.push(["~",`${l.nome} · ${p.nome}: ${nObrig(p)?rotObrig(p):"passou a ser opcional"}${nObrig(q)?" (antes: "+rotObrig(q)+")":""}`]);
         const ia=(o.postos||[]).findIndex(x=>x.id===p.id), ib=(l.postos||[]).findIndex(x=>x.id===p.id); if(ia!==ib&&ia>=0) out.push(["~",`${l.nome}: "${p.nome}" mudou de posição`]); } });
@@ -278,7 +283,7 @@ function VisaoLayout({rev}){
       {(rev.linhas||[]).map(l=>{ const r=resumoLinha(l); return <div key={l.id} className="rounded-xl border border-slate-200 overflow-hidden bg-white">
         <div className="px-4 py-2.5 text-white flex items-center gap-3" style={{background:l.cor}}>
           <span className="font-mono text-xs font-bold bg-white/20 rounded px-1.5 py-0.5">{siglaDe(l)}</span><span className="flex-1 font-bold text-sm">{l.nome}</span>
-          <span className="text-xs opacity-90">{r.postos} postos · {r.vagas} vagas{r.obrig?` · ${r.obrig} obrig.`:""}</span></div>
+          <span className="text-xs opacity-90">{l.hIni==="00:00"&&l.hFim==="24:00"?"24h":l.hIni?`${l.hIni}–${l.hFim}`:""}{l.hIni?" · ":""}{r.postos} postos · {r.vagas} vagas{r.obrig?` · ${r.obrig} obrig.`:""}</span></div>
         <div className="text-[10px] uppercase tracking-wide text-slate-400 font-semibold grid items-center gap-2 px-4 py-1.5 border-b border-slate-100" style={{gridTemplateColumns:GRADE_VI}}>
           <span>ID</span><span>Posto de trabalho</span><span className="text-center">Vagas</span><span className="text-center">Obrig.</span><span className="text-center">Gargalo</span><span className="text-center">Alterna</span></div>
         {(l.postos||[]).map(p=><div key={p.id} className={"grid items-center gap-2 px-4 py-1.5 text-sm border-b border-slate-50 last:border-0 "+(p.gargalo?"bg-amber-50":"")} style={{gridTemplateColumns:GRADE_VI}}>
@@ -320,6 +325,10 @@ function EditorLayout({rev,setRev}){
   const mover=(arr,de,para)=>{ if(de===para) return arr; const c=[...arr]; const [x]=c.splice(de,1); c.splice(para,0,x); return c; };
   const setLinha=(i,o)=>setL(ls=>ls.map((l,k)=>k===i?{...l,...o}:l));
   const setPosto=(i,j,o)=>setLinha(i,{postos:linhas[i].postos.map((p,k)=>k===j?{...p,...o}:p)});
+  // muda o funcionamento da linha; se passar da grade (ex.: 24h), a grade aumenta para caber
+  const ajustaFunc=(i,ini,fim)=>{ const g0_=(hs[0]||{}).ini||ini, g1_=(hs[hs.length-1]||{}).fim||fim; // as outras linhas guardam o horário atual (não viram 24h junto)
+    const ls=linhas.map((l,k)=>k===i?{...l,hIni:ini,hFim:fim}:{...l,hIni:l.hIni||g0_,hFim:l.hFim||g1_}); const g0=(hs[0]||{}).ini||ini, g1=(hs[hs.length-1]||{}).fim||fim;
+    const gi=hm(ini)<hm(g0)?ini:g0, gf=hm(fim)>hm(g1)?fim:g1; setRev({...rev,linhas:ls,horarios:gi!==g0||gf!==g1?regrade(hs,gi,gf):hs}); };
   const [arr,setArr]=useState(null), [alvo,setAlvo]=useState(null), [fechadas,setFechadas]=useState({}), [corAb,setCorAb]=useState(null);
   const soltar=dest=>{ if(!arr) return;
     if(arr.t==="l"&&dest.t==="l") setL(ls=>mover(ls,arr.i,dest.i));
@@ -353,6 +362,13 @@ function EditorLayout({rev,setRev}){
         <button className={bt} title="Subir a linha" disabled={i===0} onClick={()=>setL(ls=>mv(ls,i,-1))}><IcCima/></button>
         <button className={bt} title="Descer a linha" disabled={i===linhas.length-1} onClick={()=>setL(ls=>mv(ls,i,1))}><IcBaixo/></button>
         <button className={bt+" hover:text-red-600"} title="Excluir linha" onClick={()=>{ if(window.confirm(`Excluir a linha "${l.nome}" e os postos dela?`)) setL(ls=>ls.filter((_,k)=>k!==i)); }}><IcX s={15}/></button></div>
+      {!fe&&<div className="px-4 py-2 flex flex-wrap items-center gap-2 border-b border-slate-100 bg-slate-50/60 text-sm">
+        <span className="text-xs font-semibold text-slate-500 uppercase tracking-wide mr-1">Funcionamento</span>
+        <select aria-label="Início do funcionamento" value={l.hIni||(hs[0]||{}).ini||"05:30"} onChange={e=>{ const fim=l.hFim||(hs[hs.length-1]||{}).fim||"19:30"; if(hm(e.target.value)<hm(fim)) ajustaFunc(i,e.target.value,fim); }} className={inpS+" h-8 w-24"}>{OPC_HORA.slice(0,48).map(h=><option key={h}>{h}</option>)}</select>
+        <span className="text-slate-500">às</span>
+        <select aria-label="Fim do funcionamento" value={l.hFim||(hs[hs.length-1]||{}).fim||"19:30"} onChange={e=>{ const ini=l.hIni||(hs[0]||{}).ini||"05:30"; if(hm(e.target.value)>hm(ini)) ajustaFunc(i,ini,e.target.value); }} className={inpS+" h-8 w-24"}>{OPC_HORA.slice(1).map(h=><option key={h}>{h}</option>)}</select>
+        <button onClick={()=>ajustaFunc(i,"00:00","24:00")} className={"h-8 px-3 rounded-lg border text-xs font-semibold "+(l.hIni==="00:00"&&l.hFim==="24:00"?"border-brand bg-indigo-50 text-brand":"border-slate-300 bg-white text-slate-600 hover:bg-slate-50")}>24 horas</button>
+        <span className="text-xs text-slate-500">{(()=>{ const j=janela(l,hs); const m=hm(j.fim)-hm(j.ini); return `${fmtH(m)} por dia · ${m/30} colunas na distribuição`; })()}</span></div>}
       {!fe&&<div className="px-3 pb-3 overflow-x-auto"><div className="min-w-[1180px]">
         <div className="grid items-center gap-2 py-2 text-[11px] uppercase tracking-wide font-semibold text-slate-400 border-b border-slate-100" style={{gridTemplateColumns:GRADE_ED}}>
           <span/><span className="text-right">nº</span><span>ID</span><span>Posto de trabalho</span><span className="text-center">Vagas</span><span>Obrigatórias</span><span title="Ligue a vaga repetida ao posto principal">Vaga de</span><span className="text-center">Gargalo</span><span>Alterna com</span><span/></div>
@@ -388,7 +404,7 @@ function EditorLayout({rev,setRev}){
       <div className="flex flex-wrap items-end gap-3 mb-3">
         <Campo rot="A grade começa às"><select value={(hs[0]||{}).ini||"05:30"} onChange={e=>{ const fim=(hs[hs.length-1]||{}).fim||"19:30"; if(hm(e.target.value)<hm(fim)) setRev({...rev,horarios:regrade(hs,e.target.value,fim)}); }} className={inp+" w-32"}>{OPC_HORA.slice(0,48).map(h=><option key={h}>{h}</option>)}</select></Campo>
         <Campo rot="e termina às"><select value={(hs[hs.length-1]||{}).fim||"19:30"} onChange={e=>{ const ini=(hs[0]||{}).ini||"05:30"; if(hm(e.target.value)>hm(ini)) setRev({...rev,horarios:regrade(hs,ini,e.target.value)}); }} className={inp+" w-32"}>{OPC_HORA.slice(1).map(h=><option key={h}>{h}</option>)}</select></Campo>
-        <p className="text-xs text-slate-500 pb-2 flex-1">Os horários entre o início e o fim são criados sozinhos, de 30 em 30 min. Ao passar uma distribuição antiga para esta revisão, as pessoas vão para os novos horários pelo intervalo.</p></div>
+        <p className="text-xs text-slate-500 pb-2 flex-1">A grade é o dia inteiro da fábrica; cada linha usa só o seu horário de funcionamento. Os horários são criados sozinhos, de 30 em 30 min. Ao passar uma distribuição antiga para esta revisão, as pessoas vão para os novos horários pelo intervalo.</p></div>
       <div className="flex flex-wrap gap-1.5">{hs.map(h=><span key={h.id} className="text-xs font-medium rounded-md bg-slate-100 text-slate-700 px-2 py-1">{h.ini}–{h.fim}</span>)}</div></Card>
   </div>;
 }
@@ -483,7 +499,7 @@ const abreDoc=(titulo,itens,sit)=>{ const sep=`<span style="color:#94a3b8">&nbsp
 function imprimirLayout(lay,rev){
   const sit=rev.status==="vigente"?"":rev.status==="rascunho"?"RASCUNHO":"OBSOLETA";
   const cab=abreDoc(lay.nome,[["",lay.codigo||""],["Revisão","REV "+rev2(rev.numero)],["Data da revisão",rev.publicadoEm?brData(rev.publicadoEm):""],["Vigência",rev.vigenteDesde?brData(rev.vigenteDesde):""],["Publicada por",rev.publicadoPor||""],["Motivo",rev.motivo||""]],sit);
-  const tab=l=>{ const r=resumoLinha(l); return `<div class="lin"><div class="lt" style="background:${l.cor}"><span class="sg">${_esc(siglaDe(l))}</span>${_esc(l.nome)}<span class="rs">${r.postos} postos · ${r.vagas} vagas${r.obrig?` · ${r.obrig} obrig.`:""}</span></div>
+  const tab=l=>{ const r=resumoLinha(l); return `<div class="lin"><div class="lt" style="background:${l.cor}"><span class="sg">${_esc(siglaDe(l))}</span>${_esc(l.nome)}<span class="rs">${l.hIni==="00:00"&&l.hFim==="24:00"?"24h · ":l.hIni?`${l.hIni}–${l.hFim} · `:""}${r.postos} postos · ${r.vagas} vagas${r.obrig?` · ${r.obrig} obrig.`:""}</span></div>
     <table><colgroup><col style="width:16%"><col><col style="width:9%"><col style="width:10%"><col style="width:10%"><col style="width:9%"></colgroup><thead><tr><th>ID</th><th>Posto de trabalho</th><th class="c">Vg.</th><th class="c">Obr.</th><th class="c">Garg.</th><th class="c">Alt.</th></tr></thead><tbody>
     ${(l.configs||[]).length?"":""}${(l.postos||[]).map(p=>`<tr${p.gargalo?' class="gg"':""}><td class="id">${_esc(codP(p))}</td><td${p.pai?' class="filho"':""}>${p.pai?"↳ ":""}${_esc(p.nome)}</td><td class="c">${p.vagas}</td><td class="c">${nObrig(p)?`<b style="color:#dc2626">●${(Number(p.vagas)||1)>1&&nObrig(p)<(Number(p.vagas)||1)?" "+nObrig(p):""}</b>`:"–"}</td><td class="c">${p.pai?"↳":p.gargalo?`<b style="color:#d97706">${SVG_GARG}</b>`:"–"}</td><td class="c">${p.pai?"↳":p.alterna?`<b style="color:#6d28d9">⇄${p.alterna}</b>`:"–"}</td></tr>`).join("")}</tbody></table>${(l.configs||[]).length?`<div class="cfg">${(l.configs||[]).map((c,k)=>`<div><b style="color:${c.cor||CORES_CFG[k%CORES_CFG.length]}">${_esc(c.nome||"(sem nome)")}:</b> ${(l.postos||[]).filter(p=>!p.pai&&(c.postos||[]).includes(p.id)).map(p=>_esc(p.codigo||p.nome)).join(" · ")}</div>`).join("")}</div>`:""}</div>`; };
   const hs=rev.horarios||[];
@@ -640,7 +656,7 @@ function TelaDistrib({D,pode,db,usuario,notify}){
     const PROG=w||{};
     ((rev&&rev.linhas)||[]).forEach(l=>{ const rks=[]; (l.postos||[]).forEach(p=>{ for(let v=1;v<=(Number(p.vagas)||1);v++) rks.push([rkey(p.id,v),p,v]); });
       // programação do dia: postos fora da configuração que está rodando no horário ficam inativos
-      hs.forEach(h=>{ const cfg=cfgNoHorario(l,PROG,h); cfgH[l.id+"|"+h.id]=cfg; rks.forEach(([rk,p])=>{ if(!postoAtivo(p,cfg)) inat.add(rk+"|"+h.id); }); });
+      hs.forEach(h=>{ if(!dentroJanela(l,hs,h)){ rks.forEach(([rk])=>inat.add(rk+"|"+h.id)); return; } const cfg=cfgNoHorario(l,PROG,h); cfgH[l.id+"|"+h.id]=cfg; rks.forEach(([rk,p])=>{ if(!postoAtivo(p,cfg)) inat.add(rk+"|"+h.id); }); });
       // vagas ligadas (posto repetido com "Vaga de"): contam junto com o posto principal para gargalo e alternância
       const raizDe=p=>(p.pai&&(l.postos||[]).find(x=>x.id===p.pai&&!x.pai))||p;
       const doRaiz=(q,r)=>raizDe(q).id===r.id;
@@ -682,7 +698,7 @@ function TelaDistrib({D,pode,db,usuario,notify}){
   const down=(rk,h,ev)=>{ ev.preventDefault(); if(!tool){ const k=(((w||{}).celulas||{})[rk]||{})[h]; if(k){ setTool({t:"p",key:k}); notify("Pincel: "+(P[k]?P[k].curto:"")+" · clique nas células para colocar"); } else notify("Escolha uma pessoa no painel (ou clique numa célula preenchida) para começar"); return; }
     arr.current=tool.t==="m"?null:"x"; aplicar(rk,h); };
   const enter=(rk,h)=>{ if(arr.current!=null) aplicar(rk,h); };
-  const linhaToda=rk=>{ if(!pode||!tool||tool.t==="m") return; hs.forEach(h=>aplicar(rk,h.id)); };
+  const linhaToda=(rk,lst)=>{ if(!pode||!tool||tool.t==="m") return; (lst||hs).forEach(h=>aplicar(rk,h.id)); };
 
   // ---------- ações ----------
   const criarDia=()=>{ mudar(()=>novaDistrib(data,lay,lay.revVigenteId)); };
@@ -768,7 +784,7 @@ function TelaDistrib({D,pode,db,usuario,notify}){
           <a href="#/prog" onClick={()=>{ try{ sessionStorage.setItem("prod_dia",data); }catch(_){} }} className="text-xs text-brand hover:underline">Programação do dia →</a>
           <span className="text-[11px] text-slate-400 w-full">Clique ou arraste pelas células para pintar · duplo clique no nome do posto preenche a linha inteira · Esc solta a ferramenta</span></div>}
         <div className="space-y-4">
-        {(rev.linhas||[]).map(l=><div key={l.id} className="bg-white border border-slate-200 rounded-xl overflow-x-auto">
+        {(rev.linhas||[]).map(l=>(hs=><div key={l.id} className="bg-white border border-slate-200 rounded-xl overflow-x-auto">
           <table className="grade w-full border-collapse text-[11px] table-fixed" style={{minWidth:200+hs.length*58}} onMouseLeave={()=>setHover(null)}>
             <colgroup><col style={{width:200}}/>{hs.map(h=><col key={h.id}/>)}</colgroup>
             <thead><tr><th className="sticky left-0 z-10 text-left text-white text-sm font-bold px-3 py-1.5" style={{background:l.cor}}>{l.nome}{textoProg(l,w,hs)&&<div className="text-[10px] font-semibold opacity-90 truncate" title={textoProg(l,w,hs)}>{textoProg(l,w,hs)}</div>}</th>
@@ -780,7 +796,7 @@ function TelaDistrib({D,pode,db,usuario,notify}){
               if(soProg&&hs.every(h=>stats.inat.has(rk+"|"+h.id))&&!Object.keys(C).length) return null;
               const raizG=p.pai?((l.postos||[]).find(x=>x.id===p.pai)||{}).gargalo:p.gargalo;
               return <tr key={rk} className={(i===0&&!p.pai?"border-t-2 border-slate-200":"border-t border-slate-100")+(raizG?" bg-amber-50/70":"")}>
-                <td onDoubleClick={()=>linhaToda(rk)} className={"sticky left-0 z-10 px-3 "+(raizG?"bg-amber-50 border-l-4 border-l-amber-400 ":"bg-white ")+(p.pai?"pl-6 ":"")+" py-1 font-semibold text-slate-700 whitespace-nowrap truncate border-r border-slate-200"} title={pode?"Duplo clique: preencher a linha inteira com a ferramenta":""}>{i===0?<>{p.pai&&<span className="text-slate-400 mr-1" title="Vaga ligada ao posto principal">↳</span>}{p.gargalo&&!p.pai&&<span className="text-amber-600 mr-1" title="Gargalo da linha"><IcGarg/></span>}{nObrig(p)>0&&<span className="text-red-600 mr-1" title={"Posto "+rotObrig(p)}>●</span>}{p.codigo&&<span className="font-mono text-[10px] text-slate-400 mr-1">{p.codigo}</span>}{p.nome}{p.alterna&&<span className="ml-1 text-[10px] font-bold text-violet-700" title={"Alterna com o grupo "+p.alterna+": ou um, ou outro"}>⇄{p.alterna}</span>}</>:<span className="text-slate-300">└</span>}{Number(p.vagas)>1&&<span className="ml-1 text-[10px] text-slate-400">{i+1}/{p.vagas}</span>}{i===0&&nObrig(p)>0&&nObrig(p)<(Number(p.vagas)||1)&&<span className="ml-1 text-[10px] text-red-600">{nObrig(p)} obrig.</span>}</td>
+                <td onDoubleClick={()=>linhaToda(rk,hs)} className={"sticky left-0 z-10 px-3 "+(raizG?"bg-amber-50 border-l-4 border-l-amber-400 ":"bg-white ")+(p.pai?"pl-6 ":"")+" py-1 font-semibold text-slate-700 whitespace-nowrap truncate border-r border-slate-200"} title={pode?"Duplo clique: preencher a linha inteira com a ferramenta":""}>{i===0?<>{p.pai&&<span className="text-slate-400 mr-1" title="Vaga ligada ao posto principal">↳</span>}{p.gargalo&&!p.pai&&<span className="text-amber-600 mr-1" title="Gargalo da linha"><IcGarg/></span>}{nObrig(p)>0&&<span className="text-red-600 mr-1" title={"Posto "+rotObrig(p)}>●</span>}{p.codigo&&<span className="font-mono text-[10px] text-slate-400 mr-1">{p.codigo}</span>}{p.nome}{p.alterna&&<span className="ml-1 text-[10px] font-bold text-violet-700" title={"Alterna com o grupo "+p.alterna+": ou um, ou outro"}>⇄{p.alterna}</span>}</>:<span className="text-slate-300">└</span>}{Number(p.vagas)>1&&<span className="ml-1 text-[10px] text-slate-400">{i+1}/{p.vagas}</span>}{i===0&&nObrig(p)>0&&nObrig(p)<(Number(p.vagas)||1)&&<span className="ml-1 text-[10px] text-red-600">{nObrig(p)} obrig.</span>}</td>
                 {hs.map(h=>{ const k=C[h.id]; const pp=k&&P[k]; const cor=k?corCel(k):null; const mk=(w.marcas||{})[rk+"|"+h.id]; const conf=stats.conflito.has(rk+"|"+h.id); const realce=hover&&k===hover||tool&&tool.t==="p"&&k===tool.key;
                   return <td key={h.id} onMouseDown={ev=>down(rk,h.id,ev)} onMouseEnter={()=>enter(rk,h.id)}
                     className={"cel border-l border-slate-100 px-0.5 py-0.5 text-center "+(pode?"cursor-pointer ":"")+(mk?"marca-"+mk:"")} title={pp?pp.nome+(mk?" · "+MARCAS[mk][0]:"")+(conf?" · CONFLITO: em dois postos neste horário":""):""}>
@@ -791,7 +807,7 @@ function TelaDistrib({D,pode,db,usuario,notify}){
                       :stats.gargParado.has(rk+"|"+h.id)&&!stats.buraco.has(rk+"|"+h.id)?<div title="Gargalo parado: ninguém neste horário" className="rounded-md py-1 border border-dashed border-amber-500 bg-amber-100 text-amber-600 font-bold"><IcGarg s={10}/></div>
                       :stats.folga.has(rk+"|"+h.id)?<div title="Não roda: o outro posto do grupo está rodando neste horário" className="rounded-md py-1 text-violet-300 bg-violet-50/60">⇄</div>
                       :<div className="rounded-md py-1 text-transparent hover:bg-slate-100">·</div>}</td>; })}</tr>; }))}
-              {!(l.postos||[]).length&&<tr><td colSpan={hs.length+1} className="px-3 py-3 text-slate-400">Sem postos nesta linha.</td></tr>}</tbody></table></div>)}
+              {!(l.postos||[]).length&&<tr><td colSpan={hs.length+1} className="px-3 py-3 text-slate-400">Sem postos nesta linha.</td></tr>}</tbody></table></div>)(hsDe(l,hs)))}
         <div className="bg-white border border-slate-200 rounded-xl overflow-x-auto"><table className="w-full border-collapse text-[11px] table-fixed" style={{minWidth:200+hs.length*58}}><colgroup><col style={{width:200}}/>{hs.map(h=><col key={h.id}/>)}</colgroup><tbody><tr>
           <td className="sticky left-0 bg-navy text-white font-bold px-3 py-1.5 text-sm">Pessoas por horário</td>
           {hs.map(h=><td key={h.id} className="text-center font-bold text-sm border-l border-slate-100" title={h.ini+"–"+h.fim}>{stats.total[h.id]||""}</td>)}</tr></tbody></table></div>
@@ -881,8 +897,8 @@ function imprimirDistrib({lay,rev,w,P,stats,data,semArea,presentes}){
   const hs=rev.horarios||[];
   const cel=(k,mk)=>{ if(!k) return `<td></td>`; const p=P[k]; const c=p?p.cor:["#e2e8f0","#334155"]; const bm=mk?`box-shadow:inset 0 -3px 0 ${MARCAS[mk][1]};`:"";
     return `<td style="background:${c[0]};color:${c[1]};${bm}${p&&p.freela?"outline:1px dashed #fb923c;outline-offset:-2px;":""}">${_esc(p?p.curto:"?")}</td>`; };
-  const tabelas=(rev.linhas||[]).map(l=>`<table class="g"><thead><tr><th class="lt" style="background:${l.cor}">${_esc(l.nome)}${textoProg(l,w,hs)?`<div style="font-size:7px;font-weight:600;opacity:.9">${_esc(textoProg(l,w,hs))}</div>`:""}</th>${hs.map(h=>`<th style="background:${l.cor}">${h.ini}<br>${h.fim}</th>`).join("")}</tr></thead><tbody>
-    ${(l.postos||[]).map(p=>Array.from({length:Number(p.vagas)||1},(_,i)=>{ const rk=rkey(p.id,i+1); const C=(w.celulas||{})[rk]||{}; if(hs.every(h=>stats.inat.has(rk+"|"+h.id))&&!Object.keys(C).length) return ""; return `<tr><td class="pn">${i===0?(p.gargalo?'<b style="color:#d97706">'+SVG_GARG+' </b>':"")+(nObrig(p)?'<b style="color:#dc2626">● </b>':"")+(p.codigo?'<span style="color:#64748b;font-family:monospace">'+_esc(p.codigo)+'</span> ':"")+_esc(p.nome)+(p.alterna?' <b style="color:#6d28d9">⇄'+p.alterna+'</b>':""):""}</td>${hs.map(h=>!C[h.id]&&stats.inat.has(rk+"|"+h.id)?`<td style="background:#f1f5f9"></td>`:!C[h.id]&&(w.semOp||{})[rk+"|"+h.id]?`<td style="background:#e2e8f0;color:#64748b">✕</td>`:!C[h.id]&&stats.gargParado.has(rk+"|"+h.id)?`<td style="background:#fef3c7;color:#b45309">${SVG_GARG}</td>`:!C[h.id]&&stats.folga.has(rk+"|"+h.id)?`<td style="background:#f5f3ff;color:#c4b5fd">⇄</td>`:!C[h.id]&&stats.buraco.has(rk+"|"+h.id)?`<td style="background:#fef2f2;color:#dc2626">!</td>`:cel(C[h.id],(w.marcas||{})[rk+"|"+h.id])).join("")}</tr>`; }).join("")).join("")}</tbody></table>`).join("");
+  const tabelas=(rev.linhas||[]).map(l=>(hs=>`<table class="g"><thead><tr><th class="lt" style="background:${l.cor}">${_esc(l.nome)}${textoProg(l,w,hs)?`<div style="font-size:7px;font-weight:600;opacity:.9">${_esc(textoProg(l,w,hs))}</div>`:""}</th>${hs.map(h=>`<th style="background:${l.cor}">${h.ini}<br>${h.fim}</th>`).join("")}</tr></thead><tbody>
+    ${(l.postos||[]).map(p=>Array.from({length:Number(p.vagas)||1},(_,i)=>{ const rk=rkey(p.id,i+1); const C=(w.celulas||{})[rk]||{}; if(hs.every(h=>stats.inat.has(rk+"|"+h.id))&&!Object.keys(C).length) return ""; return `<tr><td class="pn">${i===0?(p.gargalo?'<b style="color:#d97706">'+SVG_GARG+' </b>':"")+(nObrig(p)?'<b style="color:#dc2626">● </b>':"")+(p.codigo?'<span style="color:#64748b;font-family:monospace">'+_esc(p.codigo)+'</span> ':"")+_esc(p.nome)+(p.alterna?' <b style="color:#6d28d9">⇄'+p.alterna+'</b>':""):""}</td>${hs.map(h=>!C[h.id]&&stats.inat.has(rk+"|"+h.id)?`<td style="background:#f1f5f9"></td>`:!C[h.id]&&(w.semOp||{})[rk+"|"+h.id]?`<td style="background:#e2e8f0;color:#64748b">✕</td>`:!C[h.id]&&stats.gargParado.has(rk+"|"+h.id)?`<td style="background:#fef3c7;color:#b45309">${SVG_GARG}</td>`:!C[h.id]&&stats.folga.has(rk+"|"+h.id)?`<td style="background:#f5f3ff;color:#c4b5fd">⇄</td>`:!C[h.id]&&stats.buraco.has(rk+"|"+h.id)?`<td style="background:#fef2f2;color:#dc2626">!</td>`:cel(C[h.id],(w.marcas||{})[rk+"|"+h.id])).join("")}</tr>`; }).join("")).join("")}</tbody></table>`)(hsDe(l,hs))).join("");
   const ppl=Object.values(P).filter(p=>!p.fora);
   const sitD=w.publicado?"":w.rev>=0?`ALTERADA APÓS A REV ${rev2(w.rev)}`:"RASCUNHO"; const ult=(w.revisoes||[]).slice(-1)[0];
   const corpo=abreDoc(`Distribuição · ${diaSemana(data)}, ${brData(data)}`,[["Revisão","REV "+rev2(w.rev<0?0:w.rev)],["Data da revisão",ult?brData(ult.em):""],["Publicada por",ult?ult.por:""],["Layout",`${lay.codigo||""} REV ${rev2(rev.numero)}`],["Disponíveis",String(presentes.length)],["Sem área",String(semArea.length)]],sitD)+`
@@ -924,14 +940,14 @@ function TelaProg({D,pode,db,usuario,notify}){
   const arr=useRef(false);
   useEffect(()=>{ const up=()=>{ arr.current=false; }; const esc=e=>{ if(e.key==="Escape") setTool(null); }; window.addEventListener("mouseup",up); window.addEventListener("keydown",esc); return ()=>{ window.removeEventListener("mouseup",up); window.removeEventListener("keydown",esc); }; },[]);
   const prodsLay=D.produtos.filter(p=>p.ativo!==false);
-  const aplicar=(l,h)=>{ if(!pode||!tool) return; if(tool.t==="p"){ const pr=PRODS.mapa[tool.id]; if(pr&&pr.linhaId&&pr.linhaId!==l.id){ notify(`${nomeProd(pr)} é da ${pr.linhaNome||"outra linha"}`); return; } }
+  const aplicar=(l,h)=>{ if(!pode||!tool) return; if(!dentroJanela(l,hs,h)) return; if(tool.t==="p"){ const pr=PRODS.mapa[tool.id]; if(pr&&pr.linhaId&&pr.linhaId!==l.id){ notify(`${nomeProd(pr)} é da ${pr.linhaNome||"outra linha"}`); return; } }
     mudar(x=>{ const L={...(x[l.id]||{})}; if(tool.t==="b") delete L[h.id]; else L[h.id]=tool.t==="x"?"parada":tool.id; const n={...x}; if(Object.keys(L).length) n[l.id]=L; else delete n[l.id]; return n; }); };
   const down=(l,h,ev)=>{ ev.preventDefault(); if(!tool){ const v=(pc[l.id]||{})[h.id]; if(v&&v!=="parada"){ setTool({t:"p",id:v}); notify("Pincel: "+nomeProd(PRODS.mapa[v])); } else notify("Escolha um produto no painel ao lado"); return; } arr.current=true; aplicar(l,h); };
   const enter=(l,h)=>{ if(arr.current) aplicar(l,h); };
   const linhaToda=l=>{ if(tool) hs.forEach(h=>aplicar(l,h)); };
   const porLotes=()=>{ const pr=PRODS.mapa[lotes.prod]; const l=linhas.find(x=>x.id===lotes.linha); if(!pr||!l) return; const min=Number(lotes.n)*Number(pr.tempoMin||0); if(!(min>0)){ notify("Informe os lotes e o tempo de 1 lote no cadastro do produto"); return; }
     const i0=hs.findIndex(h=>h.ini===lotes.ini); if(i0<0) return; let fimMin=hm(lotes.ini)+min;
-    mudar(x=>{ const L={...(x[l.id]||{})}; hs.slice(i0).forEach(h=>{ if(hm(h.ini)<fimMin) L[h.id]=pr.id; }); return {...x,[l.id]:L}; }); setLotes(null); notify(`${fmtNum(lotes.n)} lote(s) de ${nomeProd(pr)} programado(s) até ${mh(Math.min(fimMin,hm((hs[hs.length-1]||{}).fim||"23:30")))}`); };
+    mudar(x=>{ const L={...(x[l.id]||{})}; hs.slice(i0).forEach(h=>{ if(hm(h.ini)<fimMin&&dentroJanela(l,hs,h)) L[h.id]=pr.id; }); return {...x,[l.id]:L}; }); setLotes(null); notify(`${fmtNum(lotes.n)} lote(s) de ${nomeProd(pr)} programado(s) até ${mh(Math.min(fimMin,hm((hs[hs.length-1]||{}).fim||"23:30")))}`); };
   const repetir=async()=>{ const sn=await db.collection("prod_distrib").where("layoutId","==",lay.id).get(); const ant=sn.docs.map(x=>x.data()).filter(x=>x.data<data&&x.progCel&&Object.keys(x.progCel).length).sort((a,b)=>b.data.localeCompare(a.data))[0];
     if(!ant){ notify("Nenhum dia anterior com programação"); return; } if(Object.keys(pc).length&&!window.confirm(`Substituir a programação de ${brData(data)} pela de ${brData(ant.data)}?`)) return; mudar(()=>ant.progCel); notify(`Programação de ${brData(ant.data)} repetida ✓`); };
   if(!lays.length) return <div><Titulo t="Programação do dia"/><Card><Vazio>Cadastre e publique um layout em <b>Layouts</b>.</Vazio></Card></div>;
@@ -966,8 +982,9 @@ function TelaProg({D,pode,db,usuario,notify}){
           <thead><tr><th className="sticky left-0 z-10 bg-navy text-white text-left px-3 py-1.5 text-sm">Linha</th>{hs.map(h=><th key={h.id} className="bg-navy text-white font-semibold px-1 py-1.5 whitespace-nowrap">{h.ini}<br/><span className="opacity-70">{h.fim}</span></th>)}</tr></thead>
           <tbody>{linhas.map(l=>{ const tr=trechosProg(l,W,hs).filter(t=>t.k!=="parada");
             return <React.Fragment key={l.id}><tr className="border-t-2 border-slate-200">
-              <td onDoubleClick={()=>linhaToda(l)} className="sticky left-0 z-10 bg-white px-3 py-2 border-r border-slate-200" title={pode?"Duplo clique: preencher o dia todo com a ferramenta":""}><div className="flex items-center gap-2"><span className="w-1.5 h-8 rounded-full" style={{background:l.cor}}/><div className="min-w-0"><div className="font-bold text-sm text-navy truncate">{l.nome}</div><div className="text-[10px] text-slate-400">{(l.configs||[]).length?`${l.configs.length} configurações`:"todos os postos"}</div></div></div></td>
+              <td onDoubleClick={()=>linhaToda(l)} className="sticky left-0 z-10 bg-white px-3 py-2 border-r border-slate-200" title={pode?"Duplo clique: preencher o dia todo com a ferramenta":""}><div className="flex items-center gap-2"><span className="w-1.5 h-8 rounded-full" style={{background:l.cor}}/><div className="min-w-0"><div className="font-bold text-sm text-navy truncate">{l.nome}</div><div className="text-[10px] text-slate-400">{(()=>{ const j=janela(l,hs); return j.ini==="00:00"&&j.fim==="24:00"?"24 horas":`${j.ini}–${j.fim}`; })()} · {(l.configs||[]).length?`${l.configs.length} configurações`:"todos os postos"}</div></div></div></td>
               {hs.map(h=>{ const v=(pc[l.id]||{})[h.id]; const pr=v&&v!=="parada"?PRODS.mapa[v]:null;
+                if(!dentroJanela(l,hs,h)) return <td key={h.id} className="border-l border-slate-100 p-0.5" title="Fora do horário de funcionamento da linha"><div className="rounded-md h-9" style={{background:"repeating-linear-gradient(45deg,#f8fafc,#f8fafc 4px,#e2e8f0 4px,#e2e8f0 6px)"}}/></td>;
                 return <td key={h.id} onMouseDown={ev=>down(l,h,ev)} onMouseEnter={()=>enter(l,h)} className={"cel border-l border-slate-100 p-0.5 "+(pode?"cursor-pointer":"")} title={pr?`${nomeProd(pr)} · ${h.ini}–${h.fim}`:v==="parada"?"Linha parada":""}>
                   {pr?<div className="rounded-md h-9 px-0.5 text-[10px] font-bold text-white leading-tight flex items-center justify-center text-center overflow-hidden" style={{background:corProd(pr.id)}}>{pr.produto}</div>
                     :v==="parada"?<div className="rounded-md h-9 bg-slate-300 text-slate-600 text-[10px] font-bold flex items-center justify-center">parada</div>
