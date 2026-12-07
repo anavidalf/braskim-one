@@ -52,7 +52,7 @@ import {createRoot} from "react-dom/client";
 const FIREBASE_CFG={apiKey:"AIzaSyB0Y1wn5kWzGiWc"+"xDowbTIuztCERx6me2M",authDomain:"braskim---one.firebaseapp.com",projectId:"braskim---one",storageBucket:"braskim---one.firebasestorage.app",messagingSenderId:"1064753515954",appId:"1:1064753515954:web:b4d2a2fd48c3e8482da8ab"};
 const ADMIN_EMAIL="ana.vidal@braskim.com.br";
 const SDK="https://www.gstatic.com/firebasejs/10.12.2/";
-const VERSAO="v5";
+const VERSAO="v6";
 
 // ---------- utilidades ----------
 const carregarScript=src=>new Promise((res,rej)=>{const s=document.createElement("script");s.src=src;s.onload=res;s.onerror=rej;document.head.appendChild(s);});
@@ -218,8 +218,8 @@ function EditorLayout({rev,setRev}){
     if(arr.t==="p"&&dest.t==="p"){ if(arr.i===dest.i) setLinha(arr.i,{postos:mover(linhas[arr.i].postos,arr.j,dest.j)});
       else{ const p=linhas[arr.i].postos[arr.j]; setL(ls=>ls.map((l,k)=>k===arr.i?{...l,postos:l.postos.filter((_,z)=>z!==arr.j)}:k===dest.i?{...l,postos:[...l.postos.slice(0,dest.j),p,...l.postos.slice(dest.j)]}:l)); } }
     setArr(null); setAlvo(null); };
-  const bt="w-7 h-7 rounded-md inline-flex items-center justify-center text-slate-500 hover:bg-slate-100 disabled:opacity-30";
-  const alca="cursor-grab active:cursor-grabbing select-none text-slate-400 hover:text-navy px-1 text-lg leading-none";
+  const bt="shrink-0 w-7 h-7 rounded-md inline-flex items-center justify-center text-slate-500 hover:bg-slate-100 disabled:opacity-30";
+  const alca="shrink-0 cursor-grab active:cursor-grabbing select-none text-slate-400 hover:text-navy px-1 text-lg leading-none";
   return <div className="space-y-4">
     <p className="text-xs text-slate-500"><b className="text-amber-700"><IcGarg/> Gargalo:</b> o recurso/etapa que limita a produção da linha; a distribuição avisa se ele ficar parado. · <b className="text-violet-700">⇄ Alterna:</b> postos da mesma linha com a mesma letra não rodam juntos (ex.: Encartuchadeira e Cartela, ou uma ou outra). · Arraste pela alça ⠿ para mudar a ordem das linhas e dos postos (dá para levar um posto para outra linha), ou use as setas.</p>
     {linhas.map((l,i)=><div key={l.id} onDragOver={e=>{ if(arr&&arr.t==="l"){ e.preventDefault(); setAlvo("l"+i); } }} onDrop={e=>{ e.preventDefault(); soltar({t:"l",i}); }}
@@ -235,13 +235,13 @@ function EditorLayout({rev,setRev}){
         {(l.postos||[]).map((p,j)=><div key={p.id} onDragOver={e=>{ if(arr&&arr.t==="p"){ e.preventDefault(); e.stopPropagation(); setAlvo("p"+i+"_"+j); } }} onDrop={e=>{ if(arr&&arr.t==="p"){ e.preventDefault(); e.stopPropagation(); soltar({t:"p",i,j}); } }}
           className={"flex items-center gap-2 rounded-lg "+(alvo==="p"+i+"_"+j&&arr&&arr.t==="p"?"bg-indigo-50 ring-1 ring-brand/40":"")+(arr&&arr.t==="p"&&arr.i===i&&arr.j===j?" opacity-40":"")}>
           <span draggable onDragStart={e=>{ e.stopPropagation(); e.dataTransfer.effectAllowed="move"; try{ e.dataTransfer.setData("text/plain","x"); }catch(_){} setArr({t:"p",i,j}); }} onDragEnd={()=>{ setArr(null); setAlvo(null); }} className={alca} title="Arraste para mudar a ordem do posto">⠿</span>
-          <span className="w-5 text-xs text-slate-400 text-right">{j+1}</span>
-          <input aria-label="Posto de trabalho" value={p.nome} onChange={e=>setPosto(i,j,{nome:e.target.value})} className="flex-1 h-8 px-2 rounded-md border border-slate-300 text-sm"/>
-          <label className="flex items-center gap-1 text-xs text-slate-500">vagas<input type="number" min="1" max="20" value={p.vagas} onChange={e=>{ const v=Math.max(1,Math.min(20,Number(e.target.value)||1)); const n=nObrig(p), todas=n===(Number(p.vagas)||1)&&n>0; setPosto(i,j,{vagas:v,minimo:todas?v:Math.min(n,v),obrigatorio:n>0}); }} className="w-14 h-8 px-2 rounded-md border border-slate-300 text-sm"/></label>
-          <select aria-label="Vagas obrigatórias" title="Quantas vagas deste posto têm que estar ocupadas enquanto a linha funciona" value={nObrig(p)} onChange={e=>{ const n=Number(e.target.value); setPosto(i,j,{minimo:n,obrigatorio:n>0}); }} className={"h-8 px-1.5 rounded-md border text-xs font-semibold "+(nObrig(p)?"border-red-300 bg-red-50 text-red-700":"border-slate-300 text-slate-500")}>
+          <span className="shrink-0 w-5 text-xs text-slate-400 text-right">{j+1}</span>
+          <input aria-label="Posto de trabalho" value={p.nome} onChange={e=>setPosto(i,j,{nome:e.target.value})} className="flex-1 min-w-0 h-8 px-2 rounded-md border border-slate-300 text-sm"/>
+          <label className="shrink-0 w-24 flex items-center justify-end gap-1 text-xs text-slate-500">vagas<input type="number" min="1" max="20" value={p.vagas} onChange={e=>{ const v=Math.max(1,Math.min(20,Number(e.target.value)||1)); const n=nObrig(p), todas=n===(Number(p.vagas)||1)&&n>0; setPosto(i,j,{vagas:v,minimo:todas?v:Math.min(n,v),obrigatorio:n>0}); }} className="w-14 h-8 px-2 rounded-md border border-slate-300 text-sm"/></label>
+          <select aria-label="Vagas obrigatórias" title="Quantas vagas deste posto têm que estar ocupadas enquanto a linha funciona" value={nObrig(p)} onChange={e=>{ const n=Number(e.target.value); setPosto(i,j,{minimo:n,obrigatorio:n>0}); }} className={"shrink-0 w-48 h-8 px-1.5 rounded-md border text-xs font-semibold truncate "+(nObrig(p)?"border-red-300 bg-red-50 text-red-700":"border-slate-300 bg-white text-slate-500")}>
             <option value={0}>Opcional</option>{Array.from({length:Number(p.vagas)||1},(_,k)=>k+1).map(n=><option key={n} value={n}>{(Number(p.vagas)||1)===1?"● Obrigatório":n===(Number(p.vagas)||1)?`● Todas obrigatórias (${n})`:`● ${n} obrigatória${n>1?"s":""} de ${p.vagas}`}</option>)}</select>
-          <button onClick={()=>setPosto(i,j,{gargalo:!p.gargalo})} title="Gargalo: o recurso que limita a produção da linha. Não pode parar enquanto a linha funciona." className={"h-8 px-2 rounded-md border text-xs font-semibold inline-flex items-center gap-1 "+(p.gargalo?"border-amber-400 bg-amber-100 text-amber-800":"border-slate-300 text-slate-400 hover:bg-slate-50")}><IcGarg/>Gargalo</button>
-          <select aria-label="Alterna com" title="Postos da mesma linha com o mesmo grupo não rodam juntos: ou um, ou outro" value={p.alterna||""} onChange={e=>setPosto(i,j,{alterna:e.target.value})} className={"h-8 px-1.5 rounded-md border text-xs font-semibold "+(p.alterna?"border-violet-300 bg-violet-50 text-violet-700":"border-slate-300 text-slate-500")}>
+          <button onClick={()=>setPosto(i,j,{gargalo:!p.gargalo})} title="Gargalo: o recurso que limita a produção da linha. Não pode parar enquanto a linha funciona." className={"shrink-0 w-24 h-8 px-2 rounded-md border text-xs font-semibold inline-flex items-center justify-center gap-1 "+(p.gargalo?"border-amber-400 bg-amber-100 text-amber-800":"border-slate-300 bg-white text-slate-400 hover:bg-slate-50")}><IcGarg/>Gargalo</button>
+          <select aria-label="Alterna com" title="Postos da mesma linha com o mesmo grupo não rodam juntos: ou um, ou outro" value={p.alterna||""} onChange={e=>setPosto(i,j,{alterna:e.target.value})} className={"shrink-0 w-44 h-8 px-1.5 rounded-md border text-xs font-semibold truncate "+(p.alterna?"border-violet-300 bg-violet-50 text-violet-700":"border-slate-300 bg-white text-slate-500")}>
             <option value="">Não alterna</option>{["A","B","C","D"].map(g=><option key={g} value={g}>⇄ Alterna {g}{(()=>{ const o=(l.postos||[]).filter(x=>x.id!==p.id&&x.alterna===g).map(x=>x.nome); return o.length?" (com "+o.join(", ")+")":""; })()}</option>)}</select>
           <button className={bt} disabled={j===0} onClick={()=>setLinha(i,{postos:mv(l.postos,j,-1)})}><IcCima/></button>
           <button className={bt} disabled={j===l.postos.length-1} onClick={()=>setLinha(i,{postos:mv(l.postos,j,1)})}><IcBaixo/></button>
