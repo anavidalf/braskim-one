@@ -52,7 +52,7 @@ import {createRoot} from "react-dom/client";
 const FIREBASE_CFG={apiKey:"AIzaSyB0Y1wn5kWzGiWc"+"xDowbTIuztCERx6me2M",authDomain:"braskim---one.firebaseapp.com",projectId:"braskim---one",storageBucket:"braskim---one.firebasestorage.app",messagingSenderId:"1064753515954",appId:"1:1064753515954:web:b4d2a2fd48c3e8482da8ab"};
 const ADMIN_EMAIL="ana.vidal@braskim.com.br";
 const SDK="https://www.gstatic.com/firebasejs/10.12.2/";
-const VERSAO="v8";
+const VERSAO="v9";
 
 // ---------- utilidades ----------
 const carregarScript=src=>new Promise((res,rej)=>{const s=document.createElement("script");s.src=src;s.onload=res;s.onerror=rej;document.head.appendChild(s);});
@@ -192,7 +192,7 @@ const diffRevs=(a,b)=>{ // o que muda de a (vigente) para b (nova)
     if(o.nome!==l.nome) out.push(["~",`Linha renomeada: ${o.nome} → ${l.nome}`]);
     if(la.indexOf(o)!==lb.indexOf(l)) out.push(["~",`Linha "${l.nome}" mudou de posição`]);
     (l.postos||[]).forEach(p=>{ const q=(o.postos||[]).find(x=>x.id===p.id); if(!q) out.push(["+",`${l.nome}: posto novo "${p.nome}" (${p.vagas} vaga${p.vagas>1?"s":""})`]);
-      else{ if(q.nome!==p.nome) out.push(["~",`${l.nome}: "${q.nome}" passou a "${p.nome}"`]); if(Number(q.vagas)!==Number(p.vagas)) out.push(["~",`${l.nome} · ${p.nome}: ${q.vagas} → ${p.vagas} vaga(s)`]); if((q.codigo||"")!==(p.codigo||"")&&q.codigo) out.push(["~",`${l.nome} · ${p.nome}: ID ${q.codigo} → ${p.codigo||"—"}`]); if(!!q.gargalo!==!!p.gargalo) out.push(["~",`${l.nome} · ${p.nome}: ${p.gargalo?"passou a ser o gargalo":"deixou de ser gargalo"}`]); if((q.alterna||"")!==(p.alterna||"")) out.push(["~",`${l.nome} · ${p.nome}: ${p.alterna?"alterna no grupo "+p.alterna:"deixou de alternar"}`]); if(nObrig(q)!==nObrig(p)) out.push(["~",`${l.nome} · ${p.nome}: ${nObrig(p)?rotObrig(p):"passou a ser opcional"}${nObrig(q)?" (antes: "+rotObrig(q)+")":""}`]);
+      else{ if(q.nome!==p.nome) out.push(["~",`${l.nome}: "${q.nome}" passou a "${p.nome}"`]); if(Number(q.vagas)!==Number(p.vagas)) out.push(["~",`${l.nome} · ${p.nome}: ${q.vagas} → ${p.vagas} vaga(s)`]); if((q.codigo||"")!==(p.codigo||"")&&q.codigo) out.push(["~",`${l.nome} · ${p.nome}: ID ${q.codigo} → ${p.codigo||"—"}`]); if((q.pai||"")!==(p.pai||"")){ const pp=(l.postos||[]).find(x=>x.id===p.pai); out.push(["~",`${l.nome} · ${p.codigo||p.nome}: ${pp?"passou a ser vaga de "+(pp.codigo||pp.nome):"deixou de ser vaga ligada"}`]); } if(!!q.gargalo!==!!p.gargalo) out.push(["~",`${l.nome} · ${p.nome}: ${p.gargalo?"passou a ser o gargalo":"deixou de ser gargalo"}`]); if((q.alterna||"")!==(p.alterna||"")) out.push(["~",`${l.nome} · ${p.nome}: ${p.alterna?"alterna no grupo "+p.alterna:"deixou de alternar"}`]); if(nObrig(q)!==nObrig(p)) out.push(["~",`${l.nome} · ${p.nome}: ${nObrig(p)?rotObrig(p):"passou a ser opcional"}${nObrig(q)?" (antes: "+rotObrig(q)+")":""}`]);
         const ia=(o.postos||[]).findIndex(x=>x.id===p.id), ib=(l.postos||[]).findIndex(x=>x.id===p.id); if(ia!==ib&&ia>=0) out.push(["~",`${l.nome}: "${p.nome}" mudou de posição`]); } });
     (o.postos||[]).forEach(q=>{ if(!(l.postos||[]).some(x=>x.id===q.id)) out.push(["-",`${l.nome}: posto removido "${q.nome}"`]); }); });
   la.forEach(l=>{ if(!lb.some(x=>x.id===l.id)) out.push(["-",`Linha removida: ${nomeL(l)}`]); });
@@ -201,7 +201,7 @@ const diffRevs=(a,b)=>{ // o que muda de a (vigente) para b (nova)
   return out; };
 
 const resumoLinha=l=>{ const ps=l.postos||[]; return {postos:ps.length,vagas:ps.reduce((t,p)=>t+(Number(p.vagas)||1),0),obrig:ps.reduce((t,p)=>t+nObrig(p),0),garg:ps.filter(p=>p.gargalo).length}; };
-const GRADE_ED="24px 22px 104px minmax(180px,1fr) 88px 196px 100px 176px 96px"; // ⠿ · nº · ID · posto · vagas · obrigatórias · gargalo · alterna · ações
+const GRADE_ED="24px 22px 96px minmax(160px,1fr) 64px 176px 168px 96px 160px 124px"; // ⠿ · nº · ID · posto · vagas · obrigatórias · vaga de · gargalo · alterna · ações
 const GRADE_VI="70px minmax(110px,1fr) 44px 84px 54px 58px";
 
 function VisaoLayout({rev}){
@@ -216,15 +216,15 @@ function VisaoLayout({rev}){
           <span>ID</span><span>Posto de trabalho</span><span className="text-center">Vagas</span><span className="text-center">Obrig.</span><span className="text-center">Gargalo</span><span className="text-center">Alterna</span></div>
         {(l.postos||[]).map(p=><div key={p.id} className={"grid items-center gap-2 px-4 py-1.5 text-sm border-b border-slate-50 last:border-0 "+(p.gargalo?"bg-amber-50":"")} style={{gridTemplateColumns:GRADE_VI}}>
           <span className="font-mono text-xs font-semibold text-slate-500">{codP(p)||"—"}</span>
-          <span className="font-medium truncate" title={p.nome}>{p.nome}</span>
+          <span className={"truncate "+(p.pai?"text-slate-500 pl-3":"font-medium")} title={p.nome}>{p.pai&&"↳ "}{p.nome}{p.pai&&<span className="text-[10px] text-sky-700 ml-1">vaga de {((l.postos||[]).find(x=>x.id===p.pai)||{}).codigo||""}</span>}</span>
           <span className="text-center font-semibold">{p.vagas}</span>
           <span className="text-center">{nObrig(p)?<span className="text-xs font-semibold text-red-600">● {nObrig(p)===(Number(p.vagas)||1)?((Number(p.vagas)||1)>1?"todas":"sim"):`${nObrig(p)} de ${p.vagas}`}</span>:<span className="text-slate-300">—</span>}</span>
-          <span className="text-center">{p.gargalo?<span className="text-amber-600" title="Gargalo"><IcGarg s={14}/></span>:<span className="text-slate-300">—</span>}</span>
-          <span className="text-center">{p.alterna?<b className="text-xs text-violet-700">⇄ {p.alterna}</b>:<span className="text-slate-300">—</span>}</span></div>)}
+          <span className="text-center">{p.pai?<span className="text-slate-300">↳</span>:p.gargalo?<span className="text-amber-600" title="Gargalo"><IcGarg s={14}/></span>:<span className="text-slate-300">—</span>}</span>
+          <span className="text-center">{p.pai?<span className="text-slate-300">↳</span>:p.alterna?<b className="text-xs text-violet-700">⇄ {p.alterna}</b>:<span className="text-slate-300">—</span>}</span></div>)}
         {!(l.postos||[]).length&&<p className="px-4 py-3 text-xs text-slate-400">Sem postos</p>}</div>; })}</div>
     <Card titulo="Grade de horários" acao={<span className="text-xs text-slate-500">{hs.length} colunas{hs.length?` · ${hs[0].ini} às ${hs[hs.length-1].fim}`:""}</span>}>
       <div className="flex flex-wrap gap-1.5">{hs.map(h=><span key={h.id} className="text-xs font-medium rounded-md bg-slate-100 text-slate-700 px-2 py-1">{h.ini}–{h.fim}</span>)}</div></Card>
-    <div className="text-xs text-slate-500 flex flex-wrap gap-x-4 gap-y-1"><span><span className="text-amber-600"><IcGarg/></span> gargalo: recurso que limita a linha</span><span><span className="text-red-600">●</span> vagas obrigatórias</span><span><b className="text-violet-700">⇄ A</b> postos que se alternam (ou um, ou outro)</span></div></div>;
+    <div className="text-xs text-slate-500 flex flex-wrap gap-x-4 gap-y-1"><span><span className="text-amber-600"><IcGarg/></span> gargalo: recurso que limita a linha</span><span><span className="text-red-600">●</span> vagas obrigatórias</span><span><b className="text-violet-700">⇄ A</b> postos que se alternam (ou um, ou outro)</span><span><b className="text-sky-700">↳</b> vaga ligada ao posto de cima</span></div></div>;
 }
 
 function EditorLayout({rev,setRev}){
@@ -252,7 +252,7 @@ function EditorLayout({rev,setRev}){
       <span><b className="text-slate-700">ID</b>: sigla da linha + número (ex.: PED-03); não muda quando o posto troca de ordem</span>
       <span><b className="text-amber-700"><IcGarg/> Gargalo</b>: limita a linha; a distribuição avisa se parar</span>
       <span><b className="text-violet-700">⇄ Alterna</b>: mesma letra = ou um, ou outro</span>
-      <span>Arraste pela alça ⠿ para reordenar</span>
+      <span><b className="text-sky-700">↳ Vaga de</b>: posto repetido para mais uma vaga; use o <b>+</b> da linha para criar</span><span>Arraste pela alça ⠿ para reordenar</span>
       {semId&&<button onClick={()=>setRev({...rev,linhas:idsComCodigo(linhas)})} className="ml-auto h-8 px-3 rounded-lg border border-brand text-brand font-semibold hover:bg-indigo-50">Gerar IDs que faltam</button>}</div>
     {linhas.map((l,i)=>{ const r=resumoLinha(l), fe=!!fechadas[l.id];
       return <div key={l.id} onDragOver={e=>{ if(arr&&arr.t==="l"){ e.preventDefault(); setAlvo("l"+i); } }} onDrop={e=>{ e.preventDefault(); soltar({t:"l",i}); }}
@@ -268,28 +268,34 @@ function EditorLayout({rev,setRev}){
         <button className={bt} title="Subir a linha" disabled={i===0} onClick={()=>setL(ls=>mv(ls,i,-1))}><IcCima/></button>
         <button className={bt} title="Descer a linha" disabled={i===linhas.length-1} onClick={()=>setL(ls=>mv(ls,i,1))}><IcBaixo/></button>
         <button className={bt+" hover:text-red-600"} title="Excluir linha" onClick={()=>{ if(window.confirm(`Excluir a linha "${l.nome}" e os postos dela?`)) setL(ls=>ls.filter((_,k)=>k!==i)); }}><IcX s={15}/></button></div>
-      {!fe&&<div className="px-3 pb-3">
+      {!fe&&<div className="px-3 pb-3 overflow-x-auto"><div className="min-w-[1180px]">
         <div className="grid items-center gap-2 py-2 text-[11px] uppercase tracking-wide font-semibold text-slate-400 border-b border-slate-100" style={{gridTemplateColumns:GRADE_ED}}>
-          <span/><span className="text-right">nº</span><span>ID</span><span>Posto de trabalho</span><span className="text-center">Vagas</span><span>Obrigatórias</span><span className="text-center">Gargalo</span><span>Alterna com</span><span/></div>
+          <span/><span className="text-right">nº</span><span>ID</span><span>Posto de trabalho</span><span className="text-center">Vagas</span><span>Obrigatórias</span><span title="Ligue a vaga repetida ao posto principal">Vaga de</span><span className="text-center">Gargalo</span><span>Alterna com</span><span/></div>
         <div className="pt-1.5 space-y-1.5" onDragOver={e=>{ if(arr&&arr.t==="p"&&!(l.postos||[]).length){ e.preventDefault(); } }} onDrop={e=>{ if(arr&&arr.t==="p"&&!(l.postos||[]).length){ e.preventDefault(); e.stopPropagation(); soltar({t:"p",i,j:0}); } }}>
         {(l.postos||[]).map((p,j)=><div key={p.id} onDragOver={e=>{ if(arr&&arr.t==="p"){ e.preventDefault(); e.stopPropagation(); setAlvo("p"+i+"_"+j); } }} onDrop={e=>{ if(arr&&arr.t==="p"){ e.preventDefault(); e.stopPropagation(); soltar({t:"p",i,j}); } }}
           className={"grid items-center gap-2 rounded-lg "+(p.gargalo?"bg-amber-50/70 ":"")+(alvo==="p"+i+"_"+j&&arr&&arr.t==="p"?"bg-indigo-50 ring-1 ring-brand/40":"")+(arr&&arr.t==="p"&&arr.i===i&&arr.j===j?" opacity-40":"")} style={{gridTemplateColumns:GRADE_ED}}>
           <span draggable onDragStart={e=>{ e.stopPropagation(); e.dataTransfer.effectAllowed="move"; try{ e.dataTransfer.setData("text/plain","x"); }catch(_){} setArr({t:"p",i,j}); }} onDragEnd={()=>{ setArr(null); setAlvo(null); }} className={alca} title="Arraste para mudar a ordem do posto">⠿</span>
           <span className="text-xs text-slate-400 text-right">{j+1}</span>
           <input aria-label="ID do posto" value={p.codigo||""} onChange={e=>setPosto(i,j,{codigo:e.target.value.toUpperCase().replace(/\s+/g,"")})} placeholder="ID" title={cont[p.codigo]>1?"ID repetido em outro posto":"ID do posto"} className={"h-8 px-2 rounded-md border text-xs font-mono font-semibold uppercase "+(cont[p.codigo]>1?"border-red-400 bg-red-50 text-red-700":"border-slate-300")}/>
-          <input aria-label="Posto de trabalho" value={p.nome} onChange={e=>setPosto(i,j,{nome:e.target.value})} className="min-w-0 h-8 px-2 rounded-md border border-slate-300 text-sm"/>
+          <div className="min-w-0 flex items-center gap-1">{p.pai&&<span className="text-slate-400 text-sm shrink-0" title="Vaga ligada a outro posto">↳</span>}<input aria-label="Posto de trabalho" value={p.nome} onChange={e=>setPosto(i,j,{nome:e.target.value})} className={"min-w-0 flex-1 h-8 px-2 rounded-md border text-sm "+(p.pai?"border-slate-200 bg-slate-50 text-slate-600":"border-slate-300")}/></div>
           <input aria-label="Vagas" type="number" min="1" max="20" value={p.vagas} onChange={e=>{ const v=Math.max(1,Math.min(20,Number(e.target.value)||1)); const n=nObrig(p), todas=n===(Number(p.vagas)||1)&&n>0; setPosto(i,j,{vagas:v,minimo:todas?v:Math.min(n,v),obrigatorio:n>0}); }} className="h-8 px-2 rounded-md border border-slate-300 text-sm text-center"/>
           <select aria-label="Vagas obrigatórias" title="Quantas vagas deste posto têm que estar ocupadas enquanto a linha funciona" value={nObrig(p)} onChange={e=>{ const n=Number(e.target.value); setPosto(i,j,{minimo:n,obrigatorio:n>0}); }} className={"h-8 px-1.5 rounded-md border text-xs font-semibold truncate "+(nObrig(p)?"border-red-300 bg-red-50 text-red-700":"border-slate-300 bg-white text-slate-500")}>
             <option value={0}>Opcional</option>{Array.from({length:Number(p.vagas)||1},(_,k)=>k+1).map(n=><option key={n} value={n}>{(Number(p.vagas)||1)===1?"● Obrigatório":n===(Number(p.vagas)||1)?`● Todas obrigatórias (${n})`:`● ${n} obrigatória${n>1?"s":""} de ${p.vagas}`}</option>)}</select>
-          <button onClick={()=>setPosto(i,j,{gargalo:!p.gargalo})} title="Gargalo: o recurso que limita a produção da linha. Não pode parar enquanto a linha funciona." className={"h-8 px-2 rounded-md border text-xs font-semibold inline-flex items-center justify-center gap-1 "+(p.gargalo?"border-amber-400 bg-amber-100 text-amber-800":"border-slate-300 bg-white text-slate-400 hover:bg-slate-50")}><IcGarg/>Gargalo</button>
+          <select aria-label="Vaga de" title="Se este posto é mais uma vaga de outro posto, escolha qual. Eles passam a contar juntos (gargalo e alternância)." value={p.pai||""} onChange={e=>{ const v=e.target.value; setPosto(i,j,v?{pai:v,gargalo:false,alterna:""}:{pai:""}); }} className={"h-8 px-1.5 rounded-md border text-xs font-semibold truncate "+(p.pai?"border-sky-300 bg-sky-50 text-sky-800":"border-slate-300 bg-white text-slate-500")}>
+            <option value="">— principal —</option>{(l.postos||[]).filter(x=>x.id!==p.id&&!x.pai&&!(l.postos||[]).some(y=>y.pai===p.id&&y.id===x.id)).map(x=><option key={x.id} value={x.id}>↳ {x.codigo||""} {x.nome}</option>)}</select>
+          {p.pai?<span className="h-8 rounded-md border border-dashed border-slate-200 text-[11px] text-slate-400 flex items-center justify-center" title="Segue o posto principal">segue o principal</span>:
+          <button onClick={()=>setPosto(i,j,{gargalo:!p.gargalo})} title="Gargalo: o recurso que limita a produção da linha. Não pode parar enquanto a linha funciona." className={"h-8 px-2 rounded-md border text-xs font-semibold inline-flex items-center justify-center gap-1 "+(p.gargalo?"border-amber-400 bg-amber-100 text-amber-800":"border-slate-300 bg-white text-slate-400 hover:bg-slate-50")}><IcGarg/>Gargalo</button>}
+          {p.pai?<span className="h-8 rounded-md border border-dashed border-slate-200 text-[11px] text-slate-400 flex items-center justify-center">segue o principal</span>:
           <select aria-label="Alterna com" title="Postos da mesma linha com a mesma letra não rodam juntos: ou um, ou outro" value={p.alterna||""} onChange={e=>setPosto(i,j,{alterna:e.target.value})} className={"h-8 px-1.5 rounded-md border text-xs font-semibold truncate "+(p.alterna?"border-violet-300 bg-violet-50 text-violet-700":"border-slate-300 bg-white text-slate-500")}>
-            <option value="">Não alterna</option>{["A","B","C","D"].map(g=><option key={g} value={g}>⇄ Alterna {g}{(()=>{ const o=(l.postos||[]).filter(x=>x.id!==p.id&&x.alterna===g).map(x=>x.codigo||x.nome); return o.length?" (com "+o.join(", ")+")":""; })()}</option>)}</select>
+            <option value="">Não alterna</option>{["A","B","C","D"].map(g=><option key={g} value={g}>⇄ Alterna {g}{(()=>{ const o=(l.postos||[]).filter(x=>x.id!==p.id&&x.alterna===g).map(x=>x.codigo||x.nome); return o.length?" (com "+o.join(", ")+")":""; })()}</option>)}</select>}
           <span className="flex items-center justify-end">
+            <button className={bt+" hover:text-sky-700"} title="Mais uma vaga deste posto (cria a linha logo abaixo, ligada a ele)" onClick={()=>{ const pai=p.pai||p.id; const raiz=(l.postos||[]).find(x=>x.id===pai)||p; const usados=new Set(); linhas.forEach(x=>(x.postos||[]).forEach(y=>y.codigo&&usados.add(y.codigo))); let n=(l.postos||[]).filter(x=>x.pai===pai).length+2, cod; do{ cod=(raiz.codigo||siglaDe(l))+"."+n; n++; }while(usados.has(cod));
+              const nv={...novoPosto(l),codigo:cod,nome:raiz.nome,pai,minimo:0,obrigatorio:false}; let k=j+1; while(k<l.postos.length&&l.postos[k].pai===pai) k++; setLinha(i,{postos:[...l.postos.slice(0,k),nv,...l.postos.slice(k)]}); }}><Svg size={15} sw={2}><path d="M12 5v14M5 12h14"/></Svg></button>
             <button className={bt} disabled={j===0} onClick={()=>setLinha(i,{postos:mv(l.postos,j,-1)})}><IcCima/></button>
             <button className={bt} disabled={j===l.postos.length-1} onClick={()=>setLinha(i,{postos:mv(l.postos,j,1)})}><IcBaixo/></button>
-            <button className={bt+" hover:text-red-600"} title="Excluir posto" onClick={()=>setLinha(i,{postos:l.postos.filter((_,k)=>k!==j)})}><IcX s={14}/></button></span></div>)}
+            <button className={bt+" hover:text-red-600"} title="Excluir posto" onClick={()=>setLinha(i,{postos:l.postos.filter((_,k)=>k!==j).map(x=>x.pai===p.id?{...x,pai:""}:x)})}><IcX s={14}/></button></span></div>)}
         {!(l.postos||[]).length&&arr&&arr.t==="p"&&<div className="h-9 rounded-lg border-2 border-dashed border-brand/40 text-xs text-brand flex items-center justify-center">solte aqui</div>}</div>
-        <button onClick={()=>setLinha(i,{postos:[...(l.postos||[]),novoPosto(l)]})} className="mt-2 text-sm text-brand font-semibold hover:underline" style={{marginLeft:56}}>+ posto de trabalho</button></div>}</div>; })}
+        <button onClick={()=>setLinha(i,{postos:[...(l.postos||[]),novoPosto(l)]})} className="mt-2 text-sm text-brand font-semibold hover:underline" style={{marginLeft:56}}>+ posto de trabalho</button></div></div>}</div>; })}
     <button onClick={()=>setL(ls=>[...ls,{id:uid(),nome:"Nova linha",sigla:"",cor:CORES_LINHA[ls.length%CORES_LINHA.length],postos:[]}])} className="w-full h-11 rounded-xl border-2 border-dashed border-slate-300 text-sm font-semibold text-slate-600 hover:border-brand hover:text-brand">+ Linha / área</button>
     <Card titulo="Grade de horários" acao={<div className="flex items-center gap-2"><span className="text-xs text-slate-500">{hs.length} colunas na distribuição</span><button onClick={()=>setGrade({ini:(hs[0]||{}).ini||"05:30",fim:(hs[hs.length-1]||{}).fim||"19:30",passo:30})} className="h-8 px-3 rounded-lg border border-brand text-brand text-xs font-semibold hover:bg-indigo-50">Padronizar de 30 em 30 min</button></div>}>
       {grade&&<div className="mb-3 rounded-xl border border-indigo-200 bg-indigo-50/60 p-3 flex flex-wrap items-end gap-3">
@@ -534,21 +540,24 @@ function TelaDistrib({D,pode,db,usuario,notify}){
     // postos que se alternam (mesmo grupo na mesma linha): só um roda em cada horário
     const buraco=new Set(), faixa={}, alt=new Set(), altConf=[], folga=new Set(), gargParado=new Set(), gargInfo=[];
     ((rev&&rev.linhas)||[]).forEach(l=>{ const rks=[]; (l.postos||[]).forEach(p=>{ for(let v=1;v<=(Number(p.vagas)||1);v++) rks.push([rkey(p.id,v),p,v]); });
-      const roda=(p,h)=>rks.some(([rk,q])=>q.id===p.id&&(C[rk]||{})[h.id]);
-      const grupos={}; (l.postos||[]).forEach(p=>{ if(p.alterna) (grupos[p.alterna]=grupos[p.alterna]||[]).push(p); });
-      Object.values(grupos).forEach(ps=>{ if(ps.length<2) return; hs.forEach(h=>{ const ativos=ps.filter(p=>roda(p,h)); if(ativos.length>1){ altConf.push({linha:l.nome,h,ps:ativos.map(p=>p.nome)}); rks.forEach(([rk,q])=>{ if(ativos.includes(q)&&(C[rk]||{})[h.id]) alt.add(rk+"|"+h.id); }); }
-        else if(ativos.length===1) rks.forEach(([rk,q])=>{ if(ps.includes(q)&&q!==ativos[0]) folga.add(rk+"|"+h.id); }); }); });
+      // vagas ligadas (posto repetido com "Vaga de"): contam junto com o posto principal para gargalo e alternância
+      const raizDe=p=>(p.pai&&(l.postos||[]).find(x=>x.id===p.pai&&!x.pai))||p;
+      const doRaiz=(q,r)=>raizDe(q).id===r.id;
+      const roda=(p,h)=>rks.some(([rk,q])=>doRaiz(q,p)&&(C[rk]||{})[h.id]);
+      const grupos={}; (l.postos||[]).forEach(p=>{ if(p.alterna&&raizDe(p)===p) (grupos[p.alterna]=grupos[p.alterna]||[]).push(p); });
+      Object.values(grupos).forEach(ps=>{ if(ps.length<2) return; hs.forEach(h=>{ const ativos=ps.filter(p=>roda(p,h)); if(ativos.length>1){ altConf.push({linha:l.nome,h,ps:ativos.map(p=>p.nome)}); rks.forEach(([rk,q])=>{ if(ativos.includes(raizDe(q))&&(C[rk]||{})[h.id]) alt.add(rk+"|"+h.id); }); }
+        else if(ativos.length===1) rks.forEach(([rk,q])=>{ const r=raizDe(q); if(ps.includes(r)&&r!==ativos[0]) folga.add(rk+"|"+h.id); }); }); });
       let a=-1,b=-1; hs.forEach((h,ix)=>{ if(rks.some(([rk])=>(C[rk]||{})[h.id])){ if(a<0) a=ix; b=ix; } }); faixa[l.id]=[a,b];
       if(a<0) return;
-      (l.postos||[]).forEach(p=>{ const n=nObrig(p); if(!n) return; const g=p.alterna&&(grupos[p.alterna]||[]).length>1?grupos[p.alterna]:null;
+      (l.postos||[]).forEach(p=>{ const n=nObrig(p); if(!n) return; const r=raizDe(p); const g=r.alterna&&(grupos[r.alterna]||[]).length>1?grupos[r.alterna]:null;
         const vs=rks.filter(([,q])=>q.id===p.id).map(([rk])=>rk);
         for(let ix=a;ix<=b;ix++){ const h=hs[ix];
-          if(g){ const ativo=g.find(q=>roda(q,h)); if(ativo&&ativo.id!==p.id) continue; // o outro posto do grupo está rodando: este não precisa
-            if(!ativo&&g.filter(q=>nObrig(q))[0].id!==p.id) continue; } // nenhum roda: aponta só no primeiro obrigatório do grupo
+          if(g){ const ativo=g.find(q=>roda(q,h)); if(ativo&&ativo.id!==r.id) continue; // o outro posto do grupo está rodando: este não precisa
+            if(!ativo&&g[0].id!==r.id) continue; } // nenhum roda: aponta só no primeiro posto do grupo
           const ocup=vs.filter(rk=>(C[rk]||{})[h.id]).length; let falta=n-ocup;
           vs.forEach(rk=>{ if(falta>0&&!(C[rk]||{})[h.id]){ buraco.add(rk+"|"+h.id); falta--; } }); } });
       // gargalo parado: nenhuma vaga ocupada enquanto a linha funciona (se alterna, vale o grupo)
-      (l.postos||[]).forEach(p=>{ if(!p.gargalo) return; const g=p.alterna&&(grupos[p.alterna]||[]).length>1?grupos[p.alterna]:null; const hsP=[];
+      (l.postos||[]).forEach(p=>{ if(!p.gargalo||raizDe(p)!==p) return; const g=p.alterna&&(grupos[p.alterna]||[]).length>1?grupos[p.alterna]:null; const hsP=[];
         for(let ix=a;ix<=b;ix++){ const h=hs[ix]; if(roda(p,h)) continue; if(g&&g.some(q=>q.id!==p.id&&roda(q,h))) continue; gargParado.add(rkey(p.id,1)+"|"+h.id); hsP.push(h.ini); }
         if(hsP.length) gargInfo.push({linha:l.nome,posto:p.nome,hs:hsP}); }); });
     return {cont,conflito,total,buraco,faixa,alt,altConf,folga,gargParado,gargInfo}; },[w&&w.celulas,hs,rev]);
@@ -664,8 +673,9 @@ function TelaDistrib({D,pode,db,usuario,notify}){
             <thead><tr><th className="sticky left-0 z-10 text-left text-white text-sm font-bold px-3 py-1.5" style={{background:l.cor}}>{l.nome}</th>
               {hs.map(h=><th key={h.id} className="text-white font-semibold px-1 py-1.5 whitespace-nowrap" style={{background:l.cor}}>{h.ini}<br/><span className="opacity-75">{h.fim}</span></th>)}</tr></thead>
             <tbody>{(l.postos||[]).map(p=>Array.from({length:Number(p.vagas)||1},(_,i)=>{ const rk=rkey(p.id,i+1); const C=((w.celulas||{})[rk])||{};
-              return <tr key={rk} className={(i===0?"border-t-2 border-slate-200":"border-t border-slate-100")+(p.gargalo?" bg-amber-50/70":"")}>
-                <td onDoubleClick={()=>linhaToda(rk)} className={"sticky left-0 z-10 px-3 "+(p.gargalo?"bg-amber-50 border-l-4 border-l-amber-400 ":"bg-white ")+" py-1 font-semibold text-slate-700 whitespace-nowrap truncate border-r border-slate-200"} title={pode?"Duplo clique: preencher a linha inteira com a ferramenta":""}>{i===0?<>{p.gargalo&&<span className="text-amber-600 mr-1" title="Gargalo da linha"><IcGarg/></span>}{nObrig(p)>0&&<span className="text-red-600 mr-1" title={"Posto "+rotObrig(p)}>●</span>}{p.codigo&&<span className="font-mono text-[10px] text-slate-400 mr-1">{p.codigo}</span>}{p.nome}{p.alterna&&<span className="ml-1 text-[10px] font-bold text-violet-700" title={"Alterna com o grupo "+p.alterna+": ou um, ou outro"}>⇄{p.alterna}</span>}</>:<span className="text-slate-300">└</span>}{Number(p.vagas)>1&&<span className="ml-1 text-[10px] text-slate-400">{i+1}/{p.vagas}</span>}{i===0&&nObrig(p)>0&&nObrig(p)<(Number(p.vagas)||1)&&<span className="ml-1 text-[10px] text-red-600">{nObrig(p)} obrig.</span>}</td>
+              const raizG=p.pai?((l.postos||[]).find(x=>x.id===p.pai)||{}).gargalo:p.gargalo;
+              return <tr key={rk} className={(i===0&&!p.pai?"border-t-2 border-slate-200":"border-t border-slate-100")+(raizG?" bg-amber-50/70":"")}>
+                <td onDoubleClick={()=>linhaToda(rk)} className={"sticky left-0 z-10 px-3 "+(raizG?"bg-amber-50 border-l-4 border-l-amber-400 ":"bg-white ")+(p.pai?"pl-6 ":"")+" py-1 font-semibold text-slate-700 whitespace-nowrap truncate border-r border-slate-200"} title={pode?"Duplo clique: preencher a linha inteira com a ferramenta":""}>{i===0?<>{p.pai&&<span className="text-slate-400 mr-1" title="Vaga ligada ao posto principal">↳</span>}{p.gargalo&&!p.pai&&<span className="text-amber-600 mr-1" title="Gargalo da linha"><IcGarg/></span>}{nObrig(p)>0&&<span className="text-red-600 mr-1" title={"Posto "+rotObrig(p)}>●</span>}{p.codigo&&<span className="font-mono text-[10px] text-slate-400 mr-1">{p.codigo}</span>}{p.nome}{p.alterna&&<span className="ml-1 text-[10px] font-bold text-violet-700" title={"Alterna com o grupo "+p.alterna+": ou um, ou outro"}>⇄{p.alterna}</span>}</>:<span className="text-slate-300">└</span>}{Number(p.vagas)>1&&<span className="ml-1 text-[10px] text-slate-400">{i+1}/{p.vagas}</span>}{i===0&&nObrig(p)>0&&nObrig(p)<(Number(p.vagas)||1)&&<span className="ml-1 text-[10px] text-red-600">{nObrig(p)} obrig.</span>}</td>
                 {hs.map(h=>{ const k=C[h.id]; const pp=k&&P[k]; const cor=k?corCel(k):null; const mk=(w.marcas||{})[rk+"|"+h.id]; const conf=stats.conflito.has(rk+"|"+h.id); const realce=hover&&k===hover||tool&&tool.t==="p"&&k===tool.key;
                   return <td key={h.id} onMouseDown={ev=>down(rk,h.id,ev)} onMouseEnter={()=>enter(rk,h.id)}
                     className={"cel border-l border-slate-100 px-0.5 py-0.5 text-center "+(pode?"cursor-pointer ":"")+(mk?"marca-"+mk:"")} title={pp?pp.nome+(mk?" · "+MARCAS[mk][0]:"")+(conf?" · CONFLITO: em dois postos neste horário":""):""}>
