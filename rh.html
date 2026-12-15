@@ -5625,7 +5625,7 @@ function RelogioTopo(){ const [agora,setAgora]=useState(()=>new Date());
   return <div className="hidden md:flex items-center gap-3 text-sm text-slate-300 pl-3 lg:pl-4 border-l border-white/15 whitespace-nowrap">
     <span className="hidden xl:inline"><span className="capitalize">{dia}</span>, {data}</span><span className="xl:hidden capitalize">{curta}</span>
     <span className="text-white font-semibold tabular-nums">{hora}</span>
-    <span className="px-2 py-0.5 rounded bg-white/10 text-white text-xs font-medium" title="Semana do ano (padrão ISO)">Semana {semanaISO(agora)}</span><span className="ml-2 text-[10px] text-white/40" title="Versão do sistema carregada neste navegador">v617</span></div>; }
+    <span className="px-2 py-0.5 rounded bg-white/10 text-white text-xs font-medium" title="Semana do ano (padrão ISO)">Semana {semanaISO(agora)}</span><span className="ml-2 text-[10px] text-white/40" title="Versão do sistema carregada neste navegador">v618</span></div>; }
 
 function PessoasView({pessoas,setPessoas,eventos,commit,role,busca,notify,cargos,departamentos,configs,navGuardRef,onCriarPessoa,onExcluirPessoa,onExcluirRegistro,pessoaFoco,limparPessoaFoco}){
   const isRH=role==="RH";
@@ -16939,13 +16939,13 @@ function TreinCadastro({X}){
             <option value="">—</option>{mestres.map(m=><option key={m.id} value={m.id}>{codDoc(m)} · {m.nome}{m.revVigente&&m.revVigente.exigeTreinamento?" (exige treinamento)":""}</option>)}</select></L>
             <L t="Revisão vigente"><input value={fc.documentoId?revAtual(fc)||"—":"—"} readOnly className={inp+" bg-slate-50 text-slate-600"}/></L></div>
           <p className="text-[11px] text-slate-400">Ao registrar a presença, as pendências de treinamento deste procedimento são cumpridas.</p></div>}
-        <div className="p-5 space-y-3">{sec(ev?"Padrões das ocorrências":"Instrutor e material")}
+        <div className="p-5 space-y-3">{sec("Instrutor e material")}
           <div className="grid md:grid-cols-2 gap-3">
-            <CampoInstrutor inp={inp} rot={ev?"Responsável padrão":fc.cat==="ojt"?"Treinador padrão":"Instrutor padrão"} rotExt={ev?"Externo":fc.cat==="ojt"?null:"Instrutor externo"} valor={fc.responsavel} externo={fc.responsavelExterno} onChange={v=>set(v)}/>
+            <CampoInstrutor inp={inp} rot={fc.cat==="ojt"?"Treinador padrão":"Instrutor padrão"} rotExt={fc.cat==="ojt"?null:"Instrutor externo"} valor={fc.responsavel} externo={fc.responsavelExterno} onChange={v=>set(v)}/>
             {fc.cat==="ojt"&&<L t="Responsável da área padrão"><select value={fc.responsavelArea||""} onChange={e=>set({responsavelArea:e.target.value})} className={inp}><option value="">— líder do colaborador —</option>{[...new Set((window.__bskPessoas||[]).filter(x=>x.status==="ATIVO").map(x=>x.nome))].sort((a,b)=>a.localeCompare(b,"pt-BR")).map(n=><option key={n}>{n}</option>)}{fc.responsavelArea&&!(window.__bskPessoas||[]).some(x=>x.nome===fc.responsavelArea)&&<option>{fc.responsavelArea}</option>}</select></L>}
-            {ev?<div className="grid grid-cols-2 gap-3"><L t="Horário padrão"><input value={fc.horario||""} onChange={e=>set({horario:e.target.value})} placeholder="Ex.: 7h" className={inp}/></L><L t="Local padrão"><input value={fc.local||""} onChange={e=>set({local:e.target.value})} className={inp}/></L></div>
-              :<div className="flex gap-2 items-end"><div className="flex-1"><L t="Link do material (pasta ou arquivo)"><input value={fc.materialLink||""} onChange={e=>set({materialLink:e.target.value})} placeholder="https://…" className={inp}/></L></div>
-                {String(fc.materialLink||"").trim()&&<a href={linkOk(fc.materialLink)} target="_blank" rel="noreferrer" className="px-3 py-1.5 text-sm rounded-md border border-brand text-brand hover:bg-brand/5">Abrir ↗</a>}</div>}</div>
+              <div className="flex gap-2 items-end"><div className="flex-1"><L t="Link do material (pasta ou arquivo)"><input value={fc.materialLink||""} onChange={e=>set({materialLink:e.target.value})} placeholder="https://…" className={inp}/></L></div>
+                {String(fc.materialLink||"").trim()&&<a href={linkOk(fc.materialLink)} target="_blank" rel="noreferrer" className="px-3 py-1.5 text-sm rounded-md border border-brand text-brand hover:bg-brand/5">Abrir ↗</a>}</div>
+            {ev&&<div className="grid grid-cols-2 gap-3"><L t="Horário padrão"><input value={fc.horario||""} onChange={e=>set({horario:e.target.value})} placeholder="Ex.: 7h" className={inp}/></L><L t="Local padrão"><input value={fc.local||""} onChange={e=>set({local:e.target.value})} className={inp}/></L></div>}</div>
           {fc.cat==="ojt"&&<p className="text-[11px] text-slate-500">No OJT, quem treina é um colaborador já treinado e com experiência; quem avalia é o gestor.</p>}</div>
         {fc.cat==="ojt"&&((fc.atividades||[]).length?<div className="p-5 space-y-3">{sec("Formulário controlado da ficha")}
           <div className="grid md:grid-cols-2 gap-3">
@@ -16986,7 +16986,7 @@ function TreinCadastro({X}){
         {fc.id&&fc.cat!=="ojt"&&<div className="p-5 space-y-2"><div className="flex items-center gap-3">{sec(`Turmas (${regs.length})`)}<span className="flex-1"/>
             {fc.ativo!==false&&<button onClick={()=>novoRegistro(fc)} className={"px-3 py-1.5 rounded-md text-white text-xs font-medium "+C.btn}>+ Nova turma</button>}
             {regs.length>0&&<button onClick={()=>irRegistros(fc)} className="text-xs text-brand hover:underline">Ver na aba Turmas →</button>}</div>
-          {regs.length?<table className="w-full text-sm"><thead><tr className="text-left text-[11px] uppercase tracking-wide text-slate-500"><th className="py-1">Registro</th><th>Data</th><th>Local</th><th>{ev?"Responsável":"Instrutor"}</th><th>Situação</th></tr></thead>
+          {regs.length?<table className="w-full text-sm"><thead><tr className="text-left text-[11px] uppercase tracking-wide text-slate-500"><th className="py-1">Registro</th><th>Data</th><th>Local</th><th>Instrutor</th><th>Situação</th></tr></thead>
             <tbody className="divide-y divide-slate-100">{regs.map(e=><tr key={e.id}><td className="py-1.5 font-mono text-xs text-slate-500">{e.registroCodigo||"—"}</td><td className="whitespace-nowrap">{brDate(e.data)}{e.horario?` · ${e.horario}`:""}</td><td className="text-slate-600">{e.local||"—"}</td><td className="text-slate-600">{e.responsavel||"—"}</td><td><BadgeSt e={e}/></td></tr>)}</tbody></table>
             :<p className="text-sm text-slate-400">Nenhum registro ainda.</p>}</div>}
       </div>
@@ -17075,7 +17075,7 @@ function TreinRegistros({X,alvo}){
         <L t="Data realizada"><input type="date" value={fr.dataRealizada||""} onChange={e=>set({dataRealizada:e.target.value})} className={inp}/></L>
         <L t="Horário"><input value={fr.horario||""} onChange={e=>set({horario:e.target.value})} placeholder="Ex.: 08h às 12h" className={inp}/></L>
         <L t="Local"><input value={fr.local||""} onChange={e=>set({local:e.target.value})} className={inp}/></L>
-        <CampoInstrutor inp={inp} rot={ev?"Responsável":c&&c.cat==="ojt"?"Treinador":"Instrutor"} rotExt={ev?"Externo":"Externo"} valor={fr.responsavel} externo={fr.responsavelExterno} onChange={v=>set({...v,modalidade:v.responsavelExterno?"Externo":"Interno"})}/>
+        <CampoInstrutor inp={inp} rot={c&&c.cat==="ojt"?"Treinador":"Instrutor"} rotExt="Externo" valor={fr.responsavel} externo={fr.responsavelExterno} onChange={v=>set({...v,modalidade:v.responsavelExterno?"Externo":"Interno"})}/>
         <L t="Tipo"><select value={fr.modalidade||"Interno"} onChange={e=>set({modalidade:e.target.value})} className={inp}><option>Interno</option><option>Externo</option></select></L>
         <div className="md:col-span-2 flex gap-2 items-end"><div className="flex-1"><L t="Arquivo da turma (link)"><input value={fr.arquivoLink||""} onChange={e=>set({arquivoLink:e.target.value})} placeholder="Lista assinada digitalizada, fotos, avaliação…" className={inp}/></L></div>
           {String(fr.arquivoLink||"").trim()&&<a href={linkOk(fr.arquivoLink)} target="_blank" rel="noreferrer" className="px-3 py-1.5 text-sm rounded-md border border-brand text-brand">Abrir ↗</a>}</div>
