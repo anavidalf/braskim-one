@@ -34,76 +34,66 @@ import React,{useState,useEffect,useMemo} from "react";
 import {createRoot} from "react-dom/client";
 
 // =====================================================================
-// BRASKIM ONE — PLANEJAMENTO ESTRATÉGICO
+// BRASKIM ONE — PLANEJAMENTO ESTRATÉGICO (v2, estrutura do ORBIT)
 // App próprio do Braskim One (/planejamento). Mesmo projeto Firebase do portal e do RH.
-// Acesso: administradora ou quem tem o módulo "planejamento" nos Perfis de Acesso
-//   ("ver" = consulta, lança os resultados das próprias metas e atualiza as próprias ações;
-//    "editar" = monta o plano: identidade, objetivos, metas, projetos e reuniões).
-// Coleções: pe_config (identidade, geral) · pe_objetivos · pe_metas · pe_resultados · pe_acoes · pe_projetos · pe_reunioes
-// Lê do RH: config/departamentos (áreas) e acessos (pessoas que usam o sistema).
+// Acesso: administradora ou quem tem o módulo "planejamento" nos Perfis de Acesso ("ver" consulta; "editar" monta o plano e usa a IA).
+// Planejamento estratégico (por ano): Empresa · Missão, visão e valores · SWOT · Canvas · Objetivos · Sistema de gestão
+// Inteligência de Mercado: Panorama · Concorrentes · Sua empresa · Fontes
+// Coleções: pe2_planos/{ano} · pe2_im/atual · pe2_concorrentes · pe2_config/ia (chave da API da Anthropic)
+// IA: API da Anthropic chamada do navegador (Messages API + web search). A versão 1 (pe_*) continua no Firestore, sem uso.
 // =====================================================================
 const FIREBASE_CFG={apiKey:"AIzaSyB0Y1wn5kWzGiWc"+"xDowbTIuztCERx6me2M",authDomain:"braskim---one.firebaseapp.com",projectId:"braskim---one",storageBucket:"braskim---one.firebasestorage.app",messagingSenderId:"1064753515954",appId:"1:1064753515954:web:b4d2a2fd48c3e8482da8ab"};
+const IcLogo=({s=28})=><svg aria-hidden="true" width={s} height={s} viewBox="0 0 64 64"><rect x="5" y="5" width="34" height="34" rx="10" fill="none" stroke="#ffffff" strokeWidth="5"/><rect x="25" y="25" width="34" height="34" rx="10" fill="none" stroke="#7b8ff0" strokeWidth="5"/></svg>;
 const ADMIN_EMAIL="ana.vidal@braskim.com.br";
 const SDK="https://www.gstatic.com/firebasejs/10.12.2/";
-const PERSP=[["fin","Financeira"],["cli","Clientes e mercado"],["pro","Processos"],["pes","Pessoas e gestão"]];
-const MESES=["jan","fev","mar","abr","mai","jun","jul","ago","set","out","nov","dez"];
-const ACUM=[["soma","Soma dos meses (ex.: faturamento)"],["media","Média dos meses (ex.: percentuais)"],["ultimo","Último mês lançado (ex.: saldo, nº de pessoas)"]];
-const ST_ACAO={nao:["Não iniciada","bg-slate-100 text-slate-600"],and:["Em andamento","bg-blue-100 text-blue-800"],con:["Concluída","bg-green-100 text-green-800"],can:["Cancelada","bg-slate-100 text-slate-400"]};
-const FAROL={v:["No alvo","bg-green-100 text-green-800","#16a34a"],a:["Atenção","bg-amber-100 text-amber-800","#d97706"],r:["Abaixo","bg-red-100 text-red-800","#dc2626"],s:["Sem dado","bg-slate-100 text-slate-500","#cbd5e1"]};
-
-// ---------- utilidades ----------
+const VERSAO="v2.0";
 const carregarScript=src=>new Promise((res,rej)=>{const s=document.createElement("script");s.src=src;s.onload=res;s.onerror=rej;document.head.appendChild(s);});
 const agoraISO=()=>new Date().toISOString();
-const hojeISO=()=>new Date().toISOString().slice(0,10);
-const brData=s=>s?String(s).slice(0,10).split("-").reverse().join("/"):"—";
-// número digitado no padrão brasileiro: "1.200,5" → 1200.5 ; "95,5" → 95.5 ; "1200.5" → 1200.5
-const lerNum=v=>{ if(v===""||v==null) return null; if(typeof v==="number") return isFinite(v)?v:null; let t=String(v).trim().replace(/\s|%|R\$/g,""); if(!t) return null;
-  if(t.includes(",")) t=t.replace(/\./g,"").replace(",","."); else if(/^\d{1,3}(\.\d{3})+$/.test(t)) t=t.replace(/\./g,""); const n=Number(t); return isFinite(n)?n:null; };
-const fmtNum=v=>v==null?"—":Number(v).toLocaleString("pt-BR",{maximumFractionDigits:2});
-const fmtVal=(v,u)=>{ if(v==null) return "—"; const s=fmtNum(v); const un=String(u||"").trim(); if(!un) return s; if(un==="%") return s+"%"; if(/^R\$/i.test(un)) return "R$ "+s+un.slice(2); return s+" "+un; };
-const nomeCurto=n=>{ const p=String(n||"").trim().split(/\s+/).filter(Boolean); if(p.length<=2) return p.join(" "); const comp=new Set(["ANA","ANNA","MARIA","JOÃO","JOAO","JOSÉ","JOSE","LUIZ","LUIS","LUÍS","PAULO","PEDRO","CARLOS","MARCO","JÚLIA","JULIA","LUCIANA"]);
-  const part=w=>/^(d[aeo]s?|e)$/i.test(w); if(comp.has(p[0].toUpperCase())&&!part(p[1])){ const s=p.slice(2).find(w=>!part(w)); return [p[0],p[1],s].filter(Boolean).join(" "); } return p[0]+" "+p[p.length-1]; };
-const nomeDep=d=>typeof d==="string"?d:((d&&(d.nome||d.id))||"");
-const mesAtualIdx=()=>new Date().getMonth(); // 0..11
+const uid=()=>Math.random().toString(36).slice(2,10)+Date.now().toString(36).slice(-4);
+const brData=s=>{ if(!s) return ""; const d=new Date(String(s).length<=10?s+"T12:00:00":s); return isNaN(d)?"":d.toLocaleDateString("pt-BR",{day:"numeric",month:"long",year:"numeric"}); };
+const brDataHora=s=>{ if(!s) return ""; const d=new Date(s); return isNaN(d)?"":d.toLocaleDateString("pt-BR",{day:"2-digit",month:"short",year:"numeric"})+", "+d.toLocaleTimeString("pt-BR",{hour:"2-digit",minute:"2-digit"}); };
+const norm=x=>String(x||"").normalize("NFD").replace(/[̀-ͯ]/g,"").toLowerCase().replace(/[^a-z0-9]+/g," ").trim();
+const linhas=t=>String(t||"").split("\n").map(x=>x.replace(/^\s*[-•*]\s*/,"").trim()).filter(Boolean);
+const MESES_EXT=["janeiro","fevereiro","março","abril","maio","junho","julho","agosto","setembro","outubro","novembro","dezembro"];
 
-// ---------- cálculo das metas ----------
-// meta mensal: a que foi digitada mês a mês ou, sem ela, a distribuição da meta do ano
-const metasDoMes=m=>{ const ano=lerNum(m.metaAno); const lst=Array.isArray(m.metasMes)?m.metasMes.map(lerNum):[];
-  return MESES.map((_,i)=>lst[i]!=null?lst[i]:ano==null?null:(m.acumulacao==="soma"?ano/12:ano)); };
-const calcMeta=(m,resultados)=>{ const res=resultados.filter(r=>r.metaId===m.id);
-  const meses=MESES.map((_,i)=>{ const r=res.find(x=>x.mes===i+1); return r?lerNum(r.valor):null; });
-  const mm=metasDoMes(m); const idx=meses.map((v,i)=>v!=null?i:-1).filter(i=>i>=0); const pol=m.polaridade==="menor"?"menor":"maior";
-  let real=null, alvo=null;
-  if(idx.length){ const ac=m.acumulacao||"soma";
-    if(ac==="soma"){ real=idx.reduce((s,i)=>s+meses[i],0); alvo=idx.reduce((s,i)=>s+(mm[i]||0),0); }
-    else if(ac==="media"){ real=idx.reduce((s,i)=>s+meses[i],0)/idx.length; const al=idx.map(i=>mm[i]).filter(x=>x!=null); alvo=al.length?al.reduce((s,x)=>s+x,0)/al.length:null; }
-    else { const u=idx[idx.length-1]; real=meses[u]; alvo=mm[u]; } }
-  let ating=null; if(real!=null&&alvo!=null){ if(pol==="maior") ating=alvo===0?(real>=0?100:0):real/alvo*100; else ating=real===0?100:alvo/real*100; }
-  const fv=lerNum((m.faixas||{}).verde)??95, fa=lerNum((m.faixas||{}).amarelo)??80;
-  const farol=ating==null?"s":ating>=fv?"v":ating>=fa?"a":"r";
-  const ultimo=idx.length?idx[idx.length-1]+1:null;
-  // farol de um mês específico (para a pauta das reuniões e o lançamento)
-  const farolMes=i=>{ const v=meses[i], a=mm[i]; if(v==null||a==null) return "s"; const at=pol==="maior"?(a===0?100:v/a*100):(v===0?100:a/v*100); return at>=fv?"v":at>=fa?"a":"r"; };
-  return {meses,mm,real,alvo,ating,farol,ultimo,farolMes}; };
-const mediaAting=lst=>{ const v=lst.map(x=>x.ating).filter(x=>x!=null).map(x=>Math.min(x,100)); return v.length?v.reduce((s,x)=>s+x,0)/v.length:null; };
-const farolDe=a=>a==null?"s":a>=95?"v":a>=80?"a":"r";
+// ---------- textos com **negrito**, títulos (##) e listas (-) ----------
+const negrito=(t,k)=>String(t||"").split(/(\*\*[^*]+\*\*)/g).map((p,i)=>/^\*\*[^*]+\*\*$/.test(p)?<b key={k+"-"+i} className="font-bold text-navy">{p.slice(2,-2)}</b>:<React.Fragment key={k+"-"+i}>{p}</React.Fragment>);
+function MD({texto,className}){
+  const ls=String(texto||"").split("\n"); const out=[]; let lista=[];
+  const fecha=i=>{ if(lista.length){ out.push(<ul key={"u"+i} className="list-disc pl-5 space-y-1.5 marker:text-slate-300">{lista.map((x,j)=><li key={j}>{negrito(x,"l"+i+j)}</li>)}</ul>); lista=[]; } };
+  ls.forEach((l,i)=>{ const t=l.trim(); if(/^[-*•]\s+/.test(t)){ lista.push(t.replace(/^[-*•]\s+/,"")); return; } fecha(i);
+    if(!t) return; if(/^#{1,4}\s/.test(t)) out.push(<h3 key={i} className="font-semibold text-navy text-[15px] mt-5 first:mt-0">{t.replace(/^#+\s*/,"")}</h3>); else out.push(<p key={i}>{negrito(t,"p"+i)}</p>); });
+  fecha("f"); return <div className={"space-y-2.5 text-[14px] leading-relaxed text-slate-600 "+(className||"")}>{out}</div>; }
 
 // ---------- ícones ----------
-const Svg=({children,size=20,sw=1.8})=><svg aria-hidden="true" width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={sw} strokeLinecap="round" strokeLinejoin="round">{children}</svg>;
-const IcLogo=({s=28})=><svg aria-hidden="true" width={s} height={s} viewBox="0 0 64 64"><rect x="5" y="5" width="34" height="34" rx="10" fill="none" stroke="#ffffff" strokeWidth="5"/><rect x="25" y="25" width="34" height="34" rx="10" fill="none" stroke="#7b8ff0" strokeWidth="5"/></svg>;
-const IcEdit=()=><Svg size={16}><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"/></Svg>;
-const IcLixo=()=><Svg size={16}><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/></Svg>;
+const Svg=({children,size=18,sw=1.8})=><svg aria-hidden="true" width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={sw} strokeLinecap="round" strokeLinejoin="round">{children}</svg>;
+const IcEdit=()=><Svg size={15}><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"/></Svg>;
+const IcLixo=()=><Svg size={15}><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/></Svg>;
 const IcX=()=><Svg size={18} sw={2}><path d="M6 6l12 12M18 6L6 18"/></Svg>;
+const IcIA=({s=15})=><Svg size={s}><path d="M12 3l1.8 4.7L18.5 9.5l-4.7 1.8L12 16l-1.8-4.7L5.5 9.5l4.7-1.8z"/><path d="M19 15l.8 2.2L22 18l-2.2.8L19 21l-.8-2.2L16 18l2.2-.8z"/></Svg>;
+const IcCad=({aberto})=><Svg size={15}>{aberto?<><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 7.5-2"/></>:<><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></>}</Svg>;
+const IcSeta=()=><Svg size={16}><path d="M9 6l6 6-6 6"/></Svg>;
+const IcMais=()=><Svg size={15} sw={2}><path d="M12 5v14M5 12h14"/></Svg>;
+const ICB={
+  parcerias:<Svg size={16}><path d="M8 12l3 3 5-6"/><path d="M3 12l4-4 3 2 3-2 4 1 4 3-6 7z"/></Svg>,
+  atividades:<Svg size={16}><path d="M9 6h11M9 12h11M9 18h11"/><path d="M4 6l1 1 2-2M4 12l1 1 2-2M4 18l1 1 2-2"/></Svg>,
+  recursos:<Svg size={16}><circle cx="8" cy="15" r="3"/><circle cx="16" cy="15" r="3"/><circle cx="12" cy="8" r="3"/></Svg>,
+  proposta:<Svg size={16}><path d="M6 3h12l3 6-9 12L3 9z"/><path d="M3 9h18M9 3l3 6 3-6M12 9v12"/></Svg>,
+  relacionamento:<Svg size={16}><path d="M20.8 4.6a5.5 5.5 0 0 0-7.8 0L12 5.7l-1-1.1a5.5 5.5 0 0 0-7.8 7.8l8.8 8.8 8.8-8.8a5.5 5.5 0 0 0 0-7.8z"/></Svg>,
+  canais:<Svg size={16}><circle cx="5" cy="6" r="2"/><circle cx="19" cy="18" r="2"/><path d="M7 6h9a3 3 0 0 1 0 6H8a3 3 0 0 0 0 6h9"/></Svg>,
+  segmentos:<Svg size={16}><circle cx="9" cy="8" r="3"/><path d="M3 20a6 6 0 0 1 12 0"/><path d="M16 4a3 3 0 0 1 0 6M21 20a6 6 0 0 0-4-5.6"/></Svg>,
+  custos:<Svg size={16}><rect x="4" y="3" width="16" height="18" rx="2"/><path d="M12 7v10M15 9.5c0-1.4-1.3-2-3-2s-3 .7-3 2 1.3 1.8 3 2 3 .7 3 2-1.3 2-3 2-3-.6-3-2"/></Svg>,
+  receitas:<Svg size={16}><rect x="2" y="6" width="20" height="12" rx="2"/><circle cx="12" cy="12" r="2.5"/><path d="M6 12h.01M18 12h.01"/></Svg>,
+};
 
 // ---------- peças de interface ----------
-const Chip=({cls,children})=><span className={"text-xs font-semibold px-2.5 py-0.5 rounded-full whitespace-nowrap "+cls}>{children}</span>;
-const Farol=({f,txt})=><Chip cls={FAROL[f][1]}>{txt||FAROL[f][0]}</Chip>;
-const Barra=({p,f})=><div className="h-1.5 rounded-full bg-slate-200"><div className="h-1.5 rounded-full" style={{width:Math.max(0,Math.min(100,p||0))+"%",background:FAROL[f||"v"][2]}}/></div>;
-const Card=({titulo,acao,children,className})=><section className={"bg-white border border-slate-200 rounded-2xl p-5 "+(className||"")}>
-  {(titulo||acao)&&<div className="flex flex-wrap items-center justify-between gap-2 mb-3">{titulo&&<h2 className="text-base font-bold">{titulo}</h2>}{acao}</div>}{children}</section>;
-const Titulo=({t,sub,children})=><div className="flex flex-wrap items-end justify-between gap-4 mb-6"><div><h1 className="text-[26px] font-bold tracking-tight">{t}</h1>{sub&&<p className="mt-1 text-sm text-slate-600">{sub}</p>}</div>{children&&<div className="flex flex-wrap items-center gap-2">{children}</div>}</div>;
-const Btn=({children,onClick,disabled,tipo,title,type})=><button type={type||"button"} title={title} disabled={disabled} onClick={onClick} className={"h-10 px-4 rounded-xl text-sm font-semibold disabled:opacity-40 "+(tipo==="sec"?"border border-slate-300 bg-white text-slate-700 hover:bg-slate-50":tipo==="perigo"?"text-red-600 hover:bg-red-50":"bg-brand text-white hover:bg-navy")}>{children}</button>;
 const inp="w-full h-10 px-3 rounded-lg border border-slate-300 bg-white text-sm focus:outline-none focus:ring-2 focus:ring-brand/30 focus:border-brand";
+const txa="w-full px-3 py-2 rounded-lg border border-slate-300 bg-white text-sm focus:outline-none focus:ring-2 focus:ring-brand/30 focus:border-brand";
+const Btn=({children,onClick,disabled,tipo,title,cls})=><button type="button" title={title} disabled={disabled} onClick={onClick} className={"h-9 px-3.5 rounded-full text-[13px] font-semibold inline-flex items-center gap-1.5 disabled:opacity-40 whitespace-nowrap "+(tipo==="ia"?"bg-navy text-white hover:bg-brand":tipo==="sec"?"border border-slate-300 bg-white text-slate-700 hover:bg-slate-50":tipo==="txt"?"text-slate-600 hover:text-navy hover:bg-slate-100":"bg-brand text-white hover:bg-navy")+" "+(cls||"")}>{children}</button>;
+const Rotulo=({children})=><div className="flex items-center gap-2 text-[11px] font-semibold uppercase tracking-[.12em] text-slate-500"><span className="w-3 h-[2px] bg-amber-500 rounded"/>{children}</div>;
+const Card=({children,className,id})=><section id={id} className={"bg-white rounded-2xl border border-slate-200/80 shadow-[0_1px_2px_rgba(15,23,42,.04)] p-6 "+(className||"")}>{children}</section>;
+const Chip=({cls,children,title})=><span title={title} className={"text-[11px] font-semibold px-2.5 py-0.5 rounded-full whitespace-nowrap "+(cls||"bg-slate-100 text-slate-600")}>{children}</span>;
+const Vazio=({children})=><p className="py-6 text-center text-sm text-slate-400">{children}</p>;
 const Campo=({rot,children,dica,className})=><label className={"block "+(className||"")}><span className="block text-xs font-semibold text-slate-600 mb-1">{rot}</span>{children}{dica&&<span className="block text-[11px] text-slate-400 mt-1">{dica}</span>}</label>;
 function Modal({titulo,onClose,children,rodape,largo}){
   useEffect(()=>{ const f=e=>{ if(e.key==="Escape") onClose(); }; window.addEventListener("keydown",f); return ()=>window.removeEventListener("keydown",f); },[]);
@@ -113,429 +103,708 @@ function Modal({titulo,onClose,children,rodape,largo}){
       <div className="px-5 py-4 border-b border-slate-100 flex items-center gap-2"><h2 className="flex-1 text-lg font-bold">{titulo}</h2><button onClick={onClose} aria-label="Fechar" className="w-9 h-9 rounded-full flex items-center justify-center text-slate-500 hover:bg-slate-100"><IcX/></button></div>
       <div className="px-5 py-4 overflow-y-auto space-y-3">{children}</div>
       {rodape&&<div className="px-5 py-3 border-t border-slate-100 flex flex-wrap justify-end gap-2">{rodape}</div>}
-    </div></div>;
-}
-const Vazio=({children})=><p className="py-8 text-center text-sm text-slate-500">{children}</p>;
-const SelPessoa=({value,onChange,usuarios,rot})=><select aria-label={rot||"Responsável"} value={value||""} onChange={e=>{ const u=usuarios.find(x=>x.email===e.target.value); onChange(u||{email:"",nome:""}); }} className={inp}>
-  <option value="">Escolha…</option>{usuarios.map(u=><option key={u.email} value={u.email}>{u.nome}</option>)}</select>;
+    </div></div>; }
+// cadeado: protegido = a IA não reescreve
+const Cadeado=({on,onClick,pode})=><button type="button" disabled={!pode} onClick={onClick} title={on?"Protegido: a IA não altera este bloco. Clique para liberar.":"Liberado: a IA pode reescrever este bloco. Clique para proteger."}
+  className={"inline-flex items-center gap-1 rounded-full text-[11px] font-medium px-2 py-0.5 "+(on?"bg-stone-100 text-stone-600":"text-slate-400 hover:bg-slate-100")+(pode?"":" cursor-default")}><IcCad aberto={!on}/>{on?"Protegido":""}</button>;
+// texto editável no lugar: clica, edita, salva ao sair
+function TextoEditavel({valor,onSalvar,pode,linhasMin=3,placeholder,render,className}){
+  const [ed,setEd]=useState(null);
+  if(ed!==null) return <textarea autoFocus rows={Math.max(linhasMin,String(ed).split("\n").length+1)} value={ed} onChange={e=>setEd(e.target.value)} onBlur={()=>{ if(ed!==(valor||"")) onSalvar(ed); setEd(null); }} placeholder={placeholder} className={txa+" "+(className||"")}/>;
+  return <div onClick={()=>pode&&setEd(valor||"")} className={(pode?"cursor-text rounded-lg -mx-2 px-2 py-1 hover:bg-amber-50/60 ":"")+(className||"")} title={pode?"Clique para editar":undefined}>
+    {String(valor||"").trim()?(render?render(valor):<MD texto={valor}/>):<span className="text-sm text-slate-400">{pode?(placeholder||"Clique para escrever…"):"Ainda não preenchido."}</span>}</div>; }
+// lista editável (uma linha por item no modo edição)
+function ListaEditavel({itens,onSalvar,pode,placeholder,vazio,onItem,renderItem,numerada}){
+  const [ed,setEd]=useState(null);
+  if(ed!==null) return <div className="space-y-2"><textarea autoFocus rows={Math.max(4,ed.split("\n").length+1)} value={ed} onChange={e=>setEd(e.target.value)} className={txa} placeholder={placeholder||"Um item por linha"}/>
+    <div className="flex justify-end gap-2"><Btn tipo="txt" onClick={()=>setEd(null)}>Cancelar</Btn><Btn onClick={()=>{ onSalvar(linhas(ed)); setEd(null); }}>Salvar</Btn></div></div>;
+  return <div>{(itens||[]).length?<ul className="divide-y divide-stone-200/70">{itens.map((x,i)=><li key={i} onClick={onItem?()=>onItem(x,i):undefined} className={"py-2.5 text-[14px] text-slate-700 flex gap-2 "+(onItem?"cursor-pointer hover:text-brand":"")}>{numerada&&<span className="text-slate-400 w-5 shrink-0">{i+1}.</span>}<span className="flex-1">{renderItem?renderItem(x,i):x}</span>{onItem&&<span className="text-slate-300"><IcSeta/></span>}</li>)}</ul>:<p className="text-sm text-slate-400 py-1">{vazio||"Nenhum item."}</p>}
+    {pode&&<button type="button" onClick={()=>setEd((itens||[]).join("\n"))} className="mt-2 text-xs font-semibold text-brand hover:underline inline-flex items-center gap-1"><IcEdit/>Editar lista</button>}</div>; }
+const Toast=({msg})=>msg?<div role="status" className="fixed bottom-5 left-1/2 -translate-x-1/2 z-[70] bg-navy text-white text-sm px-4 py-2.5 rounded-xl shadow-lg max-w-[90vw]">{msg}</div>:null;
+// aviso enquanto a IA trabalha
+const Trabalhando=({txt})=>txt?<div className="fixed inset-0 z-[65] flex items-center justify-center bg-navy/30 p-4"><div className="bg-white rounded-2xl shadow-2xl px-6 py-5 max-w-sm text-center">
+  <div className="mx-auto mb-3 w-10 h-10 rounded-full border-4 border-indigo-100 border-t-brand animate-spin"/><div className="font-semibold text-navy">{txt}</div><div className="text-xs text-slate-500 mt-1">A IA está pesquisando e escrevendo. Pode levar de 20 segundos a 2 minutos.</div></div></div>:null;
 
-// ---------- dados do Firestore ----------
-function useDados(db){
-  const [d,setD]=useState({carregando:true,objetivos:[],metas:[],resultados:[],acoes:[],projetos:[],reunioes:[],identidade:{},geral:{},departamentos:[],acessos:[],erro:""});
-  useEffect(()=>{ if(!db) return; const set=(k,v)=>setD(x=>({...x,[k]:v,carregando:false}));
-    const err=k=>e=>setD(x=>({...x,carregando:false,erro:`Sem permissão para ler ${k} (${String(e.code||e.message||e).slice(0,40)}). Confira as regras do Firestore.`}));
-    const lista=c=>db.collection(c).onSnapshot(s=>set(c.replace("pe_",""),s.docs.map(x=>({id:x.id,...x.data()}))),err(c));
-    const u=[lista("pe_objetivos"),lista("pe_metas"),lista("pe_resultados"),lista("pe_acoes"),lista("pe_projetos"),lista("pe_reunioes"),
-      db.collection("pe_config").doc("identidade").onSnapshot(x=>set("identidade",x.exists?x.data():{}),err("pe_config")),
-      db.collection("pe_config").doc("geral").onSnapshot(x=>set("geral",x.exists?x.data():{}),()=>{}),
-      db.collection("config").doc("departamentos").onSnapshot(x=>set("departamentos",((x.exists&&x.data().lista)||[]).map(nomeDep).filter(Boolean)),()=>{}),
-      db.collection("acessos").onSnapshot(s=>set("acessos",s.docs.map(x=>({id:x.id,...x.data()}))),()=>{})];
-    return ()=>u.forEach(f=>f&&f()); },[db]);
-  return d;
-}
+// ---------- IA (API da Anthropic, chamada direto do navegador) ----------
+const IA_MODELOS=[["claude-sonnet-5-5","Claude Sonnet 5.5 (recomendado: rápido e econômico)"],["claude-opus-5-5","Claude Opus 5.5 (mais caprichado, mais caro)"],["claude-haiku-5-5","Claude Haiku 5.5 (o mais barato)"]];
+async function iaChamar(cfg,{sistema,prompt,busca=0,maxTokens=8000}){
+  if(!cfg||!cfg.apiKey) throw new Error("A IA ainda não está configurada. Peça à administradora para colocar a chave em Configurações › Inteligência artificial.");
+  const body={model:cfg.modelo||IA_MODELOS[0][0],max_tokens:maxTokens,system:sistema,messages:[{role:"user",content:prompt}]};
+  if(busca) body.tools=[{type:"web_search_20250305",name:"web_search",max_uses:busca,user_location:{type:"approximate",country:"BR",timezone:"America/Sao_Paulo"}}];
+  let conteudo=[], buscas=0, fontes=[];
+  for(let volta=0;volta<5;volta++){
+    const r=await fetch("https://api.anthropic.com/v1/messages",{method:"POST",headers:{"content-type":"application/json","x-api-key":cfg.apiKey,"anthropic-version":"2023-06-01","anthropic-dangerous-direct-browser-access":"true"},body:JSON.stringify(body)});
+    const j=await r.json().catch(()=>({}));
+    if(!r.ok){ const m=(j.error&&j.error.message)||("erro "+r.status); throw new Error(r.status===401?"Chave da API inválida. Confira em Configurações › Inteligência artificial.":/credit|billing/i.test(m)?"Sem crédito na conta da API da Anthropic. Adicione crédito no Console da Anthropic.":"A IA respondeu com erro: "+m); }
+    (j.content||[]).forEach(b=>{ if(b.type==="server_tool_use") buscas++; if(b.type==="text"&&b.citations) b.citations.forEach(c=>{ if(c.url&&!fontes.some(f=>f.url===c.url)) fontes.push({url:c.url,titulo:c.title||c.url}); }); });
+    conteudo=conteudo.concat(j.content||[]);
+    if(j.stop_reason==="pause_turn"){ body.messages=[...body.messages.filter((m,i)=>i===0),{role:"assistant",content:conteudo}]; continue; }
+    break; }
+  const texto=conteudo.filter(b=>b.type==="text").map(b=>b.text).join("");
+  const a=texto.indexOf("{"), z=texto.lastIndexOf("}");
+  let json=null; if(a>=0&&z>a){ try{ json=JSON.parse(texto.slice(a,z+1)); }catch(e){ console.warn("[ia] JSON",e,texto); } }
+  if(!json) throw new Error("A IA não devolveu a resposta no formato esperado. Tente de novo.");
+  return {json,buscas,fontes}; }
+const IA_SISTEMA="Você é consultora sênior de estratégia de uma indústria química brasileira de produtos domissanitários (Braskim Química, marca Aplik). Escreva em português do Brasil, frases curtas e concretas, sem jargão vazio. Baseie-se no contexto dado; quando estimar algo, diga que é estimativa. Responda SOMENTE com um objeto JSON válido, sem texto antes ou depois, sem markdown fora das strings.";
+const lsJ=(o)=>JSON.stringify(o||{},null,0);
+const contextoIA=(P,IM)=>{ const s=P||{}, e=(IM&&IM.suaEmpresa)||{}; const sw=s.swot||{}; const l=a=>(a||[]).map(x=>`- ${x.t} (nota ${x.n})`).join("\n");
+  return `EMPRESA\n${e.perfil||""}\n\nDESAFIOS ATUAIS\n${(s.empresa||{}).desafios||""}\n\nMISSÃO: ${(s.identidade||{}).missao||""}\nVISÃO: ${(s.identidade||{}).visao||""}\nVALORES: ${((s.identidade||{}).valores||[]).map(v=>v.t).join("; ")}\n\nFORÇAS\n${l(sw.forcas)}\nFRAQUEZAS\n${l(sw.fraquezas)}\nOPORTUNIDADES\n${l(sw.oportunidades)}\nAMEAÇAS\n${l(sw.ameacas)}\n\nMERCADO: ${lsJ((IM||{}).panorama).slice(0,3500)}`; };
 
-// =====================================================================
-// TELAS
-// =====================================================================
+// carga inicial transcrita do ORBIT (prints de 16/12/2026)
+const PE_SEED_PLANO={
+  empresa:{
+    perfil:`## Visão Geral da Empresa
+A Braskim Química é uma indústria química 100% nacional, com sede em São José dos Campos - SP. É especializada na produção e comercialização de produtos domissanitários. A empresa se destaca pelo lançamento de produtos inovadores como o Gel Sanitário Aplik com aplicador individual. Além da linha Aplik, a Braskim Química também desenvolve parcerias para produção de marcas próprias.
 
-// ---------- Visão estratégica ----------
-function TelaVisao({D,ano,anos,setAno,pode,db,usuario,notify,calc}){
-  const [ed,setEd]=useState(null), [obj,setObj]=useState(null);
-  const id=D.identidade||{}; const dir=((id.diretrizes||{})[ano])||[];
-  const objs=D.objetivos.filter(o=>Number(o.ano)===ano).sort((a,b)=>(a.ordem||0)-(b.ordem||0)||String(a.titulo).localeCompare(String(b.titulo)));
-  const salvarId=async patch=>{ await db.collection("pe_config").doc("identidade").set({...patch,atualizadoEm:agoraISO(),atualizadoPor:usuario.email},{merge:true}); notify("Salvo ✓"); setEd(null); };
-  const salvarObj=async o=>{ const dados={titulo:o.titulo.trim(),perspectiva:o.perspectiva,descricao:o.descricao||"",ano,ordem:o.ordem||Date.now(),atualizadoEm:agoraISO()};
-    if(!dados.titulo) return notify("Informe o objetivo.");
-    if(o.id) await db.collection("pe_objetivos").doc(o.id).set(dados,{merge:true}); else await db.collection("pe_objetivos").add({...dados,criadoEm:agoraISO(),criadoPor:usuario.email}); setObj(null); notify("Objetivo salvo ✓"); };
-  const excluirObj=async o=>{ if(D.metas.some(m=>m.objetivoId===o.id)) return notify("Este objetivo tem metas: mova ou exclua as metas antes."); if(!confirm(`Excluir o objetivo "${o.titulo}"?`)) return; await db.collection("pe_objetivos").doc(o.id).delete(); setObj(null); };
-  const progObj=o=>{ const ms=D.metas.filter(m=>m.objetivoId===o.id).map(calc); const a=mediaAting(ms); return {a,f:farolDe(a),n:ms.length}; };
-  const bloco=(rot,campo,valor,vazio)=><Card titulo={rot} acao={pode&&<button onClick={()=>setEd({campo,rot,valor:valor||""})} className="text-sm text-brand hover:underline">Editar</button>}>
-    {valor?<p className="text-sm leading-relaxed whitespace-pre-line text-slate-700">{valor}</p>:<p className="text-sm text-slate-400">{vazio}</p>}</Card>;
-  return <div>
-    <Titulo t="Visão estratégica" sub="Identidade, diretrizes e mapa dos objetivos. Troque o horizonte para ver o plano de 3 e 5 anos."><Horizonte anos={anos} ano={ano} setAno={setAno}/></Titulo>
-    <div className="grid md:grid-cols-3 gap-4 mb-4">
-      {bloco("Missão","missao",id.missao,"Ainda não definida.")}
-      {bloco(`Visão ${anos[anos.length-1]}`,"visao",id.visao,"Ainda não definida.")}
-      <Card titulo="Valores" acao={pode&&<button onClick={()=>setEd({campo:"valores",rot:"Valores (um por linha)",valor:(id.valores||[]).join("\n")})} className="text-sm text-brand hover:underline">Editar</button>}>
-        {(id.valores||[]).length?<div className="flex flex-wrap gap-1.5">{id.valores.map(v=><Chip key={v} cls="bg-indigo-50 text-brand font-medium">{v}</Chip>)}</div>:<p className="text-sm text-slate-400">Ainda não definidos.</p>}</Card>
-    </div>
-    <Card titulo={ano===anos[0]?`Diretrizes de ${ano}`:`Diretrizes até ${ano}`} className="mb-4" acao={pode&&<button onClick={()=>setEd({campo:"diretrizes",rot:`Diretrizes ${ano} (uma por linha)`,valor:dir.join("\n")})} className="text-sm text-brand hover:underline">Editar</button>}>
-      {dir.length?<ol className="list-decimal pl-5 text-sm leading-7 text-slate-700">{dir.map((x,i)=><li key={i}>{x}</li>)}</ol>:<p className="text-sm text-slate-400">Nenhuma diretriz cadastrada para este horizonte.</p>}</Card>
-    <Card titulo={`Mapa estratégico ${ano}`} acao={<div className="flex items-center gap-3"><span className="text-xs text-slate-500">{objs.length} objetivo(s)</span>{pode&&<Btn onClick={()=>setObj({titulo:"",perspectiva:"fin",descricao:""})}>+ Objetivo</Btn>}</div>}>
-      <div className="space-y-3">{PERSP.map(([k,rot])=>{ const lst=objs.filter(o=>o.perspectiva===k);
-        return <div key={k} className="flex flex-col sm:flex-row gap-3">
-          <div className="sm:w-40 shrink-0 rounded-xl bg-navy text-white px-4 py-3 text-sm font-semibold flex items-center">{rot}</div>
-          <div className="flex-1 flex flex-wrap gap-3">{lst.map(o=>{ const p=progObj(o);
-              return <button key={o.id} onClick={()=>pode&&setObj(o)} className={"text-left flex-[1_1_220px] bg-white border border-slate-200 rounded-xl p-3.5 "+(pode?"hover:border-brand/40":"cursor-default")}>
-                <div className="flex justify-between gap-2 items-start"><span className="text-sm font-semibold leading-snug">{o.titulo}</span><Farol f={p.f}/></div>
-                <div className="mt-2.5"><Barra p={p.a} f={p.f}/></div>
-                <div className="mt-1.5 text-xs text-slate-500">{p.n?(p.a==null?`${p.n} meta(s) sem resultado lançado`:`${Math.round(p.a)}% das metas atingidas · ${p.n} meta(s)`):"sem metas ligadas"}</div></button>; })}
-            {!lst.length&&<div className="flex-1 rounded-xl border border-dashed border-slate-300 px-4 py-3 text-sm text-slate-400 flex items-center">Nenhum objetivo nesta perspectiva.</div>}</div></div>; })}</div></Card>
-    {ed&&<Modal titulo={ed.rot} onClose={()=>setEd(null)} rodape={<><Btn tipo="sec" onClick={()=>setEd(null)}>Cancelar</Btn><Btn onClick={()=>{ const v=ed.valor;
-        if(ed.campo==="valores") return salvarId({valores:v.split("\n").map(s=>s.trim()).filter(Boolean)});
-        if(ed.campo==="diretrizes") return salvarId({diretrizes:{...(id.diretrizes||{}),[ano]:v.split("\n").map(s=>s.trim()).filter(Boolean)}});
-        return salvarId({[ed.campo]:v.trim()}); }}>Salvar</Btn></>}>
-      <textarea rows={ed.campo==="missao"||ed.campo==="visao"?5:7} value={ed.valor} onChange={e=>setEd({...ed,valor:e.target.value})} className={inp+" h-auto py-2"} autoFocus aria-label={ed.rot}/></Modal>}
-    {obj&&<Modal titulo={obj.id?"Editar objetivo":"Novo objetivo"} onClose={()=>setObj(null)} rodape={<>{obj.id&&<span className="mr-auto"><Btn tipo="perigo" onClick={()=>excluirObj(obj)}>Excluir</Btn></span>}<Btn tipo="sec" onClick={()=>setObj(null)}>Cancelar</Btn><Btn onClick={()=>salvarObj(obj)}>Salvar</Btn></>}>
-      <Campo rot="Objetivo *"><input value={obj.titulo} onChange={e=>setObj({...obj,titulo:e.target.value})} className={inp} autoFocus placeholder="Ex.: Crescer com margem"/></Campo>
-      <Campo rot="Perspectiva"><select value={obj.perspectiva} onChange={e=>setObj({...obj,perspectiva:e.target.value})} className={inp}>{PERSP.map(([k,r])=><option key={k} value={k}>{r}</option>)}</select></Campo>
-      <Campo rot="Descrição (opcional)"><textarea rows={3} value={obj.descricao||""} onChange={e=>setObj({...obj,descricao:e.target.value})} className={inp+" h-auto py-2"}/></Campo>
-      <p className="text-xs text-slate-500">Horizonte: {ano}. As metas ligadas a este objetivo definem o farol dele.</p></Modal>}
-  </div>;
-}
-const Horizonte=({anos,ano,setAno})=><div role="group" aria-label="Horizonte" className="flex gap-1 bg-slate-200 p-1 rounded-xl">
-  {anos.map((a,i)=><button key={a} onClick={()=>setAno(a)} aria-pressed={ano===a} className={"h-9 px-3.5 rounded-lg text-sm font-semibold "+(ano===a?"bg-white text-navy shadow-sm":"text-slate-600")}>{i===0?`Plano ${a}`:`${i===1?3:5} anos · ${a}`}</button>)}</div>;
+## Proposta de Valor
+A Braskim Química oferece produtos domissanitários de excelente qualidade com o melhor custo-benefício, promovendo a sensação de limpeza e bem-estar nos ambientes dos consumidores. A empresa busca ser referência e conquistar a confiança de seus clientes, colaboradores, comunidade e fornecedores através da qualidade de seus produtos, serviços e relacionamento.
 
-// ---------- Metas e indicadores ----------
-function MetaModal({meta,D,ano,usuarios,db,usuario,notify,onClose}){
-  const [m,setM]=useState(()=>({titulo:"",objetivoId:"",indicador:"",unidade:"",polaridade:"maior",acumulacao:"soma",base:"",metaAno:"",metasMes:Array(12).fill(""),responsavelEmail:"",responsavelNome:"",area:"",nivel:"empresa",paiId:"",faixas:{verde:"95",amarelo:"80"},...meta,
-    metasMes:Array.isArray(meta.metasMes)?MESES.map((_,i)=>meta.metasMes[i]==null?"":String(meta.metasMes[i]).replace(".",",")):Array(12).fill("")}));
-  const anual=ano===D.anoBase;
-  const objs=D.objetivos.filter(o=>Number(o.ano)===ano);
-  const pais=D.metas.filter(x=>Number(x.ano)===ano&&x.nivel!=="area"&&x.id!==m.id);
-  const distribuir=()=>{ const a=lerNum(m.metaAno); if(a==null) return notify("Informe a meta do ano antes."); const v=m.acumulacao==="soma"?a/12:a; setM({...m,metasMes:Array(12).fill(String(Math.round(v*100)/100).replace(".",","))}); };
-  const salvar=async()=>{ if(!m.titulo.trim()) return notify("Informe o nome da meta."); if(lerNum(m.metaAno)==null) return notify("Informe a meta do ano.");
-    if(m.nivel==="area"&&!m.area) return notify("Escolha a área da meta.");
-    const dados={titulo:m.titulo.trim(),objetivoId:m.objetivoId||"",indicador:m.indicador||"",unidade:m.unidade||"",polaridade:m.polaridade,acumulacao:m.acumulacao,base:lerNum(m.base),metaAno:lerNum(m.metaAno),
-      metasMes:anual?m.metasMes.map(lerNum):[],responsavelEmail:m.responsavelEmail||"",responsavelNome:m.responsavelNome||"",area:m.area||"",nivel:m.nivel,paiId:m.nivel==="area"?(m.paiId||""):"",
-      faixas:{verde:lerNum(m.faixas.verde)??95,amarelo:lerNum(m.faixas.amarelo)??80},ano,atualizadoEm:agoraISO(),atualizadoPor:usuario.email};
-    try{ if(m.id) await db.collection("pe_metas").doc(m.id).set(dados,{merge:true}); else await db.collection("pe_metas").add({...dados,criadoEm:agoraISO(),criadoPor:usuario.email}); notify("Meta salva ✓"); onClose(); }
-    catch(e){ notify("Não foi possível salvar: "+String(e.code||e.message).slice(0,60)); } };
-  const excluir=async()=>{ if(D.metas.some(x=>x.paiId===m.id)) return notify("Esta meta tem metas de área ligadas a ela: exclua ou mude-as antes."); if(!confirm(`Excluir a meta "${m.titulo}" e os resultados lançados?`)) return;
-    const b=db.batch(); D.resultados.filter(r=>r.metaId===m.id).forEach(r=>b.delete(db.collection("pe_resultados").doc(r.id))); b.delete(db.collection("pe_metas").doc(m.id)); await b.commit(); notify("Meta excluída"); onClose(); };
-  return <Modal largo titulo={m.id?"Editar meta":"Nova meta"} onClose={onClose} rodape={<>{m.id&&<span className="mr-auto"><Btn tipo="perigo" onClick={excluir}>Excluir</Btn></span>}<Btn tipo="sec" onClick={onClose}>Cancelar</Btn><Btn onClick={salvar}>Salvar meta</Btn></>}>
-    <div className="grid sm:grid-cols-2 gap-3">
-      <Campo rot="Meta *" className="sm:col-span-2"><input value={m.titulo} onChange={e=>setM({...m,titulo:e.target.value})} className={inp} autoFocus placeholder="Ex.: Faturamento do grupo"/></Campo>
-      <Campo rot="Nível"><select value={m.nivel} onChange={e=>setM({...m,nivel:e.target.value})} className={inp}><option value="empresa">Meta da empresa (grupo)</option><option value="area">Meta de área (desdobramento)</option></select></Campo>
-      {m.nivel==="area"?<Campo rot="Contribui para a meta da empresa"><select value={m.paiId||""} onChange={e=>setM({...m,paiId:e.target.value})} className={inp}><option value="">Meta própria da área</option>{pais.map(x=><option key={x.id} value={x.id}>{x.titulo}</option>)}</select></Campo>
-        :<Campo rot="Objetivo estratégico"><select value={m.objetivoId||""} onChange={e=>setM({...m,objetivoId:e.target.value})} className={inp}><option value="">Sem objetivo</option>{objs.map(o=><option key={o.id} value={o.id}>{o.titulo}</option>)}</select></Campo>}
-      {m.nivel==="area"&&<Campo rot="Objetivo estratégico"><select value={m.objetivoId||""} onChange={e=>setM({...m,objetivoId:e.target.value})} className={inp}><option value="">Sem objetivo</option>{objs.map(o=><option key={o.id} value={o.id}>{o.titulo}</option>)}</select></Campo>}
-      <Campo rot={m.nivel==="area"?"Área *":"Área responsável"}><select value={m.area||""} onChange={e=>setM({...m,area:e.target.value})} className={inp}><option value="">{m.nivel==="area"?"Escolha…":"Diretoria / várias áreas"}</option>{D.departamentos.map(a=><option key={a}>{a}</option>)}</select></Campo>
-      <Campo rot="Responsável pelo lançamento" dica="Quem lança o resultado do mês."><SelPessoa usuarios={usuarios} value={m.responsavelEmail} onChange={u=>setM({...m,responsavelEmail:u.email,responsavelNome:u.nome})}/></Campo>
-      <Campo rot="Indicador (como é medido)" className="sm:col-span-2"><input value={m.indicador||""} onChange={e=>setM({...m,indicador:e.target.value})} className={inp} placeholder="Ex.: soma do faturamento bruto das 3 empresas (NOMUS)"/></Campo>
-      <Campo rot="Unidade"><input value={m.unidade||""} onChange={e=>setM({...m,unidade:e.target.value})} className={inp} placeholder="Ex.: R$ mi, %, horas, unid."/></Campo>
-      <Campo rot="Quanto maior, melhor?"><select value={m.polaridade} onChange={e=>setM({...m,polaridade:e.target.value})} className={inp}><option value="maior">Sim, quanto maior melhor</option><option value="menor">Não, quanto menor melhor</option></select></Campo>
-      <Campo rot="Como acumula no ano" className="sm:col-span-2"><select value={m.acumulacao} onChange={e=>setM({...m,acumulacao:e.target.value})} className={inp}>{ACUM.map(([k,r])=><option key={k} value={k}>{r}</option>)}</select></Campo>
-      <Campo rot={`Base (${ano===D.anoBase?ano-1:"atual"})`}><input value={m.base??""} onChange={e=>setM({...m,base:e.target.value})} className={inp} inputMode="decimal"/></Campo>
-      <Campo rot={`Meta ${ano} *`}><input value={m.metaAno??""} onChange={e=>setM({...m,metaAno:e.target.value})} className={inp} inputMode="decimal"/></Campo>
-      <Campo rot="Farol verde a partir de (% da meta)"><input value={m.faixas.verde} onChange={e=>setM({...m,faixas:{...m.faixas,verde:e.target.value}})} className={inp} inputMode="decimal"/></Campo>
-      <Campo rot="Farol amarelo a partir de (% da meta)" dica="Abaixo disso, vermelho."><input value={m.faixas.amarelo} onChange={e=>setM({...m,faixas:{...m.faixas,amarelo:e.target.value}})} className={inp} inputMode="decimal"/></Campo>
-    </div>
-    {anual&&<div className="rounded-xl border border-slate-200 p-3">
-      <div className="flex items-center justify-between gap-2 mb-2"><span className="text-xs font-semibold text-slate-600">Meta mês a mês (opcional — em branco, o sistema distribui a meta do ano)</span><button onClick={distribuir} className="text-xs text-brand hover:underline">Distribuir igualmente</button></div>
-      <div className="grid grid-cols-4 sm:grid-cols-6 gap-2">{MESES.map((mes,i)=><label key={mes} className="text-[11px] text-slate-500 uppercase">{mes}<input value={m.metasMes[i]} onChange={e=>{ const n=[...m.metasMes]; n[i]=e.target.value; setM({...m,metasMes:n}); }} inputMode="decimal" className={inp+" h-9 mt-0.5 normal-case"}/></label>)}</div></div>}
-    {!anual&&<p className="text-xs text-slate-500">Metas de longo prazo ({ano}) têm só o valor final. O acompanhamento mensal é feito no plano {D.anoBase}.</p>}
-  </Modal>;
-}
-function TelaMetas({D,ano,anos,setAno,pode,usuarios,db,usuario,notify,calc,area,setArea}){
-  const [ed,setEd]=useState(null), [comArea,setComArea]=useState(false);
-  const anual=ano===D.anoBase;
-  const lst=D.metas.filter(m=>Number(m.ano)===ano&&(comArea||m.nivel!=="area")&&(!area||m.area===area)).map(m=>({m,c:calc(m)}))
-    .sort((a,b)=>(a.m.nivel==="area")-(b.m.nivel==="area")||String(a.m.titulo).localeCompare(String(b.m.titulo)));
-  const cont=k=>lst.filter(x=>x.c.farol===k).length;
-  const objNome=id=>(D.objetivos.find(o=>o.id===id)||{}).titulo||"";
-  return <div>
-    <Titulo t={`Metas e indicadores ${ano}`} sub={anual?"Base, meta do ano e acumulado com os resultados já lançados.":"Metas de longo prazo: base e valor a atingir no horizonte."}>
-      <Horizonte anos={anos} ano={ano} setAno={setAno}/>
-      <select aria-label="Área" value={area} onChange={e=>setArea(e.target.value)} className={inp+" w-auto"}><option value="">Todas as áreas</option>{D.departamentos.map(a=><option key={a}>{a}</option>)}</select>
-      {pode&&<Btn onClick={()=>setEd({})}>+ Nova meta</Btn>}</Titulo>
-    {anual&&<div className="grid grid-cols-2 md:grid-cols-4 gap-3 mb-4">{[["Metas",lst.length,"text-navy"],["No alvo",cont("v"),"text-green-700"],["Atenção",cont("a"),"text-amber-700"],["Abaixo",cont("r"),"text-red-700"]].map(([t,v,c])=>
-      <div key={t} className="bg-white border border-slate-200 rounded-2xl p-4"><div className="text-xs font-semibold uppercase text-slate-500">{t}</div><div className={"text-[28px] font-bold "+c}>{v}</div></div>)}</div>}
-    <section className="bg-white border border-slate-200 rounded-2xl overflow-x-auto">
-      <div className="px-4 py-3 flex items-center justify-between gap-3"><label className="flex items-center gap-2 text-sm text-slate-600"><input type="checkbox" checked={comArea} onChange={e=>setComArea(e.target.checked)} className="accent-brand w-4 h-4"/>Mostrar também as metas de área</label>
-        <span className="text-xs text-slate-500">Clique numa meta para {pode?"editar":"ver os detalhes"}</span></div>
-      <table className="w-full text-sm min-w-[980px]"><thead><tr className="bg-slate-50 text-left text-[11px] uppercase tracking-wide text-slate-500">
-        <th className="px-4 py-2.5">Meta / indicador</th><th className="px-3">Área · responsável</th><th className="px-3">Base</th><th className="px-3">Meta {ano}</th>{anual&&<><th className="px-3">Acumulado</th><th className="px-3">Atingido</th><th className="px-3">Farol</th><th className="px-3">Jan–Dez</th></>}</tr></thead>
-        <tbody>{lst.map(({m,c})=><tr key={m.id} onClick={()=>setEd(m)} className="border-t border-slate-100 cursor-pointer hover:bg-slate-50">
-          <td className="px-4 py-3"><div className="font-semibold">{m.nivel==="area"&&<span className="text-[10px] font-semibold uppercase mr-1.5 px-1.5 py-0.5 rounded bg-violet-50 text-violet-700">área</span>}{m.titulo}</div>
-            <div className="text-xs text-slate-500">{[m.unidade,m.polaridade==="menor"?"quanto menor melhor":"",objNome(m.objetivoId)].filter(Boolean).join(" · ")}</div></td>
-          <td className="px-3"><div>{m.area||"Diretoria"}</div><div className="text-xs text-slate-500">{nomeCurto(m.responsavelNome)||<span className="text-red-600">sem responsável</span>}</div></td>
-          <td className="px-3 text-slate-600 whitespace-nowrap">{fmtVal(m.base,m.unidade)}</td><td className="px-3 font-semibold whitespace-nowrap">{fmtVal(m.metaAno,m.unidade)}</td>
-          {anual&&<><td className="px-3 whitespace-nowrap">{fmtVal(c.real,m.unidade)}{c.ultimo&&<div className="text-[11px] text-slate-400">até {MESES[c.ultimo-1]}</div>}</td>
-            <td className={"px-3 font-bold "+(c.farol==="v"?"text-green-700":c.farol==="a"?"text-amber-700":c.farol==="r"?"text-red-700":"text-slate-400")}>{c.ating==null?"—":Math.round(c.ating)+"%"}</td>
-            <td className="px-3"><Farol f={c.farol}/></td>
-            <td className="px-3"><Mini c={c}/></td></>}</tr>)}
-          {!lst.length&&<tr><td colSpan="8"><Vazio>{pode?"Nenhuma meta neste horizonte. Use \"+ Nova meta\".":"Nenhuma meta cadastrada neste horizonte."}</Vazio></td></tr>}</tbody></table></section>
-    {anual&&<p className="mt-3 text-xs text-slate-500">Atingido = acumulado ÷ meta dos meses já lançados. Farol padrão: verde a partir de 95%, amarelo a partir de 80%, vermelho abaixo (ajustável em cada meta).</p>}
-    {ed&&(pode?<MetaModal meta={ed} {...{D,ano,usuarios,db,usuario,notify}} onClose={()=>setEd(null)}/>:<MetaDetalhe m={ed} c={calc(ed)} onClose={()=>setEd(null)}/>)}
-  </div>;
-}
-const Mini=({c})=>{ const mx=Math.max(1,...c.meses.filter(v=>v!=null).map(Math.abs),...c.mm.filter(v=>v!=null).map(Math.abs));
-  return <div className="flex items-end gap-0.5 h-8" aria-label="Resultados mês a mês">{c.meses.map((v,i)=><span key={i} title={`${MESES[i]}: ${v==null?"sem lançamento":fmtNum(v)}`} className="w-1.5 rounded-sm" style={{height:v==null?2:Math.max(3,Math.abs(v)/mx*30),background:v==null?"#e2e8f0":FAROL[c.farolMes(i)][2]}}/>)}</div>; };
-const MetaDetalhe=({m,c,onClose})=><Modal titulo={m.titulo} onClose={onClose} rodape={<Btn tipo="sec" onClick={onClose}>Fechar</Btn>}>
-  <p className="text-sm text-slate-600">{m.indicador||"Sem descrição do indicador."}</p>
-  <div className="grid grid-cols-2 gap-2 text-sm"><div>Base: <b>{fmtVal(m.base,m.unidade)}</b></div><div>Meta: <b>{fmtVal(m.metaAno,m.unidade)}</b></div><div>Acumulado: <b>{fmtVal(c.real,m.unidade)}</b></div><div>Atingido: <b>{c.ating==null?"—":Math.round(c.ating)+"%"}</b></div></div>
-  <table className="w-full text-sm"><thead><tr className="text-left text-[11px] uppercase text-slate-500"><th className="py-1">Mês</th><th>Meta</th><th>Resultado</th></tr></thead>
-    <tbody>{MESES.map((mes,i)=><tr key={mes} className="border-t border-slate-100"><td className="py-1 uppercase text-xs">{mes}</td><td>{fmtVal(c.mm[i],m.unidade)}</td><td>{c.meses[i]==null?"—":<span className={c.farolMes(i)==="r"?"text-red-700 font-semibold":""}>{fmtVal(c.meses[i],m.unidade)}</span>}</td></tr>)}</tbody></table></Modal>;
+## Produtos e Serviços
+- **Linha Aplik**: Produtos para cuidado doméstico, incluindo o Gel Sanitário Aplik com aplicador individual, limpador perfumado e multiuso cremoso.
+- **Marca Própria**: Desenvolvimento e produção de produtos domissanitários para grandes marcas do mercado, utilizando a expertise e infraestrutura da Braskim Química para economizar tempo e recursos no processo de produção e distribuição de seus parceiros.
 
-// ---------- Desdobramento ----------
-function TelaDesdobramento({D,ano,anos,setAno,pode,usuarios,db,usuario,notify,calc}){
-  const empresa=D.metas.filter(m=>Number(m.ano)===ano&&m.nivel!=="area").sort((a,b)=>String(a.titulo).localeCompare(String(b.titulo)));
-  const [sel,setSel]=useState(""), [nova,setNova]=useState(null);
-  const raiz=empresa.find(m=>m.id===sel)||empresa[0];
-  const filhos=raiz?D.metas.filter(m=>m.paiId===raiz.id):[];
-  const metasAno=D.metas.filter(m=>Number(m.ano)===ano);
-  const areasSem=D.departamentos.filter(a=>!metasAno.some(m=>m.area===a));
-  const semDesd=empresa.filter(m=>!D.metas.some(x=>x.paiId===m.id));
-  const semResp=metasAno.filter(m=>!m.responsavelEmail);
-  const cr=raiz?calc(raiz):null;
-  return <div>
-    <Titulo t="Desdobramento" sub="Como cada meta da empresa desce para as áreas.">
-      <Horizonte anos={anos} ano={ano} setAno={setAno}/>
-      {empresa.length>0&&<select aria-label="Meta da empresa" value={raiz?raiz.id:""} onChange={e=>setSel(e.target.value)} className={inp+" w-auto max-w-xs"}>{empresa.map(m=><option key={m.id} value={m.id}>{m.titulo}</option>)}</select>}</Titulo>
-    {!raiz?<Card><Vazio>Cadastre as metas da empresa em "Metas e indicadores" para desdobrá-las.</Vazio></Card>:<>
-    <div className="flex flex-col items-center">
-      <div className="w-full max-w-xl rounded-2xl bg-navy text-white p-5 text-center">
-        <div className="text-xs font-bold uppercase tracking-wider text-indigo-300">Meta da empresa{(D.objetivos.find(o=>o.id===raiz.objetivoId)||{}).titulo?` · ${D.objetivos.find(o=>o.id===raiz.objetivoId).titulo}`:""}</div>
-        <div className="mt-1.5 text-xl font-bold">{raiz.titulo}: {fmtVal(raiz.metaAno,raiz.unidade)}</div>
-        <div className="mt-1 text-sm text-slate-300">Base: {fmtVal(raiz.base,raiz.unidade)}{cr&&cr.ating!=null?` · atingido ${Math.round(cr.ating)}%`:""}</div></div>
-      <div className="w-0.5 h-7 bg-slate-300"/>
-      <div className="w-full flex flex-wrap gap-3">{filhos.map(m=>{ const c=calc(m); return <div key={m.id} className="flex-[1_1_220px] bg-white border border-slate-200 rounded-2xl p-4" style={{borderTop:`4px solid ${FAROL[c.farol][2]}`}}>
-          <div className="text-xs font-bold uppercase text-slate-500">{m.area}</div><div className="mt-1 text-sm font-semibold leading-snug">{m.titulo}</div>
-          <div className="mt-1 text-xs text-slate-500">Meta: {fmtVal(m.metaAno,m.unidade)}</div>
-          <div className="mt-2.5 flex items-center justify-between gap-2"><span className="text-xs text-slate-600">{nomeCurto(m.responsavelNome)||"sem responsável"}</span><Farol f={c.farol}/></div></div>; })}
-        {pode&&<button onClick={()=>setNova({nivel:"area",paiId:raiz.id,objetivoId:raiz.objetivoId||"",unidade:"",polaridade:"maior",acumulacao:"soma"})} className="flex-[1_1_220px] min-h-[120px] rounded-2xl border-2 border-dashed border-slate-300 text-sm font-semibold text-brand hover:bg-white">+ Meta de área para esta meta</button>}
-        {!filhos.length&&!pode&&<Card className="w-full"><Vazio>Esta meta ainda não foi desdobrada para as áreas.</Vazio></Card>}</div></div>
-    </>}
-    {(areasSem.length>0||semDesd.length>0||semResp.length>0)&&<section className="mt-5 rounded-2xl border border-amber-200 bg-amber-50 p-5">
-      <h2 className="text-sm font-bold text-amber-900 mb-1.5">Pontos de atenção · {ano}</h2>
-      <ul className="list-disc pl-5 text-sm leading-7 text-amber-900">
-        {areasSem.length>0&&<li>Áreas sem nenhuma meta: {areasSem.join(", ")}.</li>}
-        {semDesd.length>0&&<li>Metas da empresa ainda sem desdobramento: {semDesd.map(m=>m.titulo).join(", ")}.</li>}
-        {semResp.length>0&&<li>{semResp.length} meta(s) sem responsável pelo lançamento.</li>}</ul></section>}
-    {nova&&<MetaModal meta={nova} {...{D,ano,usuarios,db,usuario,notify}} onClose={()=>setNova(null)}/>}
-  </div>;
-}
+## Público-Alvo e Segmentos
+- **Consumidores Finais**: Indivíduos que buscam produtos domissanitários de qualidade para o cuidado e bem-estar de seus lares.
+- **Empresas (B2B)**: Grandes marcas do mercado que desejam desenvolver e comercializar produtos com sua própria marca, aproveitando a capacidade de produção e distribuição da Braskim Química.
 
-// ---------- Planos de ação e projetos ----------
-function ProjetoModal({p0,D,db,usuario,notify,onClose}){
-  const [p,setP]=useState({nome:"",area:"",orcamento:"",status:"and",etapas:[],descricao:"",...p0});
-  const [nova,setNova]=useState("");
-  const salvar=async()=>{ if(!p.nome.trim()) return notify("Informe o nome do projeto."); const dados={nome:p.nome.trim(),area:p.area||"",orcamento:p.orcamento||"",status:p.status,etapas:p.etapas,descricao:p.descricao||"",ano:p.ano||D.anoBase,atualizadoEm:agoraISO()};
-    if(p.id) await db.collection("pe_projetos").doc(p.id).set(dados,{merge:true}); else await db.collection("pe_projetos").add({...dados,criadoEm:agoraISO(),criadoPor:usuario.email}); notify("Projeto salvo ✓"); onClose(); };
-  const excluir=async()=>{ if(!confirm(`Excluir o projeto "${p.nome}"?`)) return; await db.collection("pe_projetos").doc(p.id).delete(); onClose(); };
-  return <Modal titulo={p.id?"Editar projeto":"Novo projeto estratégico"} onClose={onClose} rodape={<>{p.id&&<span className="mr-auto"><Btn tipo="perigo" onClick={excluir}>Excluir</Btn></span>}<Btn tipo="sec" onClick={onClose}>Cancelar</Btn><Btn onClick={salvar}>Salvar</Btn></>}>
-    <Campo rot="Projeto *"><input value={p.nome} onChange={e=>setP({...p,nome:e.target.value})} className={inp} autoFocus/></Campo>
-    <div className="grid grid-cols-2 gap-3"><Campo rot="Área"><select value={p.area} onChange={e=>setP({...p,area:e.target.value})} className={inp}><option value="">Diretoria</option>{D.departamentos.map(a=><option key={a}>{a}</option>)}</select></Campo>
-      <Campo rot="Orçamento previsto"><input value={p.orcamento} onChange={e=>setP({...p,orcamento:e.target.value})} className={inp} placeholder="Ex.: R$ 40 mil"/></Campo></div>
-    <Campo rot="Status"><select value={p.status} onChange={e=>setP({...p,status:e.target.value})} className={inp}>{Object.entries(ST_ACAO).map(([k,[r]])=><option key={k} value={k}>{r}</option>)}</select></Campo>
-    <Campo rot="Descrição"><textarea rows={2} value={p.descricao} onChange={e=>setP({...p,descricao:e.target.value})} className={inp+" h-auto py-2"}/></Campo>
-    <div><span className="block text-xs font-semibold text-slate-600 mb-1">Etapas (marque as concluídas)</span>
-      {p.etapas.map((e,i)=><div key={i} className="flex items-center gap-2 py-1"><input type="checkbox" checked={!!e.feita} onChange={x=>{ const n=[...p.etapas]; n[i]={...e,feita:x.target.checked}; setP({...p,etapas:n}); }} className="accent-brand w-4 h-4" aria-label={`Etapa ${e.nome} concluída`}/>
-        <span className={"flex-1 text-sm "+(e.feita?"line-through text-slate-400":"")}>{e.nome}</span><button onClick={()=>setP({...p,etapas:p.etapas.filter((_,j)=>j!==i)})} aria-label="Remover etapa" className="text-slate-400 hover:text-red-600"><IcLixo/></button></div>)}
-      <form onSubmit={e=>{ e.preventDefault(); if(!nova.trim()) return; setP({...p,etapas:[...p.etapas,{nome:nova.trim(),feita:false}]}); setNova(""); }} className="flex gap-2 mt-1"><input value={nova} onChange={e=>setNova(e.target.value)} placeholder="Nova etapa…" className={inp}/><Btn tipo="sec" type="submit">Adicionar</Btn></form></div>
-  </Modal>;
-}
-function TelaAcoes({D,pode,usuarios,db,usuario,notify}){
-  const [fMeta,setFMeta]=useState(""), [sel,setSel]=useState(null), [proj,setProj]=useState(null);
-  const H=hojeISO(); const metaNome=id=>(D.metas.find(m=>m.id===id)||{}).titulo||"";
-  const atrasada=a=>a.status!=="con"&&a.status!=="can"&&a.quando&&a.quando<H;
-  const acoes=D.acoes.filter(a=>!fMeta||a.metaId===fMeta).sort((a,b)=>(atrasada(b)-atrasada(a))||String(a.quando||"9").localeCompare(String(b.quando||"9")));
-  const projs=D.projetos.filter(p=>Number(p.ano||D.anoBase)===D.anoBase);
-  const podeEditar=a=>pode||(a&&a.quemEmail===usuario.email);
-  const metasAno=D.metas.filter(m=>Number(m.ano)===D.anoBase);
-  return <div>
-    <Titulo t="Planos de ação e projetos" sub="Como chegar às metas: projetos estratégicos e ações no formato 5W2H.">
-      <select aria-label="Filtrar por meta" value={fMeta} onChange={e=>setFMeta(e.target.value)} className={inp+" w-auto max-w-xs"}><option value="">Todas as metas</option>{metasAno.map(m=><option key={m.id} value={m.id}>{m.titulo}</option>)}</select>
-      <Btn onClick={()=>setSel({oque:"",porque:"",quemEmail:usuario.email,quemNome:(usuarios.find(u=>u.email===usuario.email)||{}).nome||usuario.displayName||"",quando:"",onde:"",como:"",quanto:"",status:"nao",progresso:0,metaId:fMeta||"",projetoId:""})}>+ Nova ação</Btn></Titulo>
-    <div className="flex items-center justify-between mb-2"><h2 className="text-base font-bold">Projetos estratégicos {D.anoBase}</h2>{pode&&<button onClick={()=>setProj({})} className="text-sm text-brand font-semibold hover:underline">+ Projeto</button>}</div>
-    <div className="flex flex-wrap gap-3 mb-6">{projs.map(p=>{ const t=(p.etapas||[]).length, f=(p.etapas||[]).filter(e=>e.feita).length;
-        return <button key={p.id} onClick={()=>pode&&setProj(p)} className={"text-left flex-[1_1_260px] bg-white border border-slate-200 rounded-2xl p-4 "+(pode?"hover:border-brand/40":"cursor-default")}>
-          <div className="flex justify-between gap-2 items-start"><span className="font-bold leading-snug">{p.nome}</span><Chip cls={ST_ACAO[p.status||"nao"][1]}>{ST_ACAO[p.status||"nao"][0]}</Chip></div>
-          <div className="mt-1 text-xs text-slate-500">{p.area||"Diretoria"}{p.orcamento?` · orçamento ${p.orcamento}`:""}</div>
-          {t>0&&<><div className="mt-3 flex gap-1">{p.etapas.map((e,i)=><span key={i} className={"flex-1 h-1.5 rounded-full "+(e.feita?"bg-brand":"bg-slate-200")}/>)}</div><div className="mt-1.5 text-xs text-slate-500">{f} de {t} etapa(s) concluída(s)</div></>}</button>; })}
-      {!projs.length&&<div className="flex-1 rounded-2xl border border-dashed border-slate-300 p-4 text-sm text-slate-400">Nenhum projeto estratégico cadastrado.</div>}</div>
-    <section className="bg-white border border-slate-200 rounded-2xl overflow-x-auto">
-      <div className="px-4 py-3 flex items-center justify-between"><h2 className="text-base font-bold">Ações</h2><span className="text-xs text-slate-500">{acoes.length} ação(ões){acoes.filter(atrasada).length?` · ${acoes.filter(atrasada).length} atrasada(s)`:""}</span></div>
-      <table className="w-full text-sm min-w-[900px]"><thead><tr className="bg-slate-50 text-left text-[11px] uppercase tracking-wide text-slate-500"><th className="px-4 py-2.5">Ação (o quê)</th><th className="px-3">Meta</th><th className="px-3">Quem</th><th className="px-3">Quando</th><th className="px-3">Status</th><th className="px-3">Progresso</th><th className="px-3">Quanto</th></tr></thead>
-        <tbody>{acoes.map(a=><tr key={a.id} onClick={()=>setSel(a)} className="border-t border-slate-100 cursor-pointer hover:bg-slate-50">
-          <td className="px-4 py-3 font-semibold">{a.oque}{a.origem==="reuniao"&&<span className="ml-1.5 text-[10px] px-1.5 py-0.5 rounded bg-indigo-50 text-brand font-semibold">reunião</span>}</td><td className="px-3 text-slate-600">{metaNome(a.metaId)||"—"}</td>
-          <td className="px-3 whitespace-nowrap">{nomeCurto(a.quemNome)||"—"}</td><td className={"px-3 whitespace-nowrap "+(atrasada(a)?"text-red-700 font-bold":"")}>{brData(a.quando)}</td>
-          <td className="px-3">{atrasada(a)?<Chip cls="bg-red-100 text-red-800">Atrasada</Chip>:<Chip cls={ST_ACAO[a.status||"nao"][1]}>{ST_ACAO[a.status||"nao"][0]}</Chip>}</td>
-          <td className="px-3 w-28"><Barra p={a.progresso} f="v"/><div className="text-[11px] text-slate-500 mt-0.5">{a.progresso||0}%</div></td><td className="px-3 text-slate-600 whitespace-nowrap">{a.quanto||"—"}</td></tr>)}
-          {!acoes.length&&<tr><td colSpan="7"><Vazio>Nenhuma ação cadastrada.</Vazio></td></tr>}</tbody></table></section>
-    {sel&&<AcaoModal a0={sel} editar={!sel.id||podeEditar(sel)} {...{D,usuarios,db,usuario,notify,metasAno}} onClose={()=>setSel(null)}/>}
-    {proj&&<ProjetoModal p0={proj} {...{D,db,usuario,notify}} onClose={()=>setProj(null)}/>}
-  </div>;
-}
-function AcaoModal({a0,editar,D,usuarios,db,usuario,notify,metasAno,onClose}){
-  const [a,setA]=useState({...a0});
-  const salvar=async()=>{ if(!String(a.oque||"").trim()) return notify("Descreva a ação (o quê)."); if(!a.quemEmail) return notify("Escolha quem é o responsável.");
-    const dados={oque:a.oque.trim(),porque:a.porque||"",quemEmail:a.quemEmail,quemNome:a.quemNome||"",quando:a.quando||"",onde:a.onde||"",como:a.como||"",quanto:a.quanto||"",status:a.status||"nao",progresso:Number(a.progresso)||0,metaId:a.metaId||"",projetoId:a.projetoId||"",atualizadoEm:agoraISO(),atualizadoPor:usuario.email};
-    if(dados.status==="con") dados.progresso=100;
-    try{ if(a.id) await db.collection("pe_acoes").doc(a.id).set(dados,{merge:true}); else await db.collection("pe_acoes").add({...dados,criadoEm:agoraISO(),criadoPor:usuario.email}); notify("Ação salva ✓"); onClose(); }
-    catch(e){ notify("Não foi possível salvar: "+String(e.code||e.message).slice(0,60)); } };
-  const excluir=async()=>{ if(!confirm("Excluir esta ação?")) return; await db.collection("pe_acoes").doc(a.id).delete(); onClose(); };
-  const f=(k,rot,tipo,ph)=><Campo rot={rot}>{tipo==="area"?<textarea rows={2} disabled={!editar} value={a[k]||""} onChange={e=>setA({...a,[k]:e.target.value})} className={inp+" h-auto py-2"} placeholder={ph}/>
-    :<input type={tipo||"text"} disabled={!editar} value={a[k]||""} onChange={e=>setA({...a,[k]:e.target.value})} className={inp} placeholder={ph}/>}</Campo>;
-  return <Modal largo titulo={a.id?"Ação":"Nova ação"} onClose={onClose} rodape={<>{a.id&&editar&&<span className="mr-auto"><Btn tipo="perigo" onClick={excluir}>Excluir</Btn></span>}<Btn tipo="sec" onClick={onClose}>{editar?"Cancelar":"Fechar"}</Btn>{editar&&<Btn onClick={salvar}>Salvar</Btn>}</>}>
-    <div className="grid sm:grid-cols-2 gap-3">
-      <div className="sm:col-span-2">{f("oque","O quê *","area","O que será feito")}</div>
-      <div className="sm:col-span-2">{f("porque","Por quê","area","Qual resultado esta ação busca")}</div>
-      <Campo rot="Quem *">{editar?<SelPessoa usuarios={usuarios} value={a.quemEmail} onChange={u=>setA({...a,quemEmail:u.email,quemNome:u.nome})}/>:<input disabled value={a.quemNome||""} className={inp}/>}</Campo>
-      {f("quando","Quando (prazo)","date")}
-      {f("onde","Onde",null,"Local, área ou processo")}
-      {f("quanto","Quanto custa",null,"Ex.: R$ 12 mil ou sem custo")}
-      <div className="sm:col-span-2">{f("como","Como","area","Passos principais")}</div>
-      <Campo rot="Meta ligada"><select disabled={!editar} value={a.metaId||""} onChange={e=>setA({...a,metaId:e.target.value})} className={inp}><option value="">Sem meta</option>{metasAno.map(m=><option key={m.id} value={m.id}>{m.titulo}</option>)}</select></Campo>
-      <Campo rot="Projeto estratégico"><select disabled={!editar} value={a.projetoId||""} onChange={e=>setA({...a,projetoId:e.target.value})} className={inp}><option value="">Nenhum</option>{D.projetos.map(p=><option key={p.id} value={p.id}>{p.nome}</option>)}</select></Campo>
-      <Campo rot="Status"><select disabled={!editar} value={a.status||"nao"} onChange={e=>setA({...a,status:e.target.value})} className={inp}>{Object.entries(ST_ACAO).map(([k,[r]])=><option key={k} value={k}>{r}</option>)}</select></Campo>
-      <Campo rot={`Progresso: ${a.progresso||0}%`}><input type="range" min="0" max="100" step="5" disabled={!editar} value={a.progresso||0} onChange={e=>setA({...a,progresso:Number(e.target.value)})} className="w-full accent-brand"/></Campo>
-    </div>
-    {a.origem==="reuniao"&&<p className="text-xs text-slate-500">Criada como encaminhamento de uma reunião de resultados.</p>}
-  </Modal>;
-}
+## Diferenciais Competitivos
+- **Produto Exclusivo e Inovador**: Lançamento do Gel Sanitário Aplik com aplicador individual.
+- **Indústria 100% Nacional**: Reforça o compromisso com o mercado brasileiro.
+- **Expertise e Infraestrutura para Marca Própria**: Oferece a grandes marcas a oportunidade de economizar tempo e recursos no processo de produção e distribuição de seus produtos de marca própria.
+- **Crescimento Constante**: A linha Aplik está à venda em todo o Brasil, e a empresa busca fortalecer seu negócio através do desenvolvimento de parcerias para marcas próprias.
 
-// ---------- Lançamento mensal ----------
-function TelaLancamento({D,pode,db,usuario,notify,calc}){
-  const ini=Math.max(1,mesAtualIdx()); // por padrão, o mês anterior (em janeiro, janeiro)
-  const [mes,setMes]=useState(ini), [todas,setTodas]=useState(false), [val,setVal]=useState({}), [salvando,setSalvando]=useState(false);
-  const minhas=D.metas.filter(m=>Number(m.ano)===D.anoBase&&(todas&&pode?true:m.responsavelEmail===usuario.email)).sort((a,b)=>String(a.titulo).localeCompare(String(b.titulo)));
-  const doc=m=>D.resultados.find(r=>r.metaId===m.id&&r.mes===mes);
-  const v=m=>val[m.id]||{valor:doc(m)?String(doc(m).valor).replace(".",","):"",analise:doc(m)?doc(m).analise||"":""};
-  const farolPrev=m=>{ const c=calc({...m}); const n=lerNum(v(m).valor); if(n==null) return "s"; const a=c.mm[mes-1]; if(a==null) return "s"; const pol=m.polaridade==="menor";
-    const at=pol?(n===0?100:a/n*100):(a===0?100:n/a*100); const fv=lerNum((m.faixas||{}).verde)??95, fa=lerNum((m.faixas||{}).amarelo)??80; return at>=fv?"v":at>=fa?"a":"r"; };
-  const alterado=minhas.filter(m=>val[m.id]);
-  const salvar=async()=>{ for(const m of alterado){ const x=val[m.id]; if(lerNum(x.valor)==null&&x.valor.trim()) return notify(`Valor inválido em "${m.titulo}".`); if(farolPrev(m)==="r"&&!x.analise.trim()) return notify(`"${m.titulo}" ficou vermelho: escreva a análise (causa e ação).`); }
-    setSalvando(true); try{ const b=db.batch(); alterado.forEach(m=>{ const x=val[m.id]; const ref=db.collection("pe_resultados").doc(`${m.id}_${D.anoBase}-${String(mes).padStart(2,"0")}`);
-        if(!x.valor.trim()) b.delete(ref); else b.set(ref,{metaId:m.id,ano:D.anoBase,mes,valor:lerNum(x.valor),analise:x.analise.trim(),lancadoPor:usuario.email,lancadoEm:agoraISO()}); });
-      await b.commit(); setVal({}); notify(`${alterado.length} lançamento(s) salvo(s) ✓`); }
-    catch(e){ notify("Não foi possível salvar: "+String(e.code||e.message).slice(0,60)); } setSalvando(false); };
-  return <div>
-    <Titulo t={`Lançamento mensal · ${MESES[mes-1]}/${D.anoBase}`} sub={`Indicadores ${todas&&pode?"de todas as metas":"sob sua responsabilidade"}. Prazo sugerido: dia ${D.geral.prazoLancamento||5} do mês seguinte.`}>
-      <select aria-label="Mês" value={mes} onChange={e=>{ setMes(Number(e.target.value)); setVal({}); }} className={inp+" w-auto"}>{MESES.map((x,i)=><option key={x} value={i+1}>{x.toUpperCase()}/{D.anoBase}</option>)}</select>
-      {pode&&<label className="flex items-center gap-2 text-sm text-slate-600"><input type="checkbox" checked={todas} onChange={e=>setTodas(e.target.checked)} className="accent-brand w-4 h-4"/>Todas as metas</label>}
-      <Btn disabled={!alterado.length||salvando} onClick={salvar}>{salvando?"Salvando…":`Salvar lançamentos${alterado.length?` (${alterado.length})`:""}`}</Btn></Titulo>
-    <div className="space-y-3">{minhas.map(m=>{ const x=v(m), fp=farolPrev(m), mm=metasDoMes(m)[mes-1], d=doc(m);
-      return <section key={m.id} className="bg-white border border-slate-200 rounded-2xl p-5">
-        <div className="flex flex-wrap justify-between gap-3 items-start"><div><div className="text-base font-bold">{m.titulo}</div><div className="text-sm text-slate-600">{[m.unidade,m.area||"Diretoria"].filter(Boolean).join(" · ")} · meta do mês: <b>{fmtVal(mm,m.unidade)}</b>{m.polaridade==="menor"?" (quanto menor melhor)":""}</div></div>
-          {fp==="r"?<Farol f="r" txt="Abaixo: análise obrigatória"/>:x.valor?<Farol f={fp}/>:<Farol f="s" txt="Aguardando lançamento"/>}</div>
-        <div className="mt-3 grid sm:grid-cols-[200px_1fr] gap-3">
-          <Campo rot={`Resultado de ${MESES[mes-1]}`}><input value={x.valor} inputMode="decimal" onChange={e=>setVal({...val,[m.id]:{...x,valor:e.target.value}})} className={inp+" h-11 text-base"} placeholder="Digite o resultado"/></Campo>
-          <Campo rot="Análise do resultado (causa e ação)"><textarea rows={2} value={x.analise} onChange={e=>setVal({...val,[m.id]:{...x,analise:e.target.value}})} className={inp+" h-auto py-2"} placeholder="Obrigatória quando o farol fica vermelho"/></Campo></div>
-        {d&&<p className="mt-2 text-xs text-slate-400">Lançado por {d.lancadoPor} em {new Date(d.lancadoEm).toLocaleString("pt-BR")}</p>}</section>; })}
-      {!minhas.length&&<Card><Vazio>{pode?"Nenhuma meta com você como responsável. Marque \"Todas as metas\" para lançar as de outras pessoas.":"Nenhuma meta está com você como responsável pelo lançamento."}</Vazio></Card>}</div>
-  </div>;
-}
+## Números-Chave
+- **Número de Funcionários**: Informação não disponível no site.
+- **Clientes Atendidos**: Atende grandes marcas do mercado com serviços de marca própria.
+- **Anos no Mercado**: Informação não disponível no site.
+- **Certificações**: Informação não disponível no site.
 
-// ---------- Reuniões de resultados ----------
-function TelaReunioes({D,pode,usuarios,db,usuario,notify,calc}){
-  const lst=[...D.reunioes].sort((a,b)=>String(b.data||"").localeCompare(String(a.data||"")));
-  const [selId,setSelId]=useState(""), [nova,setNova]=useState(null);
-  const r=lst.find(x=>x.id===selId)||lst[0];
-  return <div>
-    <Titulo t="Reuniões de resultados" sub="Mensal por área e trimestral com a diretoria. A pauta sai pronta dos indicadores e das ações.">{pode&&<Btn onClick={()=>setNova({titulo:"",tipo:"area",area:"",data:hojeISO(),participantes:""})}>+ Nova reunião</Btn>}</Titulo>
-    <div className="flex flex-col lg:flex-row gap-4 items-start">
-      <nav aria-label="Reuniões" className="w-full lg:w-72 shrink-0 bg-white border border-slate-200 rounded-2xl p-2 space-y-1">{lst.map(x=><button key={x.id} onClick={()=>setSelId(x.id)} className={"w-full text-left px-3.5 py-2.5 rounded-xl "+(r&&r.id===x.id?"bg-indigo-50 ring-1 ring-indigo-200":"hover:bg-slate-50")}>
-          <div className="text-sm font-semibold">{x.titulo}</div><div className="text-xs text-slate-500">{brData(x.data)} · {x.status==="concluida"?"Concluída":"Agendada"}</div></button>)}
-        {!lst.length&&<Vazio>Nenhuma reunião.</Vazio>}</nav>
-      <div className="flex-1 min-w-0 w-full">{r?<ReuniaoDetalhe key={r.id} r={r} {...{D,pode,usuarios,db,usuario,notify,calc}}/>:<Card><Vazio>Crie a primeira reunião de resultados.</Vazio></Card>}</div></div>
-    {nova&&<Modal titulo="Nova reunião" onClose={()=>setNova(null)} rodape={<><Btn tipo="sec" onClick={()=>setNova(null)}>Cancelar</Btn><Btn onClick={async()=>{ if(!nova.titulo.trim()) return notify("Dê um título para a reunião.");
-        const ref=await db.collection("pe_reunioes").add({...nova,titulo:nova.titulo.trim(),status:"agendada",decisoes:"",encaminhamentos:[],criadoEm:agoraISO(),criadoPor:usuario.email}); setSelId(ref.id); setNova(null); }}>Criar</Btn></>}>
-      <Campo rot="Título *"><input value={nova.titulo} onChange={e=>setNova({...nova,titulo:e.target.value})} className={inp} autoFocus placeholder="Ex.: Resultados · Operações · novembro"/></Campo>
-      <div className="grid grid-cols-2 gap-3"><Campo rot="Tipo"><select value={nova.tipo} onChange={e=>setNova({...nova,tipo:e.target.value})} className={inp}><option value="area">Mensal da área</option><option value="diretoria">Diretoria (trimestral)</option></select></Campo>
-        <Campo rot="Data"><input type="date" value={nova.data} onChange={e=>setNova({...nova,data:e.target.value})} className={inp}/></Campo></div>
-      {nova.tipo==="area"&&<Campo rot="Área" dica="A pauta traz as metas e ações desta área."><select value={nova.area} onChange={e=>setNova({...nova,area:e.target.value})} className={inp}><option value="">Escolha…</option>{D.departamentos.map(a=><option key={a}>{a}</option>)}</select></Campo>}
-      <Campo rot="Participantes"><input value={nova.participantes} onChange={e=>setNova({...nova,participantes:e.target.value})} className={inp} placeholder="Nomes separados por vírgula"/></Campo></Modal>}
-  </div>;
-}
-function ReuniaoDetalhe({r,D,pode,usuarios,db,usuario,notify,calc}){
-  const [dec,setDec]=useState(r.decisoes||""), [enc,setEnc]=useState(r.encaminhamentos||[]), [novo,setNovo]=useState({oque:"",quemEmail:"",quemNome:"",prazo:""});
-  const concl=r.status==="concluida"; const H=hojeISO();
-  const daArea=m=>r.tipo==="diretoria"||!r.area||m.area===r.area;
-  // pauta automática: metas fora da meta no último mês lançado e ações atrasadas
-  const pauta=concl&&r.pauta?r.pauta:[
-    ...D.metas.filter(m=>Number(m.ano)===D.anoBase&&daArea(m)).map(m=>{ const c=calc(m); if(!c.ultimo) return null; const f=c.farolMes(c.ultimo-1); if(f==="v") return null;
-      const res=D.resultados.find(x=>x.metaId===m.id&&x.mes===c.ultimo); return {cor:f,t:`${m.titulo}: ${fmtVal(c.meses[c.ultimo-1],m.unidade)} em ${MESES[c.ultimo-1]} (meta ${fmtVal(c.mm[c.ultimo-1],m.unidade)})`,d:res&&res.analise?`Análise: ${res.analise}`:"Sem análise registrada"}; }).filter(Boolean),
-    ...D.acoes.filter(a=>a.status!=="con"&&a.status!=="can"&&a.quando&&a.quando<H&&(r.tipo==="diretoria"||!r.area||((D.metas.find(m=>m.id===a.metaId)||{}).area===r.area))).map(a=>({cor:"r",t:`Ação atrasada: ${a.oque}`,d:`Prazo ${brData(a.quando)} · ${a.quemNome||"sem responsável"}`}))];
-  const salvar=async extra=>{ await db.collection("pe_reunioes").doc(r.id).set({decisoes:dec,encaminhamentos:enc,atualizadoEm:agoraISO(),...(extra||{})},{merge:true}); };
-  const concluir=async()=>{ if(!confirm("Concluir a reunião? Os encaminhamentos viram ações em Planos de ação e a ata fica registrada.")) return;
-    const b=db.batch(); const encOk=enc.map(e=>{ if(e.acaoId) return e; const ref=db.collection("pe_acoes").doc(); b.set(ref,{oque:e.oque,porque:`Encaminhamento da reunião "${r.titulo}"`,quemEmail:e.quemEmail,quemNome:e.quemNome,quando:e.prazo||"",onde:"",como:"",quanto:"",status:"nao",progresso:0,metaId:"",projetoId:"",origem:"reuniao",reuniaoId:r.id,criadoEm:agoraISO(),criadoPor:usuario.email}); return {...e,acaoId:ref.id}; });
-    b.set(db.collection("pe_reunioes").doc(r.id),{decisoes:dec,encaminhamentos:encOk,status:"concluida",pauta,concluidaEm:agoraISO(),concluidaPor:usuario.email},{merge:true});
-    await b.commit(); setEnc(encOk); notify("Reunião concluída ✓ Encaminhamentos enviados para Planos de ação."); };
-  const excluir=async()=>{ if(!confirm(`Excluir a reunião "${r.titulo}"?`)) return; await db.collection("pe_reunioes").doc(r.id).delete(); };
-  const ed=pode&&!concl;
+## Posicionamento de Mercado
+Mid-market, focada em "excelente qualidade e com o melhor custo X benefício", além de oferecer a produção para marcas próprias de grandes empresas.
+
+## Concorrentes Mencionados
+Informação não disponível no site.`,
+    perfilData:"2026-03-23",
+    produtos:[{nome:"Gel Sanitário Aplik",tipo:"Domissanitários"},{nome:"Limpador Perfumado Aplik",tipo:"Domissanitários"},{nome:"Multiuso Cremoso Aplik",tipo:"Domissanitários"},{nome:"Desenvolvimento e produção de produtos de marca própria",tipo:"Serviço B2B"}],
+    desafios:"Alteração de escala 5×2\nImpostos elevados\nFalta de mão de obra\nLogística deficiente (péssima qualidade nos serviços)\nCusto do crédito elevado",
+    datas:[{nome:"Aniversário da empresa",dia:14,mes:11}]
+  },
+  identidade:{
+    missao:"Construir **confiança real** nos lares, com soluções que unem **performance**, **qualidade** e **valor**, transformando ambientes em experiências de **bem-estar**, **conforto** e **segurança**.",
+    visao:"Ser uma **marca forte**, **admirada** e **presente em milhões de lares**, referência em **qualidade**, **confiança** e **execução**.",
+    valores:[
+      {t:"Qualidade inegociável",d:"Não abrimos mão do padrão. Entregamos excelência, sempre."},
+      {t:"Confiança e integridade acima de tudo",d:"Agimos com transparência, honestidade e responsabilidade em todas as relações."},
+      {t:"Disciplina e comprometimento com resultado",d:"Fazemos o que precisa ser feito, com consistência e responsabilidade."},
+      {t:"Execução com excelência",d:"Planejar é importante. Executar bem é obrigatório."},
+      {t:"Respeito nas relações",d:"Valorizamos pessoas, mantemos um ambiente saudável e tratamos todos com dignidade."},
+      {t:"Espírito de dono",d:"Cada pessoa age como responsável pelo resultado da empresa."},
+      {t:"Evolução contínua",d:"Buscamos melhorar todos os dias, com inconformismo positivo e inovação."},
+      {t:"Colaboração e trabalho em equipe",d:"Crescemos juntos, com cooperação e foco no resultado coletivo."},
+      {t:"Responsabilidade com o impacto que geramos",d:"Agimos com consciência sobre nossos efeitos na sociedade, nos clientes e no ambiente."}],
+    protegido:{missao:true,visao:true,valores:true}
+  },
+  swot:{
+    forcas:[["Know-how técnico avançado em máquinas e processos",5],["Alta capacidade de desenvolvimento de produtos",5],["Capacidade interna de desenvolver e otimizar processos",5],["Redução de CAPEX (menos dependência de investimento em máquinas)",4],["Automação interna com ganho de produtividade e redução de headcount",5],["Alta flexibilidade operacional (customização e adaptação rápida)",4],["Qualidade percebida acima da média do mercado",5],["Estrutura enxuta",3],["Cultura forte em construção",4],["Alta flexibilidade para desenvolver e ajustar produtos rapidamente",4],["Alta eficiência em processos operacionais",5]],
+    fraquezas:[["Baixa força de marca nacional",5],["Dependência de representantes com baixa gestão ativa",4],["Falta de padronização de preços",5],["Estrutura comercial desorganizada",5],["Dependência logística (fretes caros para pedidos pequenos)",4],["Processos ainda em evolução (escala pode travar)",4],["Falta de inteligência de dados (decisão ainda pouco orientada por números)",4],["Mix de produtos sem estratégia clara de margem vs volume",5],["Dificuldades em competir com grandes players em preço e investimentos em marketing",4],["Limitações orçamentárias para grandes investimentos em P&D",3],["Infraestrutura física limitada para expansão imediata",4],["Recursos limitados para grandes investimentos",4],["Ausência de presença digital robusta no mercado",3],["Dependência elevada de conhecimento centralizado (Matheus)",5],["Tomada de decisão mais lenta em algumas áreas",4],["Falta de mão de obra qualificada no nível exigido pela empresa",5],["Sobrecarga em pessoas-chave (gargalo de execução)",5],["Risco de travar crescimento por falta de estrutura preparada",5],["Menor poder de negociação frente a grandes concorrentes",4]],
+    oportunidades:[["Transformar know-how técnico em padrão replicável e vantagem competitiva contínua",5],["Escalar inovação de produto com mais velocidade",5],["Criar linha premium",4],["Aumentar produtividade sem aumentar estrutura (margem maior)",5],["Treinar equipe para reduzir dependência de pessoas-chave",5],["Padronizar processos e ganhar velocidade",5],["Expandir mantendo eficiência operacional acima da média do mercado",4],["Posicionar a Braskim como empresa inteligente e eficiente",4],["Acelerar lançamento de produtos com vantagem competitiva",5]],
+    ameacas:[["Volatilidade nos preços das matérias-primas",4],["Regulamentações ambientais cada vez mais rígidas",3],["Aumento da concorrência com avanços tecnológicos",4],["Incertezas econômicas globais",3],["Mudanças nas preferências dos consumidores",3],["Risco estrutural por concentração de conhecimento crítico",5],["Crescimento limitado pela capacidade das pessoas-chave",5],["Perda da velocidade se houver sobrecarga ou ausência",5],["Dificuldade de escalar inovação e produção simultaneamente",5],["Concorrentes com maior estrutura podem ganhar em velocidade",5]],
+    protegido:{forcas:true,fraquezas:true,oportunidades:true,ameacas:true}
+  },
+  recomendacoes:{
+    direcionamento:"Crescimento · Sobrevivência",
+    resumo:"Focar em crescimento e sobrevivência é essencial para a Braskim, dado o potencial de expansão no mercado e a necessidade de fortalecer a estrutura interna para suportar esse crescimento.",
+    diretrizes:["Desenvolver uma estratégia clara de posicionamento de marca.","Investir em treinamento para reduzir dependência de pessoas-chave.","Padronizar processos para aumentar a eficiência.","Criar uma linha premium para diversificar o portfólio.","Aumentar a presença digital para alcançar novos clientes."],
+    iniciativas:["Lançar campanha de branding (foco em execução: marketing, equipe de branding, prazo: 0-6 meses)","Implementar programa de treinamento interno (foco em execução: RH, prazo: 0-12 meses)","Desenvolver e lançar nova linha de produtos premium (foco em execução: P&D, prazo: 6-18 meses)","Criar um sistema de padronização de processos (foco em execução: operações, prazo: 0-12 meses)","Fortalecer a presença digital com um novo site e redes sociais (foco em execução: marketing digital, prazo: 0-6 meses)"],
+    mitigacoes:["Monitorar volatilidade de preços de matérias-primas e ajustar preços rapidamente.","Estabelecer parcerias com fornecedores para garantir estabilidade.","Criar um plano de contingência para incertezas econômicas."],
+    kpis:["Aumento da participação de mercado (percentual de crescimento/semestre)","Número de novos produtos lançados (contagem/ano)","Satisfação do cliente (NPS/semestre)","Redução de dependência de pessoas-chave (percentual de processos documentados/ano)","Crescimento da presença digital (número de seguidores/ano)"],
+    comunicacao:["Comunicação sobre nova linha de produtos / clientes / e-mail e redes sociais / trimestral","Atualizações sobre treinamentos e processos / colaboradores / intranet / mensal","Relatórios de desempenho e resultados / stakeholders / reuniões / semestrais"],
+    roadmap:{curto:["Lançar campanha de branding (0-3 meses)","Fortalecer presença digital (0-3 meses)"],medio:["Implementar programa de treinamento (3-12 meses)","Desenvolver sistema de padronização de processos (3-12 meses)"],longo:["Lançar nova linha de produtos premium (12-36 meses)","Monitorar e ajustar estratégias de mercado (12-36 meses)"]}
+  },
+  canvas:{
+    blocos:{
+      parcerias:{resumo:"Principais parceiros são fornecedores de insumos e embalagens, operadores logísticos e empresas de representação comercial.",itens:["Fornecedores estratégicos de matérias-primas químicas, fragrâncias e embalagens — relação próxima para garantir qualidade e reduzir risco de ruptura.","Empresas de logística e terceiros transportadores para garantir entrega nacional eficiente.","Representantes comerciais terceirizados, essenciais para capilaridade, porém fonte de risco pela baixa gestão ativa.","Consultores técnicos externos para desafios específicos de regulamentação e inovação.","Softwares e parceiros para apoio em automação e melhoria contínua dos processos produtivos e comerciais."]},
+      atividades:{resumo:"Excepcional na customização, desenvolvimento ágil e entrega de soluções de limpeza com eficiência produtiva e qualidade superior.",itens:["Pesquisa, desenvolvimento e melhoria contínua de produtos domissanitários (P&D adaptativo para linha própria e terceiros).","Gestão focada em padronização e eficiência de processos produtivos e logísticos.","Atendimento comercial consultivo para negociação e customização (especialmente private label).","Controle de qualidade rigoroso — auditorias, testes em lote, certificações e adequação regulatória.","Agilidade na implementação de demandas específicas de clientes (ajuste de formulação, embalagens, produção sob demanda)."]},
+      recursos:{resumo:"Recursos críticos são planta produtiva, equipe técnica multifuncional, marca Aplik e know-how em processos industriais e formulações.",itens:["Estrutura produtiva própria — máquinas, linhas automatizadas e instalações em São José dos Campos-SP.","Equipe especializada em P&D, engenharia de processos, qualidade e operações industriais.","Marca própria (Aplik), portfólio de formulações próprias e know-how acumulado adaptável para grandes marcas.","Capacidade interna de otimizar processos e absorver customizações com agilidade.","Base de fornecedores confiáveis e relação direta com distribuidores e grandes marcas."]},
+      proposta:{resumo:"Produtos de limpeza e bem-estar para ambientes com padrão de qualidade confiável, alta eficiência e facilidade de customização, aliando custo-benefício superior e agilidade produtiva.",itens:["Linha Aplik: produtos exclusivos como Gel Sanitário com aplicador individual, limpador perfumado e multiuso cremoso — performance e praticidade reconhecidas.","Desenvolvimento e fabricação de linhas de marca própria ('private label'), com alta flexibilidade e time-to-market inferior à média do mercado.","Padronização na entrega, assegurando qualidade constante, processos auditáveis e suporte técnico dedicado para clientes B2B.","Redução de CAPEX/complexidade para marcas terceiras — produção, cumprimento regulatório e P&D resolvidos como serviço.","Alternativa nacional, menor prazo, menor lote mínimo, personalização e suporte próximo, superando importados e players de grande escala em atendimento e adaptação."]},
+      relacionamento:{resumo:"Relacionamentos majoritariamente próximos, com atendimento consultivo, suporte técnico e ajustes customizados para grandes contratos, buscando retenção e recorrência.",itens:["Modelo de atendimento próximo, consultivo, especialmente para clientes private label e grandes contas.","Suporte técnico e de pós-venda (ajustes de produto, auxílio regulamentar, treinamento de equipe do cliente).","Comunicação recorrente para avaliação de satisfação, negociações e atualizações de portfólio.","Simplificação do processo de pedidos e reabastecimento para distribuidores parceiros recorrentes.","Movimento para consolidação de estratégias de retenção (CRM, contratos de longo prazo, diferenciação de serviço), ainda em evolução."]},
+      canais:{resumo:"Acesso ao cliente por meio de força comercial própria, representantes, feiras do setor, interface digital limitada e entregas via operadores logísticos.",itens:["Força de vendas interna (ativo na captação e relacionamento tanto com varejistas quanto novos parceiros private label).","Representantes comerciais nas principais praças, embora com necessidade de gestão mais ativa (fase de melhoria).","Participação em feiras do setor para network, geração de leads e demonstração de novidades.","Contato direto por telefone e e-mail para comunicação comercial e suporte ao cliente B2B.","Entrega física via operadores logísticos e parceiros de transporte; canal digital em desenvolvimento (baixa presença atual)."]},
+      segmentos:{resumo:"A Braskim Química atende dois segmentos principais: distribuidores e varejistas nacionais na revenda de produtos domissanitários e grandes empresas interessadas em terceirizar o desenvolvimento e produção de marca própria.",itens:["Distribuidores e redes varejistas do segmento de limpeza residencial (ex: supermercados regionais e nacionais, atacadistas, lojas especializadas em limpeza e bem-estar).","Grandes empresas/marcas que contratam produção private label, desejando flexibilidade, agilidade e qualidade para lançar ou ampliar linhas de produtos.","Consumidor final alcançado indiretamente via canais B2B (marca Aplik presente em lojas de grande circulação).","Decisores: compradores de grandes redes, gestores de suprimentos em empresas contratantes, donos de pequenas redes varejistas.","Foco atual: expansão da base de distribuidores regionais e fortalecimento da linha própria em varejistas nacionais."]},
+      custos:{resumo:"Estrutura de custos majoritariamente variável (matéria-prima, logística, mão de obra direta), com componentes fixos enxutos e investimento em P&D, qualidade e canais.",itens:["Matéria-prima e insumos químicos — custo dominante, sensível à variação do mercado.","Frete e logística nacional — altos para pedidos pequenos e operação pulverizada.","Mão de obra (produção, P&D, qualidade) e folha enxuta, mas sensível a sobrecarga de pessoas-chave.","Custos de manutenção e atualização de maquinário produtivo.","Investimento moderado em P&D, inovação e desenvolvimento de novos produtos."]},
+      receitas:{resumo:"Receita vinda majoritariamente da venda de produtos (linha própria e private label) para distribuidores e grandes redes, com negociações customizadas e pouco recorrência contratual formalizada.",itens:["Venda direta de produtos de marca própria Aplik (pagamento por pedido, faturamento recorrente a partir de recompra).","Receita de prestação de serviços e fornecimento para private label (contratos pontuais ou de fornecimento, ajustados por volume e customização).","Possibilidade de margens diferenciadas por canal: maiores em private label customizado, menores em distribuidor de volume.","Negociações por tabela de preço pouco padronizada (variações conforme cliente e lote) — oportunidade de melhoria.","Ausência de assinatura ou recorrência garantida por contrato; vendas impulsionadas por recompra e relacionamento comercial."]}
+    },
+    rubrica:[["Foco no cliente",2],["Clareza da proposta de valor",2],["Encaixe entre proposta e segmento",2],["Receita coerente com o valor entregue",1],["Viabilidade econômica",2],["Capacidade de entrega",2],["Riscos mapeados",2],["Diferenciação",2],["Hipóteses testáveis",1],["Coesão entre os blocos",1]],
+    fortalecer:["Padronizar a estrutura de precificação por canal, reduzindo riscos de erosão de margem e simplificando relacionamento comercial.","Investir em presença digital e fortalecimento da marca própria para gerar demanda e diferenciação frente a concorrentes nacionais e importados.","Desenvolver processos internos para captura e análise de dados (inteligência comercial), apoiando decisões de portfólio, precificação e expansão."],
+    hipoteses:[
+      {t:"Distribuidores e varejistas valorizam a combinação de qualidade, agilidade e custo-benefício como critério principal na escolha de fornecedores de produtos de limpeza.",teste:"Realizar entrevistas estruturadas e questionários com compradores/varejistas para ranquear fatores decisórios de compra.",risco:"medio"},
+      {t:"Grandes empresas contratam private label principalmente para evitar investimentos próprios e acelerar lançamento de produtos.",teste:"Aplicar entrevista com 5–7 prospects de private label para validar motivadores reais e barreiras do modelo.",risco:"medio"},
+      {t:"A falta de padronização de preços entre clientes e canais impacta negativamente a margem e pode gerar insatisfação ou oportunismo por parte dos compradores.",teste:"Testar tabela de preços padronizada em 2 canais durante 3 meses, analisando variação de margem e churn de clientes.",risco:"alto"},
+      {t:"A baixa presença digital e construção de marca limitam o alcance da marca própria e dificultam expansão nacional.",teste:"Executar campanha piloto digital regional e medir KPIs de awareness e vendas canalizadas por Google e redes sociais.",risco:"medio"}],
+    coerencia:["Segmentos e proposta claramente alinhados — foco em distribuidores/empresas private label e soluções adaptativas/eficiência como diferencial.","Receita baseada em venda direta e customização de produtos, coerente com os canais e atividades-chave apresentadas.","Relacionamento próximo e customizado aumenta custos comerciais, mas justifica margens maiores em private label.","Capacidade produtiva, know-how e flexibilidade operacional estão bem conectados à proposta de valor e necessidades dos segmentos.","Custo logístico e insumos ameaçam margem, especialmente sem padronização comercial; otimização é crítica para viabilidade com expansão.","Alto risco em dependência de pessoas-chave (P&D e comercial); parcerias e documentação de processos são essenciais.","Beachhead/síntese: distribuidor/empresa de marca própria que prioriza flexibilidade, qualidade e agilidade, com proposta diferenciada no mid-market."]
+  },
+  objetivos:{
+    fin:["Aumentar a receita anual em 20% até 2027","Reduzir os custos operacionais em 10% até 2028"],
+    cli:["Expandir a base de clientes em 30% nos próximos 5 anos","Estabelecer uma liderança em soluções químicas sustentáveis no mercado regional até 2028"],
+    pro:["Implementar um sistema de gestão digital para otimização de processos até 2026","Reduzir o tempo de desenvolvimento de novos produtos em 25% até 2027"],
+    apr:["Formar 100% da equipe em práticas de inovação sustentável até 2026","Desenvolver uma plataforma interna de compartilhamento de conhecimento até 2028"]
+  },
+  sg:{
+    politica:["Garantir a qualidade inegociável em todos os produtos e processos, superando as expectativas do cliente.","Atender rigorosamente aos requisitos legais, normativos e do sistema de gestão implementado.","Promover a satisfação dos clientes por meio de soluções em limpeza que gerem confiança, bem-estar e segurança.","Fomentar a cultura de melhoria contínua em todos os níveis e atividades da empresa.","Atuar com transparência, disciplina, responsabilidade e respeito nas relações internas e externas.","Valorizar o desenvolvimento dos colaboradores, incentivando a inovação e o espírito de dono.","Minimizar impactos ambientais e assumir responsabilidade pelo impacto da empresa na sociedade.","Buscar eficiência nos processos e aprimorar continuamente a experiência do cliente."]
+  }
+};
+const PE_SEED_IM={
+  panorama:{mercado:"Bens de consumo, com foco em limpeza e bem estar",pais:"Brasil",dataPesquisa:"2026-03-23",buscas:6,
+    tamanho:"R$ 38 bilhões",tamanhoAno:"2024",tamanhoConf:"estimado",crescimento:">30%",crescimentoPeriodo:"2024-2029",crescimentoConf:"estimado",
+    quemCompraResumo:"Consumidores domésticos buscam praticidade, eficiência, preço acessível e experiência sensorial (produtos perfumados); Empresas priorizam sustentabilidade (ESG), higiene visível, controle de infecções e conformidade com normas regulatórias.",
+    quemCompra:[{t:"Donas de Casa das Classes C e D",peso:"~60-70% do consumo doméstico total",d:"Praticidade, eficiência, preço acessível e experiência sensorial (ex.: produtos perfumados e concentrados que substituem receitas caseiras)"},
+      {t:"Famílias Urbanas de Classe Média (Classes B e C)",peso:"~25-30% do consumo doméstico",d:"Produtos ecológicos (crescimento de 12% ao ano), eficácia na desinfecção e sustentabilidade"},
+      {t:"Gerentes de Facilities em Empresas Comerciais (Escritórios e Varejo)",peso:"58,67% do mercado de serviços de limpeza comercial global em 2026",d:"Sustentabilidade (ESG), higiene visível, controle de infecções e contratos multisite"},
+      {t:"Gerentes de Manutenção em Indústrias e Logística",peso:"Maior CAGR de 4,3% no mercado industrial global",d:"Conformidade com normas de segurança/higiene, eficiência operacional e produtos profissionais"},
+      {t:"Administradores em Setor Saúde e Educação (Hospitais e Escolas)",peso:"Fatia relevante em ambientes regulamentados",d:"Desinfecção eficaz, produtos ecológicos/certificados e procedimentos de controle de infecções"}],
+    tendencias:[{t:"Sustentabilidade e Produtos Ecológicos",d:"Clientes corporativos e residenciais no Brasil priorizam produtos biodegradáveis e técnicas eco-friendly, impulsionados por conscientização pós-pandemia e alinhamento com mandatos ESG. Isso reduz consumo de água e gera benefícios ambientais e financeiros, diferenciando empresas.",conf:"estimado",forte:true},
+      {t:"Tecnologia e Automação Parcial (IoT e Robótica)",d:"Aplicativos móveis, sensores IoT para monitoramento em tempo real e aspiradores autônomos otimizam rotas, estoques e limpeza sob demanda em espaços corporativos. Essa integração com edifícios inteligentes resolve escassez de mão de obra e padroniza operações, reduzindo desperdícios.",conf:"estimado",forte:true},
+      {t:"Profissionalização e Consumo Profissional",d:"Empresas como restaurantes, clínicas e condomínios buscam produtos concentrados com melhor custo por litro, orientação técnica e procedimentos padronizados, elevando a limpeza a estratégia operacional. Pós-pandemia, o legado de higiene impulsiona demanda recorrente por performance.",conf:"estimado"},
+      {t:"Interiorização e Expansão para o Interior",d:"O consumo de produtos de limpeza cresce além das capitais, com PMEs dominando 75% do setor via demanda por serviços especializados e sustentáveis em regiões interioranas. Isso sustenta expansão estável, apoiada por profissionalização e giro recorrente.",conf:"estimado"},
+      {t:"Foco em Bem-Estar e Qualidade de Vida",d:"Tendência de qualidade de vida como status impulsiona produtos de limpeza e higiene ligados a saúde, longevidade e cuidado com superfícies/objetos coletivos. Consumidores pós-pandemia priorizam performance para bem-estar em residências e espaços profissionais.",conf:"estimado"}],
+    imprensa:[{t:"Goiana que fatura mais de R$ 14 milhões por ano com empresa de limpeza nos EUA deseja trazer o negócio para o Brasil",url:"https://g1.globo.com/go/goias/noticia/2026/03/13/goiana-que-fatura-mais-de-r-14-milhoes-por-ano-com-empresa-de-limpeza-nos-eua-diz-que-deseja-trazer-o-negocio-para-o-brasil.ghtml",data:"13 de março de 2026"},
+      {t:"Saiba quais são as melhores oportunidades para investir em 2026",url:"https://ce.agenciasebrae.com.br/cultura-empreendedora/saiba-quais-sao-as-melhores-oportunidades-para-investir-em-2026/",data:"Início de 2026"},
+      {t:"Canetas emagrecedoras e bets já tiram espaço do orçamento de alimentos, bebidas, higiene e limpeza",url:"https://www.jornaldotocantins.com.br/economia/canetas-emagrecedoras-e-bets-ja-tiram-espaco-do-orcamento-de-alimentos-bebidas-higiene-e-limpeza-1.3374699",data:""},
+      {t:"Higiene e bem-estar se consolidam como prioridades nos lares brasileiros",url:"https://www.sinpacel.org.br/higiene-e-bem-estar-se-consolidam-como-prioridades-nos-lares-brasileiros/",data:""}]
+  },
+  suaEmpresa:{nome:"Braskim Química",segmento:"Bens de consumo, com foco em limpeza e bem estar",local:"Outro · Brasil",dataPesquisa:"2026-03-23",protegido:true,
+    numeros:[{valor:"À venda em todo Brasil",rotulo:"Linha Aplik",obs:"Abrangência de vendas"}],
+    vendem:[{nome:"Gel Sanitário Aplik",tipo:"Domissanitários"},{nome:"Limpador Perfumado Aplik",tipo:"Domissanitários"},{nome:"Multiuso Cremoso Aplik",tipo:"Domissanitários"},{nome:"Desenvolvimento e produção de produtos de marca própria",tipo:"Serviço B2B"}],
+    paraQuem:[{t:"Consumidor final",d:"Indivíduos que buscam produtos de limpeza de qualidade para suas casas.",seg:"Domissanitários"},{t:"Empresas",d:"Grandes marcas do mercado interessadas em desenvolver produtos domissanitários com sua própria marca.",seg:"Bens de consumo"}],
+    porque:["Produto exclusivo e inovador (Gel Sanitário Aplik com aplicador individual)","Indústria química 100% nacional","Capacidade de desenvolver produtos de marca própria para grandes marcas","Melhor custo x benefício"],
+    posicionamento:"Mid-market/Value",
+    cores:{primaria:"#2B5672",secundaria:"#116DFF",fonte:"Arial",tom:"Site usa fundo escuro — LP deve manter legibilidade e contraste da marca."}},
+  fontes:{site:"braskim.com.br",instagram:"",outros:"",briefing:""},
+  concorrentes:[["AVS Limp","Média"],["Barbarex Distribuidora","Média"],["Fuzetto","Alta"],["INDUPROL","Média"],["Linha Forte Distribuidora","Baixa"],["Pink Cleaning Company","Média"],["RADAN Indústria","Média"],["Stilo Produtos de Limpeza","Média"],["SUPRALIMP®","Alta"]]
+};
+
+// ===================== dados =====================
+const QUAD=[["forcas","Forças","Características positivas internas","text-emerald-700 bg-emerald-50","bg-emerald-50 text-emerald-700",<Svg size={18}><path d="M12 3l7 3v5c0 4.5-3 8.3-7 10-4-1.7-7-5.5-7-10V6z"/><path d="M9 12l2 2 4-4"/></Svg>],
+  ["fraquezas","Fraquezas","Características negativas internas","text-rose-700 bg-rose-50","bg-rose-50 text-rose-700",<Svg size={18}><path d="M3 7l6 6 4-4 8 8"/><path d="M21 11v6h-6"/></Svg>],
+  ["oportunidades","Oportunidades","Fatores externos favoráveis","text-blue-700 bg-blue-50","bg-blue-50 text-blue-700",<Svg size={18}><path d="M9 18h6M10 22h4M12 2a7 7 0 0 0-4 12.7V17h8v-2.3A7 7 0 0 0 12 2z"/></Svg>],
+  ["ameacas","Ameaças","Fatores externos desfavoráveis","text-orange-700 bg-orange-50","bg-orange-50 text-orange-700",<Svg size={18}><path d="M10.3 3.9L1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z"/><path d="M12 9v4M12 17h.01"/></Svg>]];
+const VETORES=[["desenvolvimento","Desenvolvimento","Forças + Oportunidades",["forcas","oportunidades"],"Usar as forças para aproveitar as oportunidades: hora de expandir."],
+  ["manutencao","Manutenção","Forças + Ameaças",["forcas","ameacas"],"Usar as forças para se defender das ameaças e proteger o que já foi conquistado."],
+  ["crescimento","Crescimento","Fraquezas + Oportunidades",["fraquezas","oportunidades"],"Corrigir as fraquezas para conseguir aproveitar as oportunidades do mercado."],
+  ["sobrevivencia","Sobrevivência","Fraquezas + Ameaças",["fraquezas","ameacas"],"Reduzir as fraquezas e se proteger das ameaças antes de qualquer expansão."]];
+const BLOCOS=[["parcerias","Parcerias-chave","De quem dependemos de forma crítica"],["atividades","Atividades-chave","O que precisamos fazer excepcionalmente bem"],["recursos","Recursos-chave","Sem o quê o negócio para amanhã?"],["proposta","Proposta de valor","Que dor resolvemos e por que nós?"],["relacionamento","Relacionamento","Proximidade, autonomia, conquista ou retenção"],["canais","Canais","Como o cliente descobre, compra e é atendido"],["segmentos","Segmentos de clientes","Para quem criamos valor?"],["custos","Estrutura de custos","Maiores custos e de onde eles vêm"],["receitas","Fontes de receita","Pelo que o cliente paga, e com que recorrência"]];
+const RUBRICA=["Foco no cliente","Clareza da proposta de valor","Encaixe entre proposta e segmento","Receita coerente com o valor entregue","Viabilidade econômica","Capacidade de entrega","Riscos mapeados","Diferenciação","Hipóteses testáveis","Coesão entre os blocos"];
+const PERSP=[["fin","Objetivos Financeiros","Metas relacionadas à performance financeira",<Svg size={18}><circle cx="12" cy="12" r="9"/><path d="M14.5 9.5c0-1.2-1.1-2-2.5-2s-2.5.7-2.5 2 1.1 1.7 2.5 2 2.5.8 2.5 2-1.1 2-2.5 2-2.5-.8-2.5-2M12 6v1.5M12 16.5V18"/></Svg>],
+  ["cli","Clientes e Mercado","Objetivos de relacionamento com clientes e mercado",<Svg size={18}><circle cx="9" cy="8" r="3"/><path d="M3 20a6 6 0 0 1 12 0M16 4a3 3 0 0 1 0 6M21 20a6 6 0 0 0-4-5.6"/></Svg>],
+  ["pro","Processos Internos","Melhoria e eficiência dos processos internos",<Svg size={18}><path d="M3 17l6-6 4 4 8-8"/><path d="M15 7h6v6"/></Svg>],
+  ["apr","Aprendizado e Crescimento","Desenvolvimento de pessoas e capacidades",<Svg size={18}><path d="M2 6h7a3 3 0 0 1 3 3v11a2 2 0 0 0-2-2H2zM22 6h-7a3 3 0 0 0-3 3v11a2 2 0 0 1 2-2h8z"/></Svg>]];
+const ST_ACAO={nao:["Não iniciada","bg-slate-100 text-slate-600"],and:["Em andamento","bg-blue-100 text-blue-800"],con:["Concluída","bg-emerald-100 text-emerald-800"],can:["Cancelada","bg-slate-100 text-slate-400"]};
+const RISCO={baixo:["Baixo","bg-emerald-50 text-emerald-700"],medio:["Médio","bg-amber-50 text-amber-700"],alto:["Alto risco","bg-rose-50 text-rose-700"]};
+const SG_SECOES=[["politica","Política do Sistema de Gestão","Declaração do compromisso da organização com o sistema de gestão","lista"],["escopo","Escopo","O que o sistema de gestão cobre: unidades, produtos, processos e exclusões","texto"],["partes","Partes interessadas","Quem é afetado pela empresa e o que espera dela","partes"],["objetivosSG","Objetivos do sistema de gestão","Objetivos mensuráveis ligados à política","lista"]];
+const somaQ=a=>(a||[]).filter(x=>!x.sug).reduce((s,x)=>s+(Number(x.n)||0),0);
+const vetores=sw=>VETORES.map(([k,nome,sub,qs,txt])=>({k,nome,sub,txt,v:somaQ(sw[qs[0]])+somaQ(sw[qs[1]])}));
+
+// converte a carga do ORBIT para o formato do app
+const planoDoSeed=()=>{ const S=PE_SEED_PLANO; const q=a=>a.map(([t,n])=>({id:uid(),t,n}));
+  return {empresa:{desafios:S.empresa.desafios},identidade:S.identidade,
+    swot:{forcas:q(S.swot.forcas),fraquezas:q(S.swot.fraquezas),oportunidades:q(S.swot.oportunidades),ameacas:q(S.swot.ameacas),protegido:S.swot.protegido},
+    recomendacoes:S.recomendacoes,
+    canvas:{blocos:S.canvas.blocos,protegido:{},rubrica:S.canvas.rubrica.map(([c,p])=>({c,p})),fortalecer:S.canvas.fortalecer,hipoteses:S.canvas.hipoteses,coerencia:S.canvas.coerencia},
+    objetivos:Object.fromEntries(Object.entries(S.objetivos).map(([k,l])=>[k,l.map(t=>({id:uid(),t,indicador:{},acoes:[]}))])),
+    sg:{politica:S.sg.politica,escopo:"",partes:[],objetivosSG:[],protegido:{}},origem:"ORBIT",criadoEm:agoraISO()}; };
+const imDoSeed=()=>{ const S=PE_SEED_IM; return {panorama:S.panorama,suaEmpresa:{...S.suaEmpresa,perfil:PE_SEED_PLANO.empresa.perfil},fontes:S.fontes,datas:PE_SEED_PLANO.empresa.datas,atualizaLista:true,criadoEm:agoraISO()}; };
+
+function useApp(db,ano,pode){
+  const [st,setSt]=useState({ok:false,planos:{},im:null,concorrentes:[],cfg:null,erro:""});
+  useEffect(()=>{ if(!db) return; const err=k=>e=>setSt(x=>({...x,ok:true,erro:`Sem permissão para ler ${k} (${String(e.code||e.message||e).slice(0,40)}). Confira as regras do Firestore.`}));
+    const us=[db.collection("pe2_planos").onSnapshot(s=>setSt(x=>({...x,ok:true,planos:Object.fromEntries(s.docs.map(d=>[d.id,d.data()]))})),err("pe2_planos")),
+      db.collection("pe2_im").doc("atual").onSnapshot(d=>setSt(x=>({...x,im:d.exists?d.data():{}})),err("pe2_im")),
+      db.collection("pe2_concorrentes").onSnapshot(s=>setSt(x=>({...x,concorrentes:s.docs.map(d=>({id:d.id,...d.data()})).sort((a,b)=>String(a.nome).localeCompare(String(b.nome),"pt-BR"))})),err("pe2_concorrentes"))];
+    if(pode) us.push(db.collection("pe2_config").doc("ia").onSnapshot(d=>setSt(x=>({...x,cfg:d.exists?d.data():{}})),()=>setSt(x=>({...x,cfg:{}}))));
+    return ()=>us.forEach(u=>u()); },[db]);
+  return st; }
+
+// ===================== Planejamento estratégico =====================
+const ABAS_PE=[["empresa","Empresa"],["mvv","Missão, visão e valores"],["swot","SWOT"],["canvas","Canvas"],["objetivos","Objetivos"],["sg","Sistema de gestão"]];
+const DICA_PE={mvv:"Três respostas curtas que orientam todo o resto do planejamento: por que a empresa existe, aonde quer chegar e no que acredita.",swot:"Dê uma nota de 0 a 5 a cada item. Itens sugeridos pela IA aparecem marcados: aceite ou ignore.",canvas:"",objetivos:"Os objetivos por perspectiva. Cada um vira ação quando ganha um indicador ou um plano de ação.",sg:""};
+function Abas({abas,aba,setAba}){ return <div role="tablist" className="inline-flex flex-wrap gap-1 bg-white rounded-full border border-slate-200 p-1">{abas.map(([k,r])=><button key={k} role="tab" aria-selected={aba===k} onClick={()=>setAba(k)} className={"px-3.5 py-1.5 rounded-full text-[13px] "+(aba===k?"bg-slate-50 ring-1 ring-slate-200 font-semibold text-navy shadow-sm":"text-slate-500 hover:text-navy")}>{r}{aba===k&&<span className="block h-0.5 mt-0.5 rounded bg-amber-500"/>}</button>)}</div>; }
+
+function TelaPE({ctx,aba,setAba}){
+  const {P,ano,anos,setAno,pode,salvar,criarAno,planos}=ctx;
+  return <div className="space-y-5">
+    <div className="flex flex-wrap items-center gap-3"><span className="w-9 h-9 rounded-xl bg-amber-400 text-navy grid place-items-center"><Svg><circle cx="12" cy="12" r="9"/><path d="M15.5 8.5l-2 5-5 2 2-5z"/></Svg></span>
+      <h1 className="text-[24px] font-semibold tracking-tight">Planejamento Estratégico</h1>
+      <select aria-label="Ano do planejamento" value={ano} onChange={e=>setAno(e.target.value)} className="h-9 rounded-full border border-slate-300 bg-white px-3 text-sm font-semibold">{anos.map(a=><option key={a} value={a}>{a}{planos[a]?"":" (novo)"}</option>)}</select>
+      {P&&P.atualizadoEm&&<span className="text-xs text-slate-500">Última atualização: {brDataHora(P.atualizadoEm)}{P.atualizadoPor?` · ${P.atualizadoPor}`:""}</span>}</div>
+    <Abas abas={ABAS_PE} aba={aba} setAba={setAba}/>
+    {DICA_PE[aba]&&<p className="text-sm text-slate-500 max-w-2xl">{DICA_PE[aba]}</p>}
+    {!P?<NovoAno ctx={ctx}/>
+    :aba==="empresa"?<PEEmpresa ctx={ctx}/>
+    :aba==="mvv"?<PEMVV ctx={ctx}/>
+    :aba==="swot"?<PESwot ctx={ctx}/>
+    :aba==="canvas"?<PECanvas ctx={ctx}/>
+    :aba==="objetivos"?<PEObjetivos ctx={ctx}/>
+    :<PESG ctx={ctx}/>}
+  </div>; }
+
+function NovoAno({ctx}){ const {ano,planos,pode,criarAno,importarOrbit,IM}=ctx; const anteriores=Object.keys(planos).sort().reverse();
+  return <Card className="text-center py-10 space-y-4"><h2 className="text-lg font-semibold">Ainda não há planejamento de {ano}</h2>
+    {!pode?<p className="text-sm text-slate-500">Quem tem acesso de edição pode criar o planejamento deste ano.</p>:<div className="flex flex-wrap justify-center gap-2">
+      {!anteriores.length&&<Btn onClick={importarOrbit}>Importar o planejamento do ORBIT (2026)</Btn>}
+      {anteriores.map(a=><Btn key={a} tipo="sec" onClick={()=>criarAno(a)}>Começar a partir de {a}</Btn>)}
+      <Btn tipo="sec" onClick={()=>criarAno(null)}>Começar em branco</Btn></div>}
+    {!anteriores.length&&pode&&<p className="text-xs text-slate-400 max-w-md mx-auto">A importação traz missão, visão, valores, SWOT com notas, recomendações, Canvas, objetivos, política do sistema de gestão e a Inteligência de Mercado que estavam no ORBIT.</p>}</Card>; }
+
+// ---------- Empresa ----------
+function PEEmpresa({ctx}){ const {P,IM,pode,salvar,salvarIM,irPara}=ctx; const e=(IM&&IM.suaEmpresa)||{}; const [aberto,setAberto]=useState(false);
+  const datas=(IM&&IM.datas)||[]; const [nd,setNd]=useState({nome:"",data:""}); const [des,setDes]=useState((P.empresa||{}).desafios||"");
+  useEffect(()=>setDes((P.empresa||{}).desafios||""),[(P.empresa||{}).desafios]);
+  return <div className="space-y-5">
+    <Card><h2 className="text-[26px] font-semibold tracking-tight">Quem é a empresa?</h2>
+      <p className="text-sm text-slate-500 mt-1">Vem da <button onClick={()=>irPara("im/empresa")} className="underline hover:text-brand">Inteligência de Mercado</button>{e.dataPesquisa?`. Atualizado em ${new Date(e.dataPesquisa+"T12:00:00").toLocaleDateString("pt-BR")}.`:"."}</p>
+      <div className={"relative mt-5 max-w-3xl "+(aberto?"":"max-h-[480px] overflow-hidden")}><MD texto={e.perfil||"Ainda sem perfil. Rode a pesquisa em Inteligência de Mercado › Fontes."}/>{!aberto&&<div className="absolute bottom-0 inset-x-0 h-24 bg-gradient-to-t from-white"/>}</div>
+      {String(e.perfil||"").length>900&&<button onClick={()=>setAberto(v=>!v)} className="mt-2 text-sm font-semibold text-slate-600 hover:text-navy">{aberto?"⌃ Recolher":"⌄ Ver o perfil completo"}</button>}</Card>
+    <Card><div className="flex items-start justify-between gap-2"><div><h2 className="text-lg font-semibold">O que a empresa vende?</h2><p className="text-xs text-slate-500">{(e.vendem||[]).length} produtos e serviços no cadastro da Inteligência de Mercado.</p></div><Btn tipo="txt" onClick={()=>irPara("im/empresa")}>Gerenciar produtos ›</Btn></div>
+      <div className="mt-3 grid sm:grid-cols-2 lg:grid-cols-3 gap-x-6 gap-y-2">{(e.vendem||[]).map((x,i)=><div key={i} className="flex gap-2 text-sm"><span className="mt-1.5 w-1.5 h-1.5 rounded-full bg-slate-400 shrink-0"/><div><div className="text-navy">{x.nome}</div><div className="text-[11px] text-slate-400">{x.tipo}</div></div></div>)}</div></Card>
+    <div className="grid lg:grid-cols-2 gap-5">
+      <Card><h2 className="text-lg font-semibold">Que desafios a empresa enfrenta agora?</h2><p className="text-xs text-slate-500">Entra no contexto que a IA usa para gerar o planejamento.</p>
+        <textarea rows={6} value={des} disabled={!pode} onChange={e=>setDes(e.target.value)} className={txa+" mt-3"} placeholder="Um desafio por linha"/>
+        {pode&&<div className="flex justify-end mt-2"><Btn disabled={des===((P.empresa||{}).desafios||"")} onClick={()=>salvar({"empresa.desafios":des},"Desafios salvos ✓")}>Salvar</Btn></div>}</Card>
+      <Card><h2 className="text-lg font-semibold">Que datas a empresa comemora?</h2><p className="text-xs text-slate-500">Aniversário, fundação e eventos que se repetem todo ano.</p>
+        <div className="mt-3 divide-y divide-slate-100">{datas.map((d,i)=><div key={i} className="py-2 flex items-center gap-2"><div className="flex-1"><div className="text-sm text-navy">{d.nome}</div><div className="text-[11px] text-slate-400">{d.dia} de {MESES_EXT[(d.mes||1)-1]} · todo ano</div></div>{pode&&<button aria-label="Excluir data" onClick={()=>salvarIM({datas:datas.filter((_,j)=>j!==i)})} className="text-slate-300 hover:text-rose-500"><IcLixo/></button>}</div>)}
+          {!datas.length&&<Vazio>Nenhuma data.</Vazio>}</div>
+        {pode&&<div className="mt-3 flex flex-wrap items-end gap-2"><Campo rot="Nome" className="flex-1 min-w-[160px]"><input value={nd.nome} onChange={e=>setNd({...nd,nome:e.target.value})} placeholder="Ex.: Aniversário da empresa" className={inp}/></Campo>
+          <Campo rot="Data"><input type="date" value={nd.data} onChange={e=>setNd({...nd,data:e.target.value})} className={inp}/></Campo>
+          <Btn tipo="sec" disabled={!nd.nome||!nd.data} onClick={()=>{ const [,m,d]=nd.data.split("-").map(Number); salvarIM({datas:[...datas,{nome:nd.nome,dia:d,mes:m}]}); setNd({nome:"",data:""}); }}><IcMais/>Adicionar</Btn></div>}</Card></div>
+  </div>; }
+
+// ---------- Missão, visão e valores ----------
+function PEMVV({ctx}){ const {P,pode,salvar}=ctx; const I=P.identidade||{}; const pr=I.protegido||{};
+  const lock=k=><Cadeado pode={pode} on={!!pr[k]} onClick={()=>salvar({["identidade.protegido."+k]:!pr[k]})}/>;
+  const [edV,setEdV]=useState(null);
+  return <div className="space-y-5 max-w-4xl">
+    {[["missao","Missão","Por que a empresa existe?"],["visao","Visão","Aonde queremos chegar?"]].map(([k,r,q])=><Card key={k}><div className="flex justify-between"><Rotulo>{r}</Rotulo>{lock(k)}</div><h2 className="text-[22px] font-medium mt-1 mb-3">{q}</h2>
+      <TextoEditavel pode={pode} valor={I[k]} onSalvar={v=>salvar({["identidade."+k]:v},r+" salva ✓")} render={v=><p className="text-[19px] leading-relaxed text-slate-800">{negrito(v,k)}</p>} placeholder="Use **palavra** para destacar em negrito."/></Card>)}
+    <Card><div className="flex justify-between"><Rotulo>Valores</Rotulo>{lock("valores")}</div><h2 className="text-[22px] font-medium mt-1 mb-2">No que acreditamos?</h2>
+      <ul className="divide-y divide-stone-200/80">{(I.valores||[]).map((v,i)=><li key={i} className="py-3 flex gap-3 text-[16px] leading-relaxed"><span className="mt-2.5 w-1.5 h-1.5 rounded-full bg-slate-400 shrink-0"/><span><b className="text-navy">{v.t}:</b> <span className="text-slate-700">{v.d}</span></span></li>)}</ul>
+      {pode&&<button onClick={()=>setEdV((I.valores||[]).map(v=>`${v.t}: ${v.d}`).join("\n"))} className="mt-2 text-xs font-semibold text-brand hover:underline inline-flex items-center gap-1"><IcEdit/>Editar valores</button>}</Card>
+    {edV!==null&&<Modal titulo="Valores" largo onClose={()=>setEdV(null)} rodape={<><Btn tipo="txt" onClick={()=>setEdV(null)}>Cancelar</Btn><Btn onClick={()=>{ salvar({"identidade.valores":linhas(edV).map(l=>{ const i=l.indexOf(":"); return i>0?{t:l.slice(0,i).trim(),d:l.slice(i+1).trim()}:{t:l,d:""}; })},"Valores salvos ✓"); setEdV(null); }}>Salvar</Btn></>}>
+      <p className="text-xs text-slate-500">Um valor por linha, no formato <b>Nome do valor: explicação</b>.</p><textarea rows={14} value={edV} onChange={e=>setEdV(e.target.value)} className={txa}/></Modal>}
+  </div>; }
+
+// ---------- SWOT ----------
+function PESwot({ctx}){ const {P,pode,salvar,ia,criarAcao}=ctx; const sw=P.swot||{}; const pr=sw.protegido||{}; const [novo,setNovo]=useState({}); const [it,setIt]=useState(null);
+  const setQ=(q,lista,msg)=>salvar({["swot."+q]:lista},msg);
+  const vs=vetores(sw); const mx=Math.max(1,...vs.map(v=>v.v)); const topo=vs.filter(v=>v.v===mx&&mx>0);
+  const R=P.recomendacoes; const temSug=QUAD.some(([q])=>(sw[q]||[]).some(x=>x.sug));
+  return <div className="space-y-5">
+    {pode&&<div className="flex flex-wrap gap-2 justify-end">{temSug&&<span className="text-xs text-amber-700 self-center mr-auto">Há itens sugeridos pela IA esperando sua decisão (marcados em amarelo).</span>}<Btn tipo="ia" onClick={()=>ia.sugerirSwot()}><IcIA/>Sugerir itens com IA</Btn></div>}
+    <div className="grid lg:grid-cols-2 gap-5 items-start">{QUAD.map(([q,nome,sub,cor,chip,ic])=>{ const l=sw[q]||[]; const pts=somaQ(l);
+      return <Card key={q}><div className="flex items-start gap-3"><span className={"w-10 h-10 rounded-lg grid place-items-center "+cor}>{ic}</span><div className="flex-1"><h2 className="text-[22px] font-medium">{nome}</h2><p className="text-sm text-slate-500">{sub}</p></div>
+        <div className="flex items-center gap-1.5 mt-6"><Chip cls={chip}>{pts} pontos</Chip><Cadeado pode={pode} on={!!pr[q]} onClick={()=>salvar({["swot.protegido."+q]:!pr[q]})}/></div></div>
+        <ul className="mt-3 divide-y divide-stone-200/80">{l.map(x=><li key={x.id} className={"py-2.5 flex items-center gap-2 text-[14px] "+(x.sug?"bg-amber-50 -mx-2 px-2 rounded-lg":"")}>
+          <button onClick={()=>pode&&!x.sug&&setIt({q,x})} className={"flex-1 text-left "+(pode&&!x.sug?"hover:text-brand":"")}>{x.t}{x.sug&&<span className="block text-[11px] text-amber-700">Sugerido pela IA{x.motivo?` · ${x.motivo}`:""}</span>}</button>
+          {x.sug&&pode?<><Btn tipo="sec" cls="!h-7" onClick={()=>setQ(q,l.map(y=>y.id===x.id?{id:y.id,t:y.t,n:y.n}:y),"Item aceito ✓")}>Aceitar</Btn><Btn tipo="txt" cls="!h-7" onClick={()=>setQ(q,l.filter(y=>y.id!==x.id))}>Ignorar</Btn></>
+          :<select aria-label={"Nota de "+x.t} disabled={!pode} value={x.n} onChange={e=>setQ(q,l.map(y=>y.id===x.id?{...y,n:Number(e.target.value)}:y))} className="h-8 w-16 rounded-lg border border-slate-300 bg-white text-sm px-2">{[0,1,2,3,4,5].map(n=><option key={n}>{n}</option>)}</select>}</li>)}</ul>
+        {pode&&<form onSubmit={e=>{ e.preventDefault(); const t=String(novo[q]||"").trim(); if(!t) return; setQ(q,[...l,{id:uid(),t,n:3}]); setNovo({...novo,[q]:""}); }} className="mt-3 flex gap-2"><input value={novo[q]||""} onChange={e=>setNovo({...novo,[q]:e.target.value})} placeholder={"Adicionar "+nome.toLowerCase().replace(/s$/,"")+"…"} className={inp}/><button type="submit" aria-label="Adicionar item" className="h-10 w-10 shrink-0 rounded-full border border-slate-300 grid place-items-center text-slate-600 hover:bg-slate-50"><IcMais/></button></form>}</Card>; })}</div>
+    <Card><Rotulo>Direcionamento</Rotulo><h2 className="text-[22px] font-medium mt-1">Para onde a análise aponta?</h2>
+      <div className="mt-4 max-w-2xl">{topo.length>1?<><h3 className="text-[22px] font-medium">Empate entre: {topo.map(v=>v.nome).join(" e ")}</h3><p className="text-slate-500 mt-1">A empresa apresenta {topo.length} vetores estratégicos concorrentes. Reavalie as notas ou use um critério de prioridade estratégica.</p></>
+        :topo.length?<><h3 className="text-[22px] font-medium">{topo[0].nome}</h3><p className="text-slate-500 mt-1">{topo[0].txt}</p></>:<p className="text-slate-500">Dê notas aos itens para ver o direcionamento.</p>}</div>
+      <div className="mt-6 grid md:grid-cols-2 xl:grid-cols-4 gap-x-8 gap-y-5">{vs.map(v=><div key={v.k}><div className="flex justify-between items-baseline"><span className={"text-sm "+(v.v===mx?"font-semibold text-navy":"text-slate-600")}>{v.nome}</span><span className="text-lg font-semibold">{v.v}</span></div>
+        <div className="h-2 rounded-full bg-stone-200 mt-1"><div className={"h-2 rounded-full "+(v.v===mx?"bg-navy":"bg-slate-400")} style={{width:(v.v/mx*100)+"%"}}/></div><div className="text-[11px] text-slate-500 mt-1">{v.sub}</div></div>)}</div></Card>
+    <Recomendacoes ctx={ctx}/>
+    {it&&<ItemSwot ctx={ctx} q={it.q} x={it.x} onClose={()=>setIt(null)}/>}
+  </div>; }
+
+function ItemSwot({ctx,q,x,onClose}){ const {P,salvar,criarAcao}=ctx; const [t,setT]=useState(x.t); const l=(P.swot||{})[q]||[];
+  return <Modal titulo="Item da SWOT" onClose={onClose} rodape={<><Btn tipo="txt" cls="!text-rose-600 mr-auto" onClick={()=>{ salvar({["swot."+q]:l.filter(y=>y.id!==x.id)},"Item excluído"); onClose(); }}><IcLixo/>Excluir</Btn>
+    <Btn tipo="sec" onClick={()=>{ onClose(); criarAcao({texto:(q==="fraquezas"||q==="ameacas")?"Tratar: "+x.t:"Aproveitar: "+x.t,origem:"SWOT · "+QUAD.find(z=>z[0]===q)[1]}); }}>Criar plano de ação</Btn>
+    <Btn onClick={()=>{ salvar({["swot."+q]:l.map(y=>y.id===x.id?{...y,t}:y)},"Item salvo ✓"); onClose(); }}>Salvar</Btn></>}>
+    <Campo rot="Texto"><textarea rows={3} value={t} onChange={e=>setT(e.target.value)} className={txa}/></Campo>
+    <p className="text-xs text-slate-500">"Criar plano de ação" coloca este item como ação de um objetivo, com responsável e prazo.</p></Modal>; }
+
+function Recomendacoes({ctx}){ const {P,pode,salvar,ia,criarAcao}=ctx; const R=P.recomendacoes; const [ed,setEd]=useState(null);
+  const SEC=[["diretrizes","Diretrizes Estratégicas"],["iniciativas","Iniciativas Prioritárias"],["mitigacoes","Mitigações de Risco"],["kpis","KPIs"],["comunicacao","Comunicação"]];
+  const acao=(x,sec)=>pode&&criarAcao({texto:x,origem:"Recomendações · "+sec});
+  return <Card><div className="flex flex-wrap items-start justify-between gap-2"><h2 className="text-[22px] font-medium">Recomendações Estratégicas</h2>
+    {pode&&<div className="flex flex-wrap gap-1">{R&&<Btn tipo="txt" onClick={()=>setEd(JSON.parse(JSON.stringify(R)))}><IcEdit/>Editar</Btn>}{R&&<Btn tipo="txt" title="Excluir recomendações" onClick={()=>window.confirm("Excluir as recomendações?")&&salvar({recomendacoes:null},"Recomendações excluídas")}><IcLixo/></Btn>}<Btn tipo="txt" onClick={()=>ia.recomendacoes()}><IcIA/>{R?"Gerar de novo":"Gerar com IA"}</Btn></div>}</div>
+    {!R?<Vazio>Ainda não há recomendações. {pode?"Clique em Gerar com IA: ela usa a SWOT, o direcionamento e o mercado.":""}</Vazio>:<div className="mt-4 space-y-6">
+      <div className="max-w-2xl"><div className="text-[11px] text-slate-500">Direcionamentos predominantes</div><div className="text-lg mt-0.5">{R.direcionamento}</div><p className="text-sm text-slate-500 mt-2">{R.resumo}</p></div>
+      <div className="grid md:grid-cols-2 gap-x-10 gap-y-6">{SEC.map(([k,r])=><div key={k}><h3 className="text-sm font-semibold text-navy mb-1">{r}</h3>
+        <ul className="divide-y divide-stone-200/80">{(R[k]||[]).map((x,i)=><li key={i} onClick={()=>(k==="iniciativas"||k==="mitigacoes")&&acao(x,r)} className={"py-2.5 text-sm text-slate-700 "+(pode&&(k==="iniciativas"||k==="mitigacoes")?"cursor-pointer hover:text-brand":"")}>{x}</li>)}</ul>
+        {(k==="mitigacoes"||k==="iniciativas")&&pode&&<p className="text-[11px] text-slate-400 mt-1">Dica: clique num item para transformá-lo em plano de ação.</p>}</div>)}</div>
+      {R.roadmap&&<div><h3 className="text-sm font-semibold text-navy mb-2">Roadmap</h3><div className="grid md:grid-cols-3 gap-x-8">{[["curto","Curto prazo"],["medio","Médio prazo"],["longo","Longo prazo"]].map(([k,r])=><div key={k}><div className="text-[11px] text-slate-500">{r}</div><ul className="divide-y divide-stone-200/80">{(R.roadmap[k]||[]).map((x,i)=><li key={i} className="py-2.5 text-sm text-slate-700">{x}</li>)}</ul></div>)}</div></div>}
+      {R.geradoEm&&<p className="text-[11px] text-slate-400">Gerado pela IA em {brDataHora(R.geradoEm)}.</p>}</div>}
+    {ed&&<Modal titulo="Editar recomendações" largo onClose={()=>setEd(null)} rodape={<><Btn tipo="txt" onClick={()=>setEd(null)}>Cancelar</Btn><Btn onClick={()=>{ salvar({recomendacoes:ed},"Recomendações salvas ✓"); setEd(null); }}>Salvar</Btn></>}>
+      <Campo rot="Direcionamento"><input value={ed.direcionamento||""} onChange={e=>setEd({...ed,direcionamento:e.target.value})} className={inp}/></Campo>
+      <Campo rot="Resumo"><textarea rows={3} value={ed.resumo||""} onChange={e=>setEd({...ed,resumo:e.target.value})} className={txa}/></Campo>
+      {SEC.map(([k,r])=><Campo key={k} rot={r+" (um por linha)"}><textarea rows={5} value={(ed[k]||[]).join("\n")} onChange={e=>setEd({...ed,[k]:e.target.value.split("\n")})} onBlur={e=>setEd({...ed,[k]:linhas(e.target.value)})} className={txa}/></Campo>)}
+      {[["curto","Roadmap · curto prazo"],["medio","Roadmap · médio prazo"],["longo","Roadmap · longo prazo"]].map(([k,r])=><Campo key={k} rot={r}><textarea rows={3} value={((ed.roadmap||{})[k]||[]).join("\n")} onChange={e=>setEd({...ed,roadmap:{...(ed.roadmap||{}),[k]:e.target.value.split("\n")}})} onBlur={e=>setEd({...ed,roadmap:{...(ed.roadmap||{}),[k]:linhas(e.target.value)}})} className={txa}/></Campo>)}</Modal>}
+  </Card>; }
+
+// ---------- Canvas ----------
+function PECanvas({ctx}){ const {P,pode,salvar,ia,criarAcao}=ctx; const C=P.canvas||{}; const B=C.blocos||{}; const pr=C.protegido||{}; const [ed,setEd]=useState(null);
+  const bloco=k=>{ const [,nome,q]=BLOCOS.find(b=>b[0]===k); const b=B[k]||{}; const n=(b.itens||[]).length;
+    return <div className="p-5 h-full">
+      <div className="flex items-start justify-between"><span className="w-8 h-8 rounded-md bg-amber-100 text-amber-700 grid place-items-center">{ICB[k]}</span><div className="flex gap-1">{pode&&<button aria-label={"Editar "+nome} onClick={()=>setEd({k,resumo:b.resumo||"",itens:(b.itens||[]).join("\n")})} className="text-slate-400 hover:text-navy p-1"><IcEdit/></button>}<Cadeado pode={pode} on={!!pr[k]} onClick={()=>salvar({["canvas.protegido."+k]:!pr[k]})}/></div></div>
+      <div className="mt-3 flex items-center gap-2"><h3 className="font-semibold text-navy">{nome}</h3>{n>0&&<span className="text-[11px] w-5 h-5 rounded-full bg-stone-100 grid place-items-center">{n}</span>}</div>
+      <p className="text-xs text-slate-500 mt-0.5">{q}</p>
+      <div onClick={()=>pode&&setEd({k,resumo:b.resumo||"",itens:(b.itens||[]).join("\n")})} className={pode?"cursor-pointer":""}>
+        {b.resumo?<p className="text-[13.5px] text-navy font-medium mt-3 leading-snug">{b.resumo}</p>:<p className="text-sm text-slate-400 mt-3">{pode?"Clique para preencher.":"Vazio."}</p>}
+        <ul className="mt-3 space-y-2">{(b.itens||[]).map((x,i)=><li key={i} className="flex gap-2 text-[13px] text-slate-600 leading-snug"><span className="mt-1.5 w-1.5 h-1.5 rounded-full bg-slate-400 shrink-0"/>{x}</li>)}</ul></div></div>; };
+  const rub=C.rubrica||[]; const pts=rub.reduce((s,x)=>s+(Number(x.p)||0),0); const nota=rub.length?pts/(rub.length*2)*10:null;
+  return <div className="space-y-5">
+    <Card className="!p-0 overflow-hidden">
+      <div className="p-6 pb-3 flex flex-wrap items-start justify-between gap-2"><div><Rotulo>Business Model Canvas</Rotulo><h2 className="text-[22px] font-medium mt-1">Como a empresa cria, entrega e captura valor?</h2><p className="text-sm text-slate-500">Clique em um bloco para editar. O cadeado protege o bloco quando a IA regenerar o Canvas.</p></div>
+        {pode&&<Btn tipo="sec" onClick={()=>ia.canvas()}><IcIA/>{Object.keys(B).length?"Regenerar Canvas":"Gerar Canvas com IA"}</Btn>}</div>
+      <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-5 border-t border-stone-200 divide-stone-200">
+        <div className="xl:row-span-2 border-b xl:border-b-0 md:border-r border-stone-200">{bloco("parcerias")}</div>
+        <div className="border-b md:border-r border-stone-200">{bloco("atividades")}</div>
+        <div className="xl:row-span-2 border-b xl:border-b-0 md:border-r border-stone-200">{bloco("proposta")}</div>
+        <div className="border-b md:border-r border-stone-200">{bloco("relacionamento")}</div>
+        <div className="xl:row-span-2 border-b xl:border-b-0 border-stone-200">{bloco("segmentos")}</div>
+        <div className="border-b xl:border-b-0 md:border-r border-stone-200">{bloco("recursos")}</div>
+        <div className="border-b xl:border-b-0 md:border-r border-stone-200">{bloco("canais")}</div></div>
+      <div className="grid md:grid-cols-2 border-t border-stone-200"><div className="md:border-r border-b md:border-b-0 border-stone-200">{bloco("custos")}</div><div>{bloco("receitas")}</div></div></Card>
+    <div className="grid lg:grid-cols-2 gap-5 items-start">
+      <Card><Rotulo>Rubrica de qualidade</Rotulo><h2 className="text-[22px] font-medium mt-1">Quão sólido está o modelo?</h2>
+        {nota==null?<Vazio>A IA avalia o Canvas quando ele é gerado ou regenerado.</Vazio>:<>
+        <div className="mt-3 flex items-baseline gap-2"><span className={"text-6xl font-light "+(nota>=7?"text-emerald-700":nota>=5?"text-amber-600":"text-rose-600")}>{nota.toLocaleString("pt-BR",{maximumFractionDigits:1})}</span><span className="text-slate-500">/ 10</span></div>
+        <p className="text-sm text-slate-600 mt-1">{pts} de {rub.length*2} pontos na autoavaliação do Canvas.</p>
+        <div className="h-1.5 rounded-full bg-stone-200 mt-3"><div className="h-1.5 rounded-full bg-emerald-700" style={{width:(nota*10)+"%"}}/></div>
+        <div className="mt-5"><Rotulo>Critério a critério</Rotulo></div>
+        <ul className="mt-1 divide-y divide-stone-200/80">{rub.map((x,i)=><li key={i} className="py-2.5 flex items-center justify-between text-sm" title={x.motivo||""}><span>{x.c}</span><Chip cls={x.p>=2?"bg-emerald-50 text-emerald-700":x.p==1?"bg-amber-50 text-amber-700":"bg-rose-50 text-rose-700"}>{x.p} de 2</Chip></li>)}</ul>
+        <div className="mt-5"><Rotulo>O que fortalecer</Rotulo></div>
+        <ListaEditavel itens={C.fortalecer} pode={pode} onSalvar={v=>salvar({"canvas.fortalecer":v})} onItem={pode?x=>criarAcao({texto:x,origem:"Canvas · o que fortalecer"}):null}/></>}</Card>
+      <Card><h2 className="text-[22px] font-medium">O que ainda precisa ser testado?</h2><p className="text-sm text-slate-500">Clique em um item para registrar um plano de ação.</p>
+        <div className="mt-4"><Rotulo>Hipóteses críticas</Rotulo></div>
+        <div className="mt-2 space-y-2">{(C.hipoteses||[]).map((h,i)=><button key={i} disabled={!pode} onClick={()=>criarAcao({texto:"Testar: "+h.t,detalhe:h.teste,origem:"Canvas · hipótese crítica"})} className="w-full text-left rounded-xl bg-stone-100/80 hover:bg-stone-200/70 px-3.5 py-3 flex gap-2">
+          <div className="flex-1"><div className="text-sm text-navy">{h.t}</div>{h.teste&&<div className="text-xs text-slate-500 mt-1"><b>Como testar:</b> {h.teste}</div>}{RISCO[h.risco]&&<div className="mt-2"><Chip cls={RISCO[h.risco][1]}>{RISCO[h.risco][0]}</Chip></div>}</div><span className="self-center text-slate-400"><IcSeta/></span></button>)}
+          {!(C.hipoteses||[]).length&&<Vazio>Sem hipóteses ainda.</Vazio>}</div>
+        <div className="mt-5"><Rotulo>Testes de coerência</Rotulo></div>
+        <div className="mt-2 space-y-2">{(C.coerencia||[]).map((x,i)=><div key={i} className="rounded-xl bg-stone-100/80 px-3.5 py-2.5 text-sm text-navy">{x}</div>)}</div></Card></div>
+    {ed&&<Modal titulo={BLOCOS.find(b=>b[0]===ed.k)[1]} largo onClose={()=>setEd(null)} rodape={<><Btn tipo="txt" onClick={()=>setEd(null)}>Cancelar</Btn><Btn onClick={()=>{ salvar({["canvas.blocos."+ed.k]:{resumo:ed.resumo.trim(),itens:linhas(ed.itens)}},"Bloco salvo ✓"); setEd(null); }}>Salvar</Btn></>}>
+      <p className="text-xs text-slate-500">{BLOCOS.find(b=>b[0]===ed.k)[2]}</p>
+      <Campo rot="Resumo (frase principal)"><textarea rows={3} value={ed.resumo} onChange={e=>setEd({...ed,resumo:e.target.value})} className={txa}/></Campo>
+      <Campo rot="Itens (um por linha)"><textarea rows={10} value={ed.itens} onChange={e=>setEd({...ed,itens:e.target.value})} className={txa}/></Campo></Modal>}
+  </div>; }
+
+// ---------- Objetivos ----------
+function PEObjetivos({ctx}){ const {P,pode,salvar,usuarios,ia}=ctx; const O=P.objetivos||{}; const [novo,setNovo]=useState({}); const [ab,setAb]=useState(null);
+  const todos=PERSP.flatMap(([k])=>O[k]||[]); const comAcao=todos.filter(o=>(o.acoes||[]).length||((o.indicador||{}).nome)).length;
+  const setP=(k,l,msg)=>salvar({["objetivos."+k]:l},msg);
+  const acoesTot=todos.flatMap(o=>o.acoes||[]); const conc=acoesTot.filter(a=>a.status==="con").length;
+  return <div className="space-y-5">
+    <Card><h2 className="text-[22px] font-medium">Quanto do planejamento já virou ação?</h2>
+      <div className="mt-3 flex items-baseline gap-2"><span className="text-6xl font-light">{comAcao}</span><span className="text-slate-500">de {todos.length}</span></div>
+      <p className="text-sm text-slate-600">objetivos com plano de ação ou indicador</p>
+      <div className="h-1.5 rounded-full bg-stone-200 mt-3"><div className="h-1.5 rounded-full bg-navy" style={{width:(todos.length?comAcao/todos.length*100:0)+"%"}}/></div>
+      <div className="mt-3 flex gap-8 text-sm"><div><div className="text-lg font-semibold">{acoesTot.length}</div><div className="text-xs text-slate-500">ações planejadas</div></div><div><div className="text-lg font-semibold">{conc}</div><div className="text-xs text-slate-500">ações concluídas</div></div><div><div className="text-lg font-semibold">{todos.filter(o=>(o.indicador||{}).nome).length}</div><div className="text-xs text-slate-500">com indicador</div></div></div></Card>
+    <div className="grid lg:grid-cols-2 gap-5 items-start">{PERSP.map(([k,nome,sub,ic])=>{ const l=O[k]||[];
+      return <Card key={k}><div className="flex items-start gap-3"><span className="w-10 h-10 rounded-lg bg-amber-50 text-amber-700 grid place-items-center">{ic}</span><div className="flex-1"><h2 className="text-[20px] font-medium">{nome}</h2><p className="text-sm text-slate-500">{sub}</p></div><Chip>{l.length} objetivo{l.length===1?"":"s"}</Chip></div>
+        <ul className="mt-3 divide-y divide-stone-200/80">{l.map(o=>{ const na=(o.acoes||[]).length, ind=(o.indicador||{}).nome;
+          return <li key={o.id} className="py-2.5"><button onClick={()=>setAb({k,id:o.id})} className="w-full text-left flex items-start gap-2 group"><span className="flex-1 text-sm text-slate-800 group-hover:text-brand">{o.t}</span>
+            <span className="flex gap-1 shrink-0">{ind&&<Chip cls="bg-indigo-50 text-brand" title={ind}>indicador</Chip>}{na>0&&<Chip cls="bg-emerald-50 text-emerald-700">{na} aç{na>1?"ões":"ão"}</Chip>}</span><span className="text-slate-300"><IcSeta/></span></button></li>; })}</ul>
+        {pode&&<form onSubmit={e=>{ e.preventDefault(); const t=String(novo[k]||"").trim(); if(!t) return; setP(k,[...l,{id:uid(),t,indicador:{},acoes:[]}],"Objetivo adicionado ✓"); setNovo({...novo,[k]:""}); }} className="mt-3 flex gap-2"><input value={novo[k]||""} onChange={e=>setNovo({...novo,[k]:e.target.value})} placeholder="Adicionar novo objetivo…" className={inp}/><button type="submit" className="h-10 px-3 rounded-full border border-slate-300 text-sm font-semibold text-slate-600 hover:bg-slate-50 whitespace-nowrap">+ Adicionar</button></form>}</Card>; })}</div>
+    {ab&&<ObjetivoModal ctx={ctx} k={ab.k} id={ab.id} onClose={()=>setAb(null)}/>}
+  </div>; }
+
+function ObjetivoModal({ctx,k,id,onClose}){ const {P,pode,salvar,usuarios}=ctx; const l=(P.objetivos||{})[k]||[]; const o0=l.find(x=>x.id===id); const [o,setO]=useState(()=>JSON.parse(JSON.stringify(o0||{})));
+  if(!o0) return null; const ind=o.indicador||{}; const setInd=(c,v)=>setO({...o,indicador:{...ind,[c]:v}});
+  const setA=(aid,c,v)=>setO({...o,acoes:(o.acoes||[]).map(a=>a.id===aid?{...a,[c]:v}:a)});
+  const gravar=()=>{ salvar({["objetivos."+k]:l.map(x=>x.id===id?{...o,acoes:(o.acoes||[]).filter(a=>String(a.t||"").trim())}:x)},"Objetivo salvo ✓"); onClose(); };
+  return <Modal titulo="Objetivo" largo onClose={onClose} rodape={pode?<><Btn tipo="txt" cls="!text-rose-600 mr-auto" onClick={()=>{ if(window.confirm("Excluir este objetivo e as ações dele?")){ salvar({["objetivos."+k]:l.filter(x=>x.id!==id)},"Objetivo excluído"); onClose(); } }}><IcLixo/>Excluir</Btn><Btn tipo="txt" onClick={onClose}>Cancelar</Btn><Btn onClick={gravar}>Salvar</Btn></>:<Btn tipo="sec" onClick={onClose}>Fechar</Btn>}>
+    <Campo rot="Objetivo"><textarea rows={2} disabled={!pode} value={o.t} onChange={e=>setO({...o,t:e.target.value})} className={txa}/></Campo>
+    <div className="rounded-xl border border-slate-200 p-3 space-y-2"><div className="text-sm font-semibold text-navy">Indicador</div>
+      <div className="grid sm:grid-cols-3 gap-2"><Campo rot="Nome do indicador" className="sm:col-span-3"><input disabled={!pode} value={ind.nome||""} onChange={e=>setInd("nome",e.target.value)} placeholder="Ex.: Receita anual" className={inp}/></Campo>
+        <Campo rot="Situação atual"><input disabled={!pode} value={ind.atual||""} onChange={e=>setInd("atual",e.target.value)} placeholder="Ex.: R$ 24 mi" className={inp}/></Campo>
+        <Campo rot="Meta"><input disabled={!pode} value={ind.meta||""} onChange={e=>setInd("meta",e.target.value)} placeholder="Ex.: R$ 28,8 mi" className={inp}/></Campo>
+        <Campo rot="Prazo"><input type="date" disabled={!pode} value={ind.prazo||""} onChange={e=>setInd("prazo",e.target.value)} className={inp}/></Campo></div></div>
+    <div className="rounded-xl border border-slate-200 p-3"><div className="flex items-center justify-between"><div className="text-sm font-semibold text-navy">Plano de ação</div>{pode&&<Btn tipo="txt" onClick={()=>setO({...o,acoes:[...(o.acoes||[]),{id:uid(),t:"",resp:"",prazo:"",status:"nao"}]})}><IcMais/>Ação</Btn>}</div>
+      <div className="mt-2 space-y-2">{(o.acoes||[]).map(a=><div key={a.id} className="rounded-lg bg-slate-50 p-2.5 space-y-2">
+        <div className="flex gap-2"><input disabled={!pode} value={a.t} onChange={e=>setA(a.id,"t",e.target.value)} placeholder="O que fazer" className={inp}/>{pode&&<button aria-label="Remover ação" onClick={()=>setO({...o,acoes:o.acoes.filter(x=>x.id!==a.id)})} className="text-slate-400 hover:text-rose-500 px-1"><IcLixo/></button>}</div>
+        {a.detalhe&&<p className="text-xs text-slate-500">{a.detalhe}</p>}
+        <div className="grid sm:grid-cols-3 gap-2"><select disabled={!pode} aria-label="Responsável" value={a.resp||""} onChange={e=>setA(a.id,"resp",e.target.value)} className={inp}><option value="">Responsável…</option>{usuarios.map(u=><option key={u.email} value={u.nome}>{u.nome}</option>)}{a.resp&&!usuarios.some(u=>u.nome===a.resp)&&<option>{a.resp}</option>}</select>
+          <input type="date" disabled={!pode} aria-label="Prazo" value={a.prazo||""} onChange={e=>setA(a.id,"prazo",e.target.value)} className={inp}/>
+          <select disabled={!pode} aria-label="Situação" value={a.status||"nao"} onChange={e=>setA(a.id,"status",e.target.value)} className={inp}>{Object.entries(ST_ACAO).map(([v,[r]])=><option key={v} value={v}>{r}</option>)}</select></div>
+        {a.origem&&<div className="text-[11px] text-slate-400">Origem: {a.origem}</div>}</div>)}
+        {!(o.acoes||[]).length&&<p className="text-sm text-slate-400">Nenhuma ação ainda.</p>}</div></div>
+  </Modal>; }
+
+// criar ação a partir de SWOT, recomendações, Canvas
+function CriarAcaoModal({ctx,base,onClose}){ const {P,salvar,usuarios}=ctx; const O=P.objetivos||{}; const ops=PERSP.flatMap(([k,nome])=>(O[k]||[]).map(o=>({k,o,nome})));
+  const [f,setF]=useState({t:base.texto||"",obj:ops[0]?ops[0].k+"|"+ops[0].o.id:"",resp:"",prazo:""});
+  const gravar=()=>{ const [k,id]=f.obj.split("|"); const l=O[k]||[]; salvar({["objetivos."+k]:l.map(o=>o.id===id?{...o,acoes:[...(o.acoes||[]),{id:uid(),t:f.t.trim(),resp:f.resp,prazo:f.prazo,status:"nao",origem:base.origem||"",detalhe:base.detalhe||""}]}:o)},"Ação criada no objetivo ✓"); onClose(); };
+  return <Modal titulo="Criar plano de ação" onClose={onClose} rodape={<><Btn tipo="txt" onClick={onClose}>Cancelar</Btn><Btn disabled={!f.t.trim()||!f.obj} onClick={gravar}>Criar ação</Btn></>}>
+    {!ops.length?<p className="text-sm text-amber-700">Cadastre pelo menos um objetivo na aba Objetivos para receber as ações.</p>:<>
+    <Campo rot="Ação"><textarea rows={3} value={f.t} onChange={e=>setF({...f,t:e.target.value})} className={txa}/></Campo>
+    {base.detalhe&&<p className="text-xs text-slate-500">{base.detalhe}</p>}
+    <Campo rot="Em qual objetivo?"><select value={f.obj} onChange={e=>setF({...f,obj:e.target.value})} className={inp}>{PERSP.map(([k,nome])=>(O[k]||[]).length?<optgroup key={k} label={nome}>{O[k].map(o=><option key={o.id} value={k+"|"+o.id}>{o.t}</option>)}</optgroup>:null)}</select></Campo>
+    <div className="grid grid-cols-2 gap-2"><Campo rot="Responsável"><select value={f.resp} onChange={e=>setF({...f,resp:e.target.value})} className={inp}><option value="">—</option>{usuarios.map(u=><option key={u.email} value={u.nome}>{u.nome}</option>)}</select></Campo><Campo rot="Prazo"><input type="date" value={f.prazo} onChange={e=>setF({...f,prazo:e.target.value})} className={inp}/></Campo></div></>}
+  </Modal>; }
+
+// ---------- Sistema de gestão ----------
+function PESG({ctx}){ const {P,pode,salvar,ia}=ctx; const S=P.sg||{}; const pr=S.protegido||{};
+  const escritas=SG_SECOES.filter(([k])=>Array.isArray(S[k])?S[k].length:String(S[k]||"").trim()).length;
+  const [edP,setEdP]=useState(null);
+  return <div className="space-y-5 max-w-5xl">
+    <Card><div className="flex flex-wrap items-start justify-between gap-2"><div><h2 className="text-[22px] font-medium">O que o seu sistema de gestão declara?</h2><p className="text-sm text-slate-500">Política, escopo, partes interessadas e objetivos do sistema de gestão.</p><p className="text-xs text-slate-400 mt-2">{escritas} de {SG_SECOES.length} seções escritas.</p></div>
+      {pode&&<Btn tipo="sec" onClick={()=>ia.sg()}><IcIA/>Gerar com IA</Btn>}</div></Card>
+    {SG_SECOES.map(([k,nome,sub,tipo])=><Card key={k}><div className="flex items-start gap-3"><span className="w-9 h-9 rounded-lg bg-amber-50 text-amber-700 grid place-items-center"><Svg size={16}><path d="M12 3l7 3v5c0 4.5-3 8.3-7 10-4-1.7-7-5.5-7-10V6z"/></Svg></span><div className="flex-1"><h2 className="text-[20px] font-medium">{nome}</h2><p className="text-sm text-slate-500">{sub}</p></div><Cadeado pode={pode} on={!!pr[k]} onClick={()=>salvar({["sg.protegido."+k]:!pr[k]})}/></div>
+      <div className="mt-3 max-w-3xl">{tipo==="lista"?<ListaEditavel itens={S[k]} pode={pode} onSalvar={v=>salvar({["sg."+k]:v},"Salvo ✓")} vazio="Nada escrito ainda."/>
+        :tipo==="texto"?<TextoEditavel valor={S[k]} pode={pode} onSalvar={v=>salvar({["sg."+k]:v},"Salvo ✓")} placeholder="Ex.: Desenvolvimento, fabricação e comercialização de produtos domissanitários na unidade de São José dos Campos-SP."/>
+        :<div><table className="w-full text-sm"><tbody>{(S.partes||[]).map((x,i)=><tr key={i} className="border-t border-stone-200/80 first:border-0"><td className="py-2.5 pr-4 font-medium text-navy align-top w-1/3">{x.parte}</td><td className="py-2.5 text-slate-600">{x.expectativa}</td></tr>)}</tbody></table>
+          {!(S.partes||[]).length&&<p className="text-sm text-slate-400">Nada escrito ainda.</p>}
+          {pode&&<button onClick={()=>setEdP((S.partes||[]).map(x=>`${x.parte}: ${x.expectativa}`).join("\n"))} className="mt-2 text-xs font-semibold text-brand hover:underline inline-flex items-center gap-1"><IcEdit/>Editar partes interessadas</button>}</div>}</div></Card>)}
+    {edP!==null&&<Modal titulo="Partes interessadas" largo onClose={()=>setEdP(null)} rodape={<><Btn tipo="txt" onClick={()=>setEdP(null)}>Cancelar</Btn><Btn onClick={()=>{ salvar({"sg.partes":linhas(edP).map(l=>{ const i=l.indexOf(":"); return i>0?{parte:l.slice(0,i).trim(),expectativa:l.slice(i+1).trim()}:{parte:l,expectativa:""}; })},"Salvo ✓"); setEdP(null); }}>Salvar</Btn></>}>
+      <p className="text-xs text-slate-500">Uma por linha: <b>Parte interessada: o que ela espera</b>.</p><textarea rows={12} value={edP} onChange={e=>setEdP(e.target.value)} className={txa}/></Modal>}
+  </div>; }
+
+// ===================== Inteligência de Mercado =====================
+const ABAS_IM=[["panorama","Panorama"],["concorrentes","Concorrentes"],["empresa","Sua empresa"],["fontes","Fontes"]];
+const CONF={confirmado:["Confirmado","bg-emerald-50 text-emerald-700"],estimado:["Estimado","bg-orange-50 text-orange-700"]};
+const ConfChip=({c})=>CONF[c]?<Chip cls={CONF[c][1]}>● {CONF[c][0]}</Chip>:null;
+function TelaIM({ctx,aba,setAba}){
+  return <div className="space-y-5">
+    <div className="flex flex-wrap items-center gap-3"><span className="w-9 h-9 rounded-xl bg-amber-400 text-navy grid place-items-center"><Svg><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1"/><path d="M12 3v2M21 12h-2"/></Svg></span>
+      <h1 className="text-[24px] font-semibold tracking-tight">Inteligência de Mercado</h1></div>
+    <Abas abas={ABAS_IM} aba={aba} setAba={setAba}/>
+    {aba==="panorama"?<IMPanorama ctx={ctx}/>:aba==="concorrentes"?<IMConcorrentes ctx={ctx}/>:aba==="empresa"?<IMEmpresa ctx={ctx}/>:<IMFontes ctx={ctx}/>}
+    <Sugestao ctx={ctx}/>
+  </div>; }
+// depois de uma pesquisa, sugere revisar o planejamento
+function Sugestao({ctx}){ const {IM,irPara}=ctx; if(!IM||!IM.ultimaPesquisa) return null;
+  return <div className="flex gap-3 items-start"><span className="w-9 h-9 rounded-full bg-navy text-white grid place-items-center shrink-0"><IcIA s={16}/></span>
+    <div><div className="bg-white border border-slate-200 rounded-2xl rounded-tl-sm px-4 py-3 text-sm text-slate-700 max-w-xl">Você já tem um Planejamento estratégico. Vale revisá-lo com o que a pesquisa de {brData(IM.ultimaPesquisa.slice(0,10))} trouxe: concorrentes e tendências novas costumam mudar as forças, as fraquezas, as oportunidades e as ameaças.</div>
+      <div className="mt-2 flex flex-wrap gap-2"><Btn tipo="sec" onClick={()=>irPara("pe/swot")}>Revisar a SWOT ›</Btn><Btn tipo="sec" onClick={()=>irPara("pe/canvas")}>Revisar o Canvas ›</Btn></div></div></div>; }
+
+function IMPanorama({ctx}){ const {IM,concorrentes,pode,salvarIM,ia,irPara}=ctx; const p=(IM&&IM.panorama)||{}; const [ed,setEd]=useState(null); const [ver,setVer]=useState(null);
+  return <div className="space-y-5">
+    <div className="grid xl:grid-cols-2 gap-5 items-start">
+      <Card><div className="flex flex-wrap items-start justify-between gap-2"><Rotulo>{p.mercado||"Mercado"}{p.pais?" · "+p.pais:""}</Rotulo>
+        {pode&&<div className="flex gap-1"><Btn tipo="txt" onClick={()=>setEd({...p})}><IcEdit/>Editar dados</Btn><Btn tipo="ia" onClick={()=>ia.mercado()}><IcIA/>Nova pesquisa</Btn></div>}</div>
+        <h2 className="text-[22px] font-medium mt-1">Qual é o tamanho do seu mercado?</h2>
+        {p.dataPesquisa&&<p className="text-sm text-slate-500">Pesquisa de {brData(p.dataPesquisa)}{p.buscas?`, com ${p.buscas} buscas na web`:""}.</p>}
+        <div className="mt-4 flex items-baseline gap-2 flex-wrap"><span className="text-5xl md:text-6xl font-light tracking-tight">{p.tamanho||"—"}</span>{p.tamanhoAno&&<span className="text-slate-500 text-lg">{p.tamanhoAno}</span>}</div>
+        <p className="text-sm text-slate-600 mt-2 max-w-md">Quanto o mercado de {String(p.mercado||"").charAt(0).toLowerCase()+String(p.mercado||"").slice(1)} movimenta por ano.</p>
+        <div className="mt-3 flex flex-wrap gap-4 text-xs text-slate-500"><span>Tamanho <ConfChip c={p.tamanhoConf}/></span><span>Crescimento <ConfChip c={p.crescimentoConf}/></span></div>
+        <div className="mt-4 pt-4 border-t border-slate-200 flex gap-10"><div><div className="text-xl text-emerald-700">{p.crescimento||"—"}</div><div className="text-xs text-slate-500">Crescimento{p.crescimentoPeriodo?` (${p.crescimentoPeriodo})`:""}</div></div><div><div className="text-xl">{concorrentes.length}</div><div className="text-xs text-slate-500">Concorrentes mapeados</div></div></div></Card>
+      <Card><h2 className="text-[22px] font-medium">Quem compra e como decide?</h2>{p.quemCompraResumo&&<p className="text-sm text-slate-500 mt-1 max-w-xl">{p.quemCompraResumo}</p>}
+        <ul className="mt-3 space-y-3">{(p.quemCompra||[]).map((x,i)=><li key={i} className="flex gap-3"><span className="mt-2 w-1.5 h-1.5 rounded-full bg-slate-400 shrink-0"/><div><div className="text-sm text-navy">{x.t}</div><div className="text-xs text-slate-500">{[x.peso,x.d].filter(Boolean).join(" · ")}</div></div></li>)}</ul>
+        {!(p.quemCompra||[]).length&&<Vazio>Rode uma pesquisa para preencher.</Vazio>}</Card></div>
+    <div className="grid xl:grid-cols-2 gap-5 items-start">
+      <Card><div className="flex justify-between items-center"><h2 className="text-[22px] font-medium">Quem disputa o seu cliente?</h2><Btn tipo="txt" onClick={()=>irPara("im/concorrentes")}>Ver os {concorrentes.length}</Btn></div>
+        <div className="mt-3 space-y-2">{concorrentes.slice(0,5).map(c=><button key={c.id} onClick={()=>setVer(c.id)} className="w-full text-left rounded-xl bg-stone-100/80 hover:bg-stone-200/70 px-3.5 py-2.5 flex items-center gap-3"><span className={"w-1.5 h-1.5 rounded-full "+(c.analise?"bg-emerald-500":"bg-slate-400")}/><div className="flex-1"><div className="text-sm text-navy">{c.nome}</div><div className="text-xs text-slate-500">Presença digital: {c.presenca||"—"}</div></div><IcSeta/></button>)}
+          {!concorrentes.length&&<Vazio>Nenhum concorrente mapeado.</Vazio>}</div></Card>
+      <Card><h2 className="text-[22px] font-medium">O que está mudando?</h2>
+        <ul className="mt-3 space-y-4">{(p.tendencias||[]).map((x,i)=><li key={i} className="flex gap-3 items-start"><span className={"mt-2 w-1.5 h-1.5 rounded-full shrink-0 "+(x.forte?"bg-orange-600":"bg-slate-400")}/><div className="flex-1"><div className="text-sm text-navy">{x.t}</div><div className="text-xs text-slate-500 leading-relaxed">{x.d}</div></div><ConfChip c={x.conf}/></li>)}</ul>
+        {!(p.tendencias||[]).length&&<Vazio>Rode uma pesquisa para preencher.</Vazio>}</Card></div>
+    <Card><h2 className="text-[22px] font-medium">O que saiu na imprensa?</h2>
+      <ul className="mt-3 space-y-3">{(p.imprensa||[]).map((x,i)=><li key={i} className="flex gap-3"><span className="mt-2 w-1.5 h-1.5 rounded-full bg-slate-400 shrink-0"/><div className="min-w-0"><a href={x.url} target="_blank" rel="noreferrer" className="text-sm text-navy hover:text-brand hover:underline">{x.t}</a><div className="text-xs text-slate-500 truncate">{x.url}{x.data?" · "+x.data:""}</div></div></li>)}</ul>
+      {!(p.imprensa||[]).length&&<Vazio>Sem notícias.</Vazio>}</Card>
+    {(IM&&IM.fontesPesquisa||[]).length>0&&<details className="text-xs text-slate-500"><summary className="cursor-pointer">Fontes consultadas pela IA na última pesquisa ({IM.fontesPesquisa.length})</summary><ul className="mt-2 space-y-1">{IM.fontesPesquisa.map((f,i)=><li key={i}><a href={f.url} target="_blank" rel="noreferrer" className="hover:underline">{f.titulo}</a></li>)}</ul></details>}
+    {ed&&<Modal titulo="Dados do mercado" largo onClose={()=>setEd(null)} rodape={<><Btn tipo="txt" onClick={()=>setEd(null)}>Cancelar</Btn><Btn onClick={()=>{ salvarIM({panorama:ed}); setEd(null); }}>Salvar</Btn></>}>
+      <div className="grid sm:grid-cols-2 gap-3"><Campo rot="Mercado"><input value={ed.mercado||""} onChange={e=>setEd({...ed,mercado:e.target.value})} className={inp}/></Campo><Campo rot="País"><input value={ed.pais||""} onChange={e=>setEd({...ed,pais:e.target.value})} className={inp}/></Campo>
+        <Campo rot="Tamanho"><input value={ed.tamanho||""} onChange={e=>setEd({...ed,tamanho:e.target.value})} placeholder="R$ 38 bilhões" className={inp}/></Campo><Campo rot="Ano do dado"><input value={ed.tamanhoAno||""} onChange={e=>setEd({...ed,tamanhoAno:e.target.value})} className={inp}/></Campo>
+        <Campo rot="Crescimento"><input value={ed.crescimento||""} onChange={e=>setEd({...ed,crescimento:e.target.value})} className={inp}/></Campo><Campo rot="Período do crescimento"><input value={ed.crescimentoPeriodo||""} onChange={e=>setEd({...ed,crescimentoPeriodo:e.target.value})} className={inp}/></Campo>
+        <Campo rot="Tamanho é"><select value={ed.tamanhoConf||""} onChange={e=>setEd({...ed,tamanhoConf:e.target.value})} className={inp}><option value="estimado">Estimado</option><option value="confirmado">Confirmado</option></select></Campo><Campo rot="Crescimento é"><select value={ed.crescimentoConf||""} onChange={e=>setEd({...ed,crescimentoConf:e.target.value})} className={inp}><option value="estimado">Estimado</option><option value="confirmado">Confirmado</option></select></Campo></div>
+      <Campo rot="Quem compra e como decide (resumo)"><textarea rows={3} value={ed.quemCompraResumo||""} onChange={e=>setEd({...ed,quemCompraResumo:e.target.value})} className={txa}/></Campo></Modal>}
+    {ver&&<ConcorrenteModal ctx={ctx} id={ver} onClose={()=>setVer(null)}/>}
+  </div>; }
+
+function IMConcorrentes({ctx}){ const {concorrentes,pode,ia,db,notify,IM,salvarIM}=ctx; const [sel,setSel]=useState([]); const [ver,setVer]=useState(null); const [ord,setOrd]=useState("nome"); const [novo,setNovo]=useState(null);
+  const lista=[...concorrentes].sort((a,b)=>ord==="presenca"?["Alta","Média","Baixa",""].indexOf(a.presenca||"")-["Alta","Média","Baixa",""].indexOf(b.presenca||""):ord==="analise"?(b.analise?1:0)-(a.analise?1:0):String(a.nome).localeCompare(String(b.nome),"pt-BR"));
+  const nAn=concorrentes.filter(c=>c.analise).length;
   return <div className="space-y-4">
-    <Card><div className="flex flex-wrap justify-between gap-3 items-start"><div><h2 className="text-xl font-bold">{r.titulo}</h2><div className="mt-1 text-sm text-slate-600">{brData(r.data)} · {r.tipo==="diretoria"?"Diretoria":`Área: ${r.area||"—"}`}{r.participantes?` · participantes: ${r.participantes}`:""}</div></div>
-      <div className="flex gap-2">{pode&&<Btn tipo="perigo" onClick={excluir}>Excluir</Btn>}{ed?<Btn onClick={concluir}>Concluir e registrar ata</Btn>:<Chip cls="bg-green-100 text-green-800">Concluída · {brData(r.concluidaEm)}</Chip>}</div></div></Card>
-    <Card titulo={concl?"Pauta (registrada na conclusão)":"Pauta automática"} acao={<span className="text-xs text-slate-500">{r.tipo==="diretoria"?"metas de todas as áreas":"metas e ações da área"} fora do esperado</span>}>
-      {pauta.length?<div>{pauta.map((p,i)=><div key={i} className="flex gap-2.5 py-2.5 border-t border-slate-100 first:border-0"><span className="w-2.5 h-2.5 rounded-full mt-1.5 shrink-0" style={{background:FAROL[p.cor][2]}}/><div><div className="text-sm font-semibold">{p.t}</div><div className="text-xs text-slate-500">{p.d}</div></div></div>)}</div>
-        :<Vazio>Nenhum indicador fora da meta e nenhuma ação atrasada. 🎯</Vazio>}</Card>
-    <Card titulo="Decisões"><textarea rows={3} disabled={!ed} value={dec} onChange={e=>setDec(e.target.value)} onBlur={()=>ed&&salvar()} className={inp+" h-auto py-2"} placeholder="O que foi decidido na reunião…" aria-label="Decisões"/></Card>
-    <Card titulo="Encaminhamentos">
-      <table className="w-full text-sm"><thead><tr className="text-left text-[11px] uppercase text-slate-500"><th className="py-1.5">O quê</th><th className="px-3">Quem</th><th>Prazo</th><th/></tr></thead>
-        <tbody>{enc.map((e,i)=><tr key={i} className="border-t border-slate-100"><td className="py-2">{e.oque}</td><td className="px-3 text-slate-600">{nomeCurto(e.quemNome)}</td><td className="whitespace-nowrap">{brData(e.prazo)}</td>
-          <td className="text-right">{ed&&<button onClick={()=>{ const n=enc.filter((_,j)=>j!==i); setEnc(n); db.collection("pe_reunioes").doc(r.id).set({encaminhamentos:n},{merge:true}); }} aria-label="Remover encaminhamento" className="text-slate-400 hover:text-red-600"><IcLixo/></button>}</td></tr>)}
-          {!enc.length&&<tr><td colSpan="4" className="py-3 text-sm text-slate-400">Nenhum encaminhamento.</td></tr>}</tbody></table>
-      {ed&&<form onSubmit={e=>{ e.preventDefault(); if(!novo.oque.trim()||!novo.quemEmail) return notify("Preencha o quê e quem."); const n=[...enc,{...novo,oque:novo.oque.trim()}]; setEnc(n); db.collection("pe_reunioes").doc(r.id).set({encaminhamentos:n},{merge:true}); setNovo({oque:"",quemEmail:"",quemNome:"",prazo:""}); }}
-        className="mt-3 grid sm:grid-cols-[1fr_200px_160px_auto] gap-2 items-end">
-        <Campo rot="O quê"><input value={novo.oque} onChange={e=>setNovo({...novo,oque:e.target.value})} className={inp}/></Campo>
-        <Campo rot="Quem"><SelPessoa usuarios={usuarios} value={novo.quemEmail} onChange={u=>setNovo({...novo,quemEmail:u.email,quemNome:u.nome})}/></Campo>
-        <Campo rot="Prazo"><input type="date" value={novo.prazo} onChange={e=>setNovo({...novo,prazo:e.target.value})} className={inp}/></Campo>
-        <Btn type="submit">Adicionar</Btn></form>}
-      <p className="mt-3 text-xs text-slate-500">Ao concluir a reunião, cada encaminhamento vira uma ação em Planos de ação, com o responsável e o prazo.</p></Card>
-  </div>;
-}
+    <div className="flex flex-wrap items-center gap-3"><h2 className="text-xl font-semibold">Concorrentes</h2><span className="text-sm text-slate-500"><b className="text-navy">{concorrentes.length}</b> mapeados · <b className="text-navy">{nAn}</b> analisados pela IA</span>
+      {pode&&<div className="ml-auto flex flex-wrap items-center gap-2"><label className="flex items-center gap-2 text-xs text-slate-600"><input type="checkbox" checked={IM?IM.atualizaLista!==false:true} onChange={e=>salvarIM({atualizaLista:e.target.checked})} className="accent-brand"/>A pesquisa pode atualizar a lista</label>
+        {sel.length>0&&<Btn tipo="ia" onClick={async()=>{ await ia.analisar(sel); setSel([]); }}><IcIA/>Analisar {sel.length} com IA</Btn>}<Btn onClick={()=>setNovo({nome:"",site:"",presenca:"Média"})}><IcMais/>Adicionar</Btn></div>}</div>
+    <Card><div className="flex flex-wrap items-center justify-between gap-2"><h3 className="text-[20px] font-medium">Todos os concorrentes</h3><label className="text-xs text-slate-500 flex items-center gap-2">Ordenar por<select value={ord} onChange={e=>setOrd(e.target.value)} className="h-8 rounded-lg border border-slate-300 px-2 text-sm"><option value="nome">Nome</option><option value="presenca">Presença digital</option><option value="analise">Analisados primeiro</option></select></label></div>
+      {pode&&<label className="mt-3 flex items-center gap-2 text-sm text-slate-500"><input type="checkbox" checked={sel.length===concorrentes.length&&concorrentes.length>0} onChange={e=>setSel(e.target.checked?concorrentes.map(c=>c.id):[])} className="accent-brand w-4 h-4"/>Selecionar todos</label>}
+      <div className="mt-3 space-y-2">{lista.map(c=><div key={c.id} className="rounded-xl bg-stone-100/80 px-3.5 py-2.5 flex items-center gap-3">
+        {pode&&<input type="checkbox" aria-label={"Selecionar "+c.nome} checked={sel.includes(c.id)} onChange={e=>setSel(e.target.checked?[...sel,c.id]:sel.filter(x=>x!==c.id))} className="accent-brand w-4 h-4"/>}
+        <span className={"w-1.5 h-1.5 rounded-full "+(c.analise?"bg-emerald-500":"bg-slate-400")}/>
+        <button onClick={()=>setVer(c.id)} className="flex-1 text-left"><div className="text-sm text-navy hover:text-brand">{c.nome}</div><div className="text-xs text-slate-500">{c.analise?`Analisado em ${new Date(c.analisadoEm).toLocaleDateString("pt-BR")}`:"Não analisado"} · Presença digital: {c.presenca||"—"}{c.site?" · "+c.site:""}</div></button>
+        {pode&&<><button aria-label="Editar" onClick={()=>setNovo({...c})} className="text-slate-400 hover:text-navy p-1"><IcEdit/></button><button aria-label="Excluir" onClick={async()=>{ if(window.confirm(`Excluir ${c.nome}?`)){ await db.collection("pe2_concorrentes").doc(c.id).delete(); notify("Concorrente excluído"); } }} className="text-slate-400 hover:text-rose-600 p-1"><IcLixo/></button></>}</div>)}
+        {!concorrentes.length&&<Vazio>Nenhum concorrente. Adicione ou rode a pesquisa de mercado.</Vazio>}</div></Card>
+    {ver&&<ConcorrenteModal ctx={ctx} id={ver} onClose={()=>setVer(null)}/>}
+    {novo&&<Modal titulo={novo.id?"Editar concorrente":"Novo concorrente"} onClose={()=>setNovo(null)} rodape={<><Btn tipo="txt" onClick={()=>setNovo(null)}>Cancelar</Btn><Btn disabled={!String(novo.nome).trim()} onClick={async()=>{ const {id,...d}=novo; const dd={nome:d.nome.trim(),site:String(d.site||"").trim(),presenca:d.presenca||"",atualizadoEm:agoraISO()};
+      if(id) await db.collection("pe2_concorrentes").doc(id).set(dd,{merge:true}); else await db.collection("pe2_concorrentes").add({...dd,criadoEm:agoraISO(),origem:"manual"}); notify("Concorrente salvo ✓"); setNovo(null); }}>Salvar</Btn></>}>
+      <Campo rot="Nome"><input autoFocus value={novo.nome} onChange={e=>setNovo({...novo,nome:e.target.value})} className={inp}/></Campo>
+      <Campo rot="Site" dica="Ajuda a IA a analisar a empresa certa."><input value={novo.site||""} onChange={e=>setNovo({...novo,site:e.target.value})} placeholder="exemplo.com.br" className={inp}/></Campo>
+      <Campo rot="Presença digital"><select value={novo.presenca||""} onChange={e=>setNovo({...novo,presenca:e.target.value})} className={inp}><option>Alta</option><option>Média</option><option>Baixa</option></select></Campo></Modal>}
+  </div>; }
 
-// ---------- Configurações ----------
-function TelaConfig({D,db,usuario,notify}){
-  const [g,setG]=useState({anoBase:D.anoBase,prazoLancamento:D.geral.prazoLancamento||5});
-  const salvar=async()=>{ const a=Number(g.anoBase); if(!(a>2000)) return notify("Ano inválido."); await db.collection("pe_config").doc("geral").set({anoBase:a,prazoLancamento:Number(g.prazoLancamento)||5,atualizadoEm:agoraISO(),atualizadoPor:usuario.email},{merge:true}); notify("Configurações salvas ✓"); };
-  return <div className="max-w-xl">
-    <Titulo t="Configurações" sub="Ano do plano e prazos do acompanhamento."/>
-    <Card><div className="space-y-3">
-      <Campo rot="Ano do plano anual" dica={`Os horizontes de 3 e 5 anos ficam em ${Number(g.anoBase)+2} e ${Number(g.anoBase)+4}. Para começar o plano do ano seguinte, troque aqui: o plano atual continua guardado.`}><input value={g.anoBase} onChange={e=>setG({...g,anoBase:e.target.value})} className={inp} inputMode="numeric"/></Campo>
-      <Campo rot="Prazo para lançar os resultados (dia do mês seguinte)"><input value={g.prazoLancamento} onChange={e=>setG({...g,prazoLancamento:e.target.value})} className={inp} inputMode="numeric"/></Campo>
-      <div className="flex justify-end"><Btn onClick={salvar}>Salvar</Btn></div></div></Card>
-    <Card className="mt-4" titulo="Quem acessa"><p className="text-sm text-slate-600 leading-relaxed">O acesso ao Planejamento é dado nos <b>Perfis de Acesso</b> do Braskim One, no módulo <b>Planejamento estratégico</b>: <b>Ver</b> consulta, lança os resultados das próprias metas e atualiza as próprias ações; <b>Editar</b> monta o plano. Áreas vêm dos departamentos cadastrados no RH.</p></Card>
-  </div>;
-}
+const CAMPOS_ANALISE=[["resumo","Quem é"],["produtos","O que vende"],["publico","Para quem vende"],["posicionamento","Como se posiciona"],["preco","Preço"],["canais","Canais"],["fortes","Pontos fortes"],["fracos","Pontos fracos"],["diferenciar","Como a Braskim se diferencia dele"]];
+function ConcorrenteModal({ctx,id,onClose}){ const {concorrentes,pode,ia}=ctx; const c=concorrentes.find(x=>x.id===id); if(!c) return null; const a=c.analise||{};
+  return <Modal titulo={c.nome} largo onClose={onClose} rodape={<>{pode&&<Btn tipo="ia" cls="mr-auto" onClick={()=>ia.analisar([c.id])}><IcIA/>{c.analise?"Analisar de novo":"Analisar com IA"}</Btn>}<Btn tipo="sec" onClick={onClose}>Fechar</Btn></>}>
+    <div className="text-sm text-slate-500">Presença digital: <b className="text-navy">{c.presenca||"—"}</b>{c.site&&<> · <a href={/^https?:/.test(c.site)?c.site:"https://"+c.site} target="_blank" rel="noreferrer" className="text-brand hover:underline">{c.site}</a></>}</div>
+    {!c.analise?<Vazio>Ainda não analisado. {pode?"Clique em Analisar com IA para pesquisar este concorrente na web.":""}</Vazio>:<div className="space-y-3">{CAMPOS_ANALISE.map(([k,r])=>a[k]&&(Array.isArray(a[k])?a[k].length:true)?<div key={k}><div className="text-xs font-semibold uppercase tracking-wide text-slate-500">{r}</div>
+      {Array.isArray(a[k])?<ul className="list-disc pl-5 text-sm text-slate-700 space-y-0.5">{a[k].map((x,i)=><li key={i}>{x}</li>)}</ul>:<p className="text-sm text-slate-700">{a[k]}</p>}</div>:null)}
+      {(c.fontes||[]).length>0&&<details className="text-xs text-slate-500"><summary className="cursor-pointer">Fontes ({c.fontes.length})</summary><ul className="mt-1 space-y-0.5">{c.fontes.map((f,i)=><li key={i}><a href={f.url} target="_blank" rel="noreferrer" className="hover:underline">{f.titulo}</a></li>)}</ul></details>}
+      <p className="text-[11px] text-slate-400">Analisado pela IA em {brDataHora(c.analisadoEm)}.</p></div>}</Modal>; }
 
-// =====================================================================
-// CASCO DO APP
-// =====================================================================
-const MENU=[["visao","Visão estratégica"],["metas","Metas e indicadores"],["desd","Desdobramento"],["acoes","Planos de ação"],["lanc","Lançamento mensal"],["reun","Reuniões de resultados"],["config","Configurações"]];
+function IMEmpresa({ctx}){ const {IM,pode,salvarIM}=ctx; const e=(IM&&IM.suaEmpresa)||{}; const [ed,setEd]=useState(null); const [aberto,setAberto]=useState(false);
+  const set=patch=>salvarIM({suaEmpresa:{...e,...patch}});
+  const lst=(k,fmt,parse,rot)=>ed===k?<div className="space-y-2"><textarea autoFocus rows={6} defaultValue={fmt(e[k]||[])} id={"ed-"+k} className={txa}/><p className="text-[11px] text-slate-400">{rot}</p><div className="flex justify-end gap-2"><Btn tipo="txt" onClick={()=>setEd(null)}>Cancelar</Btn><Btn onClick={()=>{ set({[k]:parse(document.getElementById("ed-"+k).value)}); setEd(null); }}>Salvar</Btn></div></div>:null;
+  const edBtn=k=>pode&&ed!==k&&<Btn tipo="txt" onClick={()=>setEd(k)}><IcEdit/>Editar</Btn>;
+  const dupla=(l,sep)=>linhas(l).map(x=>{ const p=x.split(sep); return p.map(s=>s.trim()); });
+  return <div className="space-y-5">
+    <Card><div className="flex flex-wrap items-start justify-between gap-2"><div><h2 className="text-[22px] font-medium">Quem é a sua empresa?</h2>{e.dataPesquisa&&<p className="text-xs text-slate-500">Da pesquisa de {new Date(e.dataPesquisa+"T12:00:00").toLocaleDateString("pt-BR")}</p>}</div>
+      {pode&&<div className="flex items-center gap-3"><label className="flex items-center gap-2 text-xs font-medium text-slate-600"><button type="button" role="switch" aria-checked={!!e.protegido} onClick={()=>set({protegido:!e.protegido})} className={"w-10 h-6 rounded-full p-0.5 transition "+(e.protegido?"bg-navy":"bg-slate-300")}><span className={"block w-5 h-5 rounded-full bg-white transition "+(e.protegido?"translate-x-4":"")}/></button>Perfil protegido da próxima pesquisa</label>{edBtn("quem")}</div>}</div>
+      {ed==="quem"?<div className="mt-3 grid sm:grid-cols-3 gap-2"><Campo rot="Nome"><input id="q-nome" defaultValue={e.nome} className={inp}/></Campo><Campo rot="Segmento"><input id="q-seg" defaultValue={e.segmento} className={inp}/></Campo><Campo rot="Local"><input id="q-loc" defaultValue={e.local} className={inp}/></Campo>
+        <div className="sm:col-span-3 flex justify-end gap-2"><Btn tipo="txt" onClick={()=>setEd(null)}>Cancelar</Btn><Btn onClick={()=>{ set({nome:document.getElementById("q-nome").value,segmento:document.getElementById("q-seg").value,local:document.getElementById("q-loc").value}); setEd(null); }}>Salvar</Btn></div></div>
+      :<div className="mt-4"><div className="text-xl font-semibold">{e.nome||"—"}</div><div className="text-slate-600">{e.segmento}</div><div className="text-xs text-slate-400 mt-1">{e.local}</div></div>}</Card>
+    <Card><div className="flex justify-between"><h2 className="text-[22px] font-medium">Como a sua marca aparece?</h2>{edBtn("cores")}</div>
+      {ed==="cores"?<div className="mt-3 grid sm:grid-cols-2 gap-2"><Campo rot="Cor principal"><input id="c-p" type="color" defaultValue={(e.cores||{}).primaria||"#1a2e8a"} className="h-10 w-full rounded-lg border border-slate-300"/></Campo><Campo rot="Cor secundária"><input id="c-s" type="color" defaultValue={(e.cores||{}).secundaria||"#7ac143"} className="h-10 w-full rounded-lg border border-slate-300"/></Campo>
+        <Campo rot="Fonte"><input id="c-f" defaultValue={(e.cores||{}).fonte} className={inp}/></Campo><Campo rot="Tom de voz / observações"><input id="c-t" defaultValue={(e.cores||{}).tom} className={inp}/></Campo>
+        <div className="sm:col-span-2 flex justify-end gap-2"><Btn tipo="txt" onClick={()=>setEd(null)}>Cancelar</Btn><Btn onClick={()=>{ set({cores:{primaria:document.getElementById("c-p").value,secundaria:document.getElementById("c-s").value,fonte:document.getElementById("c-f").value,tom:document.getElementById("c-t").value}}); setEd(null); }}>Salvar</Btn></div></div>
+      :<div className="mt-4 grid md:grid-cols-[1fr_auto] gap-6 items-center"><div className="h-28 grid place-items-center rounded-xl bg-slate-50"><img src="/braskim-simbolo-contorno.png" alt="Braskim" className="max-h-20" onError={ev=>{ ev.currentTarget.replaceWith(Object.assign(document.createElement("span"),{textContent:e.nome||"Braskim",className:"text-3xl font-bold text-navy"})); }}/></div>
+        <div className="flex gap-4">{[["primaria","Principal"],["secundaria","Secundária"]].map(([k,r])=>(e.cores||{})[k]&&<div key={k}><div className="w-28 h-16 rounded-xl" style={{background:e.cores[k]}}/><div className="text-xs text-slate-500 mt-1">{r}</div><div className="text-[11px] font-mono text-slate-400">{e.cores[k]}</div></div>)}</div>
+        {(e.cores||{}).fonte&&<div className="md:col-span-2 flex items-baseline gap-3"><span className="text-4xl" style={{fontFamily:e.cores.fonte}}>Aa</span><span className="text-slate-500" style={{fontFamily:e.cores.fonte}}>ABCDEFGHIJ abcdefghij 0123456789</span><span className="text-xs text-slate-400">{e.cores.fonte}</span></div>}
+        {(e.cores||{}).tom&&<p className="md:col-span-2 text-xs text-slate-500">{e.cores.tom}</p>}</div>}</Card>
+    <div className="grid lg:grid-cols-2 gap-5 items-start">
+      <Card><div className="flex justify-between"><h2 className="text-[20px] font-medium">Que números provam o que vocês entregam?</h2>{edBtn("numeros")}</div>
+        {lst("numeros",l=>l.map(x=>[x.valor,x.rotulo,x.obs].join(" | ")).join("\n"),t=>dupla(t,"|").map(([valor,rotulo,obs])=>({valor,rotulo:rotulo||"",obs:obs||""})),"Um por linha: valor | o quê | observação")||<div className="mt-4 flex flex-wrap gap-8">{(e.numeros||[]).map((x,i)=><div key={i} className="border-t border-slate-200 pt-3 min-w-[180px]"><div className="text-2xl font-light">{x.valor}</div><div className="text-sm text-navy mt-1">{x.rotulo}</div><div className="text-xs text-slate-400">{x.obs}</div></div>)}{!(e.numeros||[]).length&&<Vazio>Sem números.</Vazio>}</div>}</Card>
+      <Card><div className="flex justify-between"><h2 className="text-[20px] font-medium">O que vocês vendem?</h2>{edBtn("vendem")}</div><p className="text-xs text-slate-500">{(e.vendem||[]).length} produtos e serviços.</p>
+        {lst("vendem",l=>l.map(x=>[x.nome,x.tipo].join(" | ")).join("\n"),t=>dupla(t,"|").map(([nome,tipo])=>({nome,tipo:tipo||""})),"Um por linha: produto | categoria")||<div className="mt-3 grid sm:grid-cols-2 gap-3">{(e.vendem||[]).map((x,i)=><div key={i} className="border-t border-slate-200 pt-2"><div className="text-sm text-navy">{x.nome}</div><div className="text-xs text-slate-400">{x.tipo}</div></div>)}</div>}</Card>
+      <Card><div className="flex justify-between"><h2 className="text-[20px] font-medium">Para quem vocês vendem?</h2>{edBtn("paraQuem")}</div>
+        {lst("paraQuem",l=>l.map(x=>[x.t,x.d,x.seg].join(" | ")).join("\n"),t=>dupla(t,"|").map(([tt,d,seg])=>({t:tt,d:d||"",seg:seg||""})),"Um por linha: público | descrição | segmento")||<ul className="mt-3 space-y-3">{(e.paraQuem||[]).map((x,i)=><li key={i} className="flex gap-3"><span className="mt-2 w-1.5 h-1.5 rounded-full bg-slate-400 shrink-0"/><div><div className="text-sm text-navy">{x.t}</div><div className="text-xs text-slate-500">{[x.d,x.seg].filter(Boolean).join(" · ")}</div></div></li>)}</ul>}</Card>
+      <Card><div className="flex justify-between"><h2 className="text-[20px] font-medium">Por que escolhem vocês?</h2>{edBtn("porque")}</div>
+        {lst("porque",l=>l.join("\n"),t=>linhas(t),"Um motivo por linha")||<ul className="mt-3 space-y-2.5">{(e.porque||[]).map((x,i)=><li key={i} className="flex gap-3 text-sm text-slate-700"><span className="mt-1.5 w-2 h-2 rounded-full bg-emerald-500 shrink-0"/>{x}</li>)}</ul>}</Card></div>
+    <Card><div className="flex justify-between"><h2 className="text-[20px] font-medium">Como vocês se posicionam?</h2>{edBtn("pos")}</div>
+      {ed==="pos"?<div className="mt-2 space-y-2"><input id="pos" defaultValue={e.posicionamento} className={inp}/><div className="flex justify-end gap-2"><Btn tipo="txt" onClick={()=>setEd(null)}>Cancelar</Btn><Btn onClick={()=>{ set({posicionamento:document.getElementById("pos").value}); setEd(null); }}>Salvar</Btn></div></div>:<p className="mt-2 text-slate-700">{e.posicionamento||"—"}</p>}</Card>
+    <Card><div className="flex justify-between"><h2 className="text-[20px] font-medium">O perfil completo</h2>{edBtn("perfil")}</div><p className="text-xs text-slate-500">Este texto aparece em Planejamento › Empresa e entra no contexto da IA.</p>
+      {ed==="perfil"?<div className="mt-2 space-y-2"><textarea id="perfil" rows={22} defaultValue={e.perfil} className={txa+" font-mono text-[12.5px]"}/><p className="text-[11px] text-slate-400">## para títulos, - para listas, **texto** para negrito.</p><div className="flex justify-end gap-2"><Btn tipo="txt" onClick={()=>setEd(null)}>Cancelar</Btn><Btn onClick={()=>{ set({perfil:document.getElementById("perfil").value}); setEd(null); }}>Salvar</Btn></div></div>
+      :<><div className={"relative mt-3 max-w-3xl "+(aberto?"":"max-h-[360px] overflow-hidden")}><MD texto={e.perfil}/>{!aberto&&<div className="absolute bottom-0 inset-x-0 h-20 bg-gradient-to-t from-white"/>}</div><button onClick={()=>setAberto(v=>!v)} className="mt-2 text-sm font-semibold text-slate-600 hover:text-navy">{aberto?"⌃ Recolher":"⌄ Ver tudo"}</button></>}</Card>
+  </div>; }
+
+function IMFontes({ctx}){ const {IM,pode,salvarIM,ia}=ctx; const f=(IM&&IM.fontes)||{}; const [ed,setEd]=useState(null);
+  const itens=[["site","Site"],["instagram","Instagram"],["outros","Outros links (um por linha)"],["briefing","Briefing (o que a IA precisa saber e não está na internet)"]];
+  const preenchidas=itens.filter(([k])=>String(f[k]||"").trim());
+  return <div className="space-y-5">
+    <Card><h2 className="text-[22px] font-medium">De onde veio cada coisa?</h2><p className="text-sm text-slate-500 mt-1 max-w-xl">A pesquisa usa as fontes abaixo e buscas na web. Cada pesquisa fica registrada com a data e as páginas consultadas.</p>
+      {IM&&IM.ultimaPesquisa&&<p className="text-xs text-slate-500 mt-2">Última pesquisa: {brDataHora(IM.ultimaPesquisa)}{IM.ultimaPesquisaBuscas?` · ${IM.ultimaPesquisaBuscas} buscas na web`:""}.</p>}</Card>
+    <Card><h2 className="text-[22px] font-medium">Suas fontes para a próxima pesquisa</h2><p className="text-sm text-slate-500">Site, Instagram, outros links e um briefing. A próxima pesquisa parte daqui.</p>
+      {ed?<div className="mt-4 space-y-3">{itens.map(([k,r])=><Campo key={k} rot={r}>{k==="outros"||k==="briefing"?<textarea rows={k==="briefing"?6:3} value={ed[k]||""} onChange={e=>setEd({...ed,[k]:e.target.value})} className={txa}/>:<input value={ed[k]||""} onChange={e=>setEd({...ed,[k]:e.target.value})} className={inp}/>}</Campo>)}
+        <div className="flex justify-end gap-2"><Btn tipo="txt" onClick={()=>setEd(null)}>Cancelar</Btn><Btn onClick={()=>{ salvarIM({fontes:ed}); setEd(null); }}>Salvar fontes</Btn></div></div>
+      :<><div className="mt-4 space-y-2">{preenchidas.map(([k,r])=><div key={k} className="flex gap-3 items-start text-sm"><span className="w-20 shrink-0 text-xs text-slate-500 pt-0.5">{r.split(" (")[0]}</span><span className="text-navy whitespace-pre-line break-all">{k==="briefing"?String(f[k]).slice(0,240)+(String(f[k]).length>240?"…":""):f[k]}</span></div>)}{!preenchidas.length&&<Vazio>Nenhuma fonte cadastrada.</Vazio>}</div>
+        {pode&&<div className="mt-5 flex flex-wrap justify-end gap-2"><Btn tipo="sec" onClick={()=>setEd({...f})}><IcEdit/>Editar fontes</Btn><Btn tipo="ia" onClick={()=>ia.pesquisaCompleta()}><IcIA/>Pesquisar com IA</Btn></div>}</>}</Card>
+  </div>; }
+
+// ===================== Configurações =====================
+function TelaConfig({ctx}){ const {cfg,db,notify,usuario}=ctx; const [f,setF]=useState({apiKey:"",modelo:IA_MODELOS[0][0]}); const [teste,setTeste]=useState("");
+  useEffect(()=>{ if(cfg) setF({apiKey:cfg.apiKey||"",modelo:cfg.modelo||IA_MODELOS[0][0]}); },[cfg&&cfg.apiKey,cfg&&cfg.modelo]);
+  const ehAdm=String(usuario.email||"").toLowerCase()===ADMIN_EMAIL;
+  return <div className="space-y-5 max-w-3xl"><h1 className="text-[24px] font-semibold tracking-tight">Configurações</h1>
+    <Card><h2 className="text-lg font-semibold">Inteligência artificial</h2>
+      <p className="text-sm text-slate-600 mt-1">A IA do planejamento usa a API da Anthropic (Claude). A pesquisa de mercado busca na web. O custo é cobrado na sua conta da API: cada pesquisa completa costuma ficar entre US$ 0,10 e US$ 0,60, e gerar o Canvas ou as recomendações, alguns centavos de dólar.</p>
+      {!ehAdm?<p className="mt-3 text-sm text-slate-500">Só a administradora altera a chave.</p>:<div className="mt-4 space-y-3">
+        <Campo rot="Chave da API (começa com sk-ant-)" dica="Crie em console.anthropic.com › API Keys. Fica guardada no Firestore, visível só para quem edita o Planejamento."><input type="password" autoComplete="off" value={f.apiKey} onChange={e=>setF({...f,apiKey:e.target.value.trim()})} placeholder="sk-ant-…" className={inp}/></Campo>
+        <Campo rot="Modelo"><select value={f.modelo} onChange={e=>setF({...f,modelo:e.target.value})} className={inp}>{IA_MODELOS.map(([v,r])=><option key={v} value={v}>{r}</option>)}</select></Campo>
+        <div className="flex flex-wrap gap-2 justify-end"><Btn tipo="sec" disabled={!f.apiKey} onClick={async()=>{ setTeste("Testando…"); try{ const r=await iaChamar(f,{sistema:"Responda só com JSON.",prompt:'Responda exatamente {"ok":true}',maxTokens:50}); setTeste(r.json.ok?"✓ Conexão funcionando.":"Resposta inesperada."); }catch(e){ setTeste("✗ "+e.message); } }}>Testar conexão</Btn>
+          <Btn onClick={async()=>{ await db.collection("pe2_config").doc("ia").set({...f,atualizadoEm:agoraISO()},{merge:true}); notify("Configuração salva ✓"); }}>Salvar</Btn></div>
+        {teste&&<p className={"text-sm "+(teste.startsWith("✓")?"text-emerald-700":teste.startsWith("✗")?"text-rose-700":"text-slate-500")}>{teste}</p>}</div>}</Card>
+    <Card><h2 className="text-lg font-semibold">Sobre os dados antigos</h2><p className="text-sm text-slate-600 mt-1">A versão anterior do Planejamento (metas mensais, desdobramento, planos de ação e reuniões) gravava nas coleções pe_*. Elas continuam no Firestore, sem alteração. Esta versão usa as coleções pe2_*.</p></Card>
+  </div>; }
+
+// ===================== ações de IA =====================
+function criarIA(c){ // c: {P,IM,cfg,ano,db,salvar,salvarIM,concorrentes,setTrab,notify}
+  const rodar=async(txt,fn)=>{ c.setTrab(txt); try{ await fn(); }catch(e){ console.error(e); c.notify(e.message||String(e)); } finally{ c.setTrab(""); } };
+  const hoje=()=>new Date().toISOString().slice(0,10);
+  const fontesTxt=()=>{ const f=(c.IM&&c.IM.fontes)||{}; return `Site: ${f.site||"-"}\nInstagram: ${f.instagram||"-"}\nOutros links: ${f.outros||"-"}\nBriefing da empresa: ${f.briefing||"-"}`; };
+  const pesqEmpresa=async()=>{ const e=(c.IM&&c.IM.suaEmpresa)||{}; if(e.protegido){ c.notify("Perfil da empresa protegido: a pesquisa não alterou Sua empresa."); return 0; }
+    const r=await iaChamar(c.cfg,{sistema:IA_SISTEMA,busca:6,maxTokens:6000,prompt:`Pesquise a empresa a partir destas fontes (abra o site) e monte o perfil dela.\n${fontesTxt()}\n\nDevolva JSON:\n{"nome":"","segmento":"","local":"cidade/UF · país","perfil":"markdown com as seções ## Visão Geral da Empresa, ## Proposta de Valor, ## Produtos e Serviços, ## Público-Alvo e Segmentos, ## Diferenciais Competitivos, ## Números-Chave, ## Posicionamento de Mercado, ## Concorrentes Mencionados (use - para listas e **negrito** no início dos itens; escreva 'Informação não disponível no site.' quando não achar)","numeros":[{"valor":"","rotulo":"","obs":""}],"vendem":[{"nome":"","tipo":""}],"paraQuem":[{"t":"","d":"","seg":""}],"porque":[""],"posicionamento":"","cores":{"primaria":"#hex","secundaria":"#hex","fonte":"","tom":""}}`});
+    const j=r.json; const cores=j.cores&&j.cores.primaria?j.cores:e.cores;
+    await c.salvarIM({suaEmpresa:{...e,...j,cores,dataPesquisa:hoje(),protegido:false}}); return r.buscas; };
+  const pesqMercado=async(buscasAntes=0)=>{ const e=(c.IM&&c.IM.suaEmpresa)||{}; const p0=(c.IM&&c.IM.panorama)||{};
+    const r=await iaChamar(c.cfg,{sistema:IA_SISTEMA,busca:10,maxTokens:8000,prompt:`Faça uma pesquisa de mercado atual (busque na web, priorize dados do Brasil e fontes de ${new Date().getFullYear()-1} e ${new Date().getFullYear()}) para esta empresa:\nNome: ${e.nome||"Braskim Química"}\nSegmento: ${e.segmento||p0.mercado||"produtos domissanitários"}\nPerfil: ${String(e.perfil||"").slice(0,2500)}\n${fontesTxt()}\n\nConcorrentes já mapeados: ${c.concorrentes.map(x=>x.nome).join(", ")||"nenhum"}\n\nDevolva JSON:\n{"mercado":"nome curto do mercado","pais":"Brasil","tamanho":"ex.: R$ 38 bilhões","tamanhoAno":"ano do dado","tamanhoConf":"confirmado|estimado","crescimento":"ex.: 6% ao ano","crescimentoPeriodo":"ex.: 2024-2029","crescimentoConf":"confirmado|estimado","quemCompraResumo":"1-2 frases","quemCompra":[{"t":"grupo comprador","peso":"participação","d":"o que pesa na decisão"}],"tendencias":[{"t":"","d":"2-3 frases","conf":"confirmado|estimado","forte":true}],"imprensa":[{"t":"título da notícia","url":"","data":""}],"concorrentes":[{"nome":"","site":"","presenca":"Alta|Média|Baixa"}]}\nTraga 4-6 grupos compradores, 5 tendências, até 5 notícias recentes e 6-12 concorrentes diretos no Brasil (indústrias e marcas de domissanitários que disputam o mesmo cliente).`});
+    const j=r.json; const {concorrentes:novos,...pan}=j;
+    const fontes=r.fontes.slice(0,40);
+    await c.salvarIM({panorama:{...p0,...pan,dataPesquisa:hoje(),buscas:r.buscas+buscasAntes},ultimaPesquisa:agoraISO(),ultimaPesquisaBuscas:r.buscas+buscasAntes,fontesPesquisa:fontes});
+    let add=0; if(c.IM?c.IM.atualizaLista!==false:true){ const tem=new Set(c.concorrentes.map(x=>norm(x.nome))); for(const n of (novos||[])){ if(!n||!n.nome||tem.has(norm(n.nome))) continue; tem.add(norm(n.nome)); await c.db.collection("pe2_concorrentes").add({nome:n.nome,site:n.site||"",presenca:n.presenca||"",origem:"pesquisa",criadoEm:agoraISO()}); add++; } }
+    return add; };
+  return {
+    pesquisaCompleta:()=>rodar("Pesquisando a empresa e o mercado…",async()=>{ const b=await pesqEmpresa(); c.setTrab("Pesquisando o mercado e os concorrentes…"); const add=await pesqMercado(b||0); c.notify(`Pesquisa concluída ✓${add?` · ${add} concorrente(s) novo(s)`:""}`); }),
+    mercado:()=>rodar("Pesquisando o mercado…",async()=>{ const add=await pesqMercado(); c.notify(`Panorama atualizado ✓${add?` · ${add} concorrente(s) novo(s)`:""}`); }),
+    analisar:ids=>rodar("Analisando concorrentes…",async()=>{ let n=0; for(const id of ids){ const x=c.concorrentes.find(y=>y.id===id); if(!x) continue; n++; c.setTrab(`Analisando ${x.nome} (${n} de ${ids.length})…`);
+      const r=await iaChamar(c.cfg,{sistema:IA_SISTEMA,busca:5,maxTokens:3000,prompt:`Pesquise na web o concorrente "${x.nome}"${x.site?` (site ${x.site})`:""}, que disputa clientes com a Braskim Química (domissanitários, marca Aplik e marca própria para terceiros).\nDevolva JSON: {"site":"","presenca":"Alta|Média|Baixa","resumo":"quem é, 2 frases","produtos":[""],"publico":"","posicionamento":"","preco":"faixa de preço percebida","canais":[""],"fortes":[""],"fracos":[""],"diferenciar":["como a Braskim pode se diferenciar dele"]}`});
+      const j=r.json; await c.db.collection("pe2_concorrentes").doc(id).set({analise:j,analisadoEm:agoraISO(),fontes:r.fontes.slice(0,15),site:x.site||j.site||"",presenca:j.presenca||x.presenca||""},{merge:true}); }
+      c.notify(`${n} concorrente(s) analisado(s) ✓`); }),
+    sugerirSwot:()=>rodar("Sugerindo itens para a SWOT…",async()=>{ const sw=c.P.swot||{}; const pr=sw.protegido||{}; const livres=QUAD.filter(([q])=>!pr[q]).map(q=>q[0]);
+      if(!livres.length){ c.notify("Os quatro quadros estão protegidos. Abra um cadeado para receber sugestões."); return; }
+      const r=await iaChamar(c.cfg,{sistema:IA_SISTEMA,maxTokens:3000,prompt:`${contextoIA(c.P,c.IM)}\n\nConcorrentes: ${c.concorrentes.map(x=>x.nome+(x.analise?` (fortes: ${(x.analise.fortes||[]).join("; ")})`:"")).join(" | ")}\n\nSugira itens NOVOS para a SWOT (não repita nem reescreva os que já existem) apenas nestes quadros: ${livres.join(", ")}. Até 4 por quadro, cada um com nota 0-5 de relevância e o motivo em poucas palavras.\nDevolva JSON: {${livres.map(q=>`"${q}":[{"t":"","n":3,"motivo":""}]`).join(",")}}`});
+      const patch={}; let tot=0; livres.forEach(q=>{ const ex=new Set((sw[q]||[]).map(x=>norm(x.t))); const nv=(r.json[q]||[]).filter(x=>x&&x.t&&!ex.has(norm(x.t))).map(x=>({id:uid(),t:x.t,n:Math.max(0,Math.min(5,Number(x.n)||3)),motivo:x.motivo||"",sug:true})); if(nv.length){ patch["swot."+q]=[...(sw[q]||[]),...nv]; tot+=nv.length; } });
+      if(tot) await c.salvar(patch); c.notify(tot?`${tot} sugestões adicionadas: aceite ou ignore cada uma ✓`:"A IA não encontrou itens novos."); }),
+    recomendacoes:()=>rodar("Gerando recomendações estratégicas…",async()=>{ const vs=vetores(c.P.swot||{}); const mx=Math.max(...vs.map(v=>v.v)); const topo=vs.filter(v=>v.v===mx).map(v=>v.nome);
+      const r=await iaChamar(c.cfg,{sistema:IA_SISTEMA,maxTokens:5000,prompt:`${contextoIA(c.P,c.IM)}\n\nDIRECIONAMENTO DA SWOT (soma das notas): ${vs.map(v=>`${v.nome} ${v.v} (${v.sub})`).join("; ")}. Predominante: ${topo.join(" e ")}.\n\nEscreva as recomendações estratégicas para o planejamento de ${c.ano}. Devolva JSON:\n{"direcionamento":"${topo.join(" · ")}","resumo":"2 frases","diretrizes":["5 diretrizes"],"iniciativas":["5 iniciativas no formato: ação (foco em execução: área, prazo: X-Y meses)"],"mitigacoes":["3-4 mitigações de risco"],"kpis":["5 KPIs no formato: indicador (unidade/periodicidade)"],"comunicacao":["3 linhas no formato: assunto / público / canal / frequência"],"roadmap":{"curto":["2-3 itens com prazo"],"medio":["2-3"],"longo":["2-3"]}}`});
+      await c.salvar({recomendacoes:{...r.json,geradoEm:agoraISO()}},"Recomendações geradas ✓"); }),
+    canvas:()=>rodar("Gerando o Canvas…",async()=>{ const C=c.P.canvas||{}; const pr=C.protegido||{}; const B=C.blocos||{};
+      const fixos=BLOCOS.filter(([k])=>pr[k]&&B[k]).map(([k,n])=>`${n} (PROTEGIDO, não altere): ${B[k].resumo} ${(B[k].itens||[]).join(" | ")}`).join("\n");
+      const livres=BLOCOS.filter(([k])=>!(pr[k]&&B[k])).map(b=>b[0]);
+      const r=await iaChamar(c.cfg,{sistema:IA_SISTEMA,maxTokens:9000,prompt:`${contextoIA(c.P,c.IM)}\n\nBLOCOS ATUAIS DO CANVAS:\n${BLOCOS.map(([k,n])=>B[k]?`${n}: ${B[k].resumo} ${(B[k].itens||[]).join(" | ")}`:"").filter(Boolean).join("\n")}\n${fixos?"\n"+fixos:""}\n\nReescreva o Business Model Canvas da empresa (só os blocos: ${livres.join(", ")}), cada um com um resumo de 1-2 frases e 5 itens concretos. Depois avalie o Canvas inteiro (incluindo os protegidos) nos 10 critérios, com nota 0, 1 ou 2 cada: ${RUBRICA.join("; ")}. Liste 3 pontos a fortalecer, 4 hipóteses críticas (com como testar e risco baixo|medio|alto) e 7 testes de coerência entre blocos.\nDevolva JSON: {"blocos":{${livres.map(k=>`"${k}":{"resumo":"","itens":[""]}`).join(",")}},"rubrica":[{"c":"critério","p":2,"motivo":""}],"fortalecer":[""],"hipoteses":[{"t":"","teste":"","risco":"medio"}],"coerencia":[""]}`});
+      const j=r.json; const patch={"canvas.rubrica":(j.rubrica||[]).map(x=>({c:x.c,p:Math.max(0,Math.min(2,Number(x.p)||0)),motivo:x.motivo||""})),"canvas.fortalecer":j.fortalecer||[],"canvas.hipoteses":j.hipoteses||[],"canvas.coerencia":j.coerencia||[],"canvas.geradoEm":agoraISO()};
+      livres.forEach(k=>{ const b=(j.blocos||{})[k]; if(b&&(b.resumo||(b.itens||[]).length)) patch["canvas.blocos."+k]={resumo:b.resumo||"",itens:b.itens||[]}; });
+      await c.salvar(patch,"Canvas gerado ✓"); }),
+    sg:()=>rodar("Escrevendo o sistema de gestão…",async()=>{ const S=c.P.sg||{}; const pr=S.protegido||{}; const livres=SG_SECOES.filter(([k])=>!pr[k]).map(s=>s[0]);
+      if(!livres.length){ c.notify("As quatro seções estão protegidas."); return; }
+      const r=await iaChamar(c.cfg,{sistema:IA_SISTEMA,maxTokens:4000,prompt:`${contextoIA(c.P,c.IM)}\n\nPOLÍTICA ATUAL: ${(S.politica||[]).join(" | ")}\nESCOPO ATUAL: ${S.escopo||"-"}\n\nEscreva o sistema de gestão (padrão ISO 9001, alinhado à missão, visão e valores) só nas seções: ${livres.join(", ")}. A política tem 6-9 compromissos; o escopo, 2-3 frases (inclua unidade de São José dos Campos-SP e exclusões se houver); 6-8 partes interessadas com o que esperam; 5-6 objetivos mensuráveis do sistema de gestão.\nDevolva JSON: {${livres.map(k=>k==="partes"?`"partes":[{"parte":"","expectativa":""}]`:k==="escopo"?`"escopo":""`:`"${k}":[""]`).join(",")}}`});
+      const patch={}; livres.forEach(k=>{ if(r.json[k]!=null) patch["sg."+k]=r.json[k]; }); await c.salvar(patch,"Sistema de gestão escrito ✓"); }),
+  }; }
+
+// ===================== app =====================
+const MENU=[["Estratégia",[["pe","Planejamento estratégico"],["im","Inteligência de Mercado"]]],["Administração",[["config","Configurações"]]]];
 function Planejamento({db,usuario,nivel}){
-  const D0=useDados(db);
-  const anoBase=Number(D0.geral.anoBase)||2027; const anos=[anoBase,anoBase+2,anoBase+4];
-  const D={...D0,anoBase};
-  const lerTela=()=>{ const h=(location.hash||"").replace(/^#\/?/,""); return MENU.some(([k])=>k===h)?h:"visao"; };
-  const [tela,setTelaS]=useState(lerTela), [ano,setAno]=useState(anoBase), [area,setArea]=useState(""), [msg,setMsg]=useState(""), [menuMob,setMenuMob]=useState(false);
-  useEffect(()=>{ const f=()=>setTelaS(lerTela()); window.addEventListener("hashchange",f); return ()=>window.removeEventListener("hashchange",f); },[]);
-  useEffect(()=>{ setAno(anoBase); },[anoBase]);
-  const setTela=k=>{ location.hash="/"+k; setMenuMob(false); };
-  const notify=t=>{ setMsg(t); clearTimeout(window.__peT); window.__peT=setTimeout(()=>setMsg(""),3500); };
   const pode=nivel==="editar";
-  // pessoas que usam o sistema (para responsáveis): quem tem acesso ao Planejamento, e a administradora
-  const usuarios=useMemo(()=>{ const l=D0.acessos.filter(a=>a.email&&(a.admin||(a.modulos||{}).planejamento)).map(a=>({email:String(a.email).toLowerCase(),nome:a.nome||a.email}));
-    if(!l.some(x=>x.email===ADMIN_EMAIL)) l.push({email:ADMIN_EMAIL,nome:usuario.email===ADMIN_EMAIL&&usuario.displayName?usuario.displayName:"Ana Paula Vidal Fonseca"});
-    return l.sort((a,b)=>a.nome.localeCompare(b.nome,"pt-BR")); },[D0.acessos]);
-  const calc=m=>calcMeta(m,D0.resultados);
-  const props={D,ano,anos,setAno,pode,usuarios,db,usuario,notify,calc};
-  const menu=MENU.filter(([k])=>k!=="config"||pode);
-  return <div className="min-h-screen flex flex-col">
-    <header className="bg-navy text-white h-14 px-4 md:px-6 flex items-center gap-3 shrink-0">
+  const lerRota=()=>{ const h=(location.hash||"").replace(/^#\/?/,"").split("/"); const sec=["pe","im","config"].includes(h[0])?h[0]:"pe"; const aba=h[1]||(sec==="pe"?"empresa":sec==="im"?"panorama":""); return {sec,aba}; };
+  const [rota,setRota]=useState(lerRota); const [msg,setMsg]=useState(""); const [trab,setTrab]=useState(""); const [menuMob,setMenuMob]=useState(false); const [acao,setAcao]=useState(null);
+  useEffect(()=>{ const f=()=>setRota(lerRota()); window.addEventListener("hashchange",f); return ()=>window.removeEventListener("hashchange",f); },[]);
+  const irPara=r=>{ location.hash="/"+r; setMenuMob(false); window.scrollTo(0,0); };
+  const notify=t=>{ setMsg(t); clearTimeout(window.__peT); window.__peT=setTimeout(()=>setMsg(""),4200); };
+  const ano0=String(new Date().getFullYear());
+  const [ano,setAnoS]=useState(()=>{ try{ return localStorage.getItem("pe2_ano")||""; }catch(e){ return ""; } });
+  const D=useApp(db,ano,pode);
+  const anosExist=Object.keys(D.planos).sort();
+  const anoSel=ano||anosExist[anosExist.length-1]||ano0;
+  const setAno=a=>{ setAnoS(a); try{ localStorage.setItem("pe2_ano",a); }catch(e){} };
+  const anos=[...new Set([...anosExist,ano0,String(Number(ano0)+1),anoSel])].sort();
+  const P=D.planos[anoSel]||null; const IM=D.im;
+  const meuNome=usuario.displayName||usuario.email;
+  const salvar=async(patch,ok)=>{ try{ await db.collection("pe2_planos").doc(anoSel).update({...patch,atualizadoEm:agoraISO(),atualizadoPor:meuNome}); if(ok) notify(ok); }catch(e){ notify("Erro ao salvar: "+String(e.message||e).slice(0,90)); } };
+  const salvarIM=async patch=>{ try{ await db.collection("pe2_im").doc("atual").set({...patch,atualizadoEm:agoraISO()},{merge:true}); notify("Salvo ✓"); }catch(e){ notify("Erro ao salvar: "+String(e.message||e).slice(0,90)); } };
+  const criarAno=async de=>{ const base=de&&D.planos[de]?JSON.parse(JSON.stringify(D.planos[de])):{empresa:{desafios:""},identidade:{},swot:{forcas:[],fraquezas:[],oportunidades:[],ameacas:[]},recomendacoes:null,canvas:{blocos:{},protegido:{}},objetivos:{fin:[],cli:[],pro:[],apr:[]},sg:{politica:[],escopo:"",partes:[],objetivosSG:[]}};
+    await db.collection("pe2_planos").doc(anoSel).set({...base,origem:de?"cópia de "+de:"em branco",criadoEm:agoraISO(),atualizadoEm:agoraISO(),atualizadoPor:meuNome}); notify(`Planejamento ${anoSel} criado ✓`); };
+  const importarOrbit=async()=>{ setTrab("Importando o planejamento do ORBIT…"); try{
+      await db.collection("pe2_planos").doc("2026").set({...planoDoSeed(),atualizadoEm:agoraISO(),atualizadoPor:meuNome});
+      if(!IM||!IM.suaEmpresa) await db.collection("pe2_im").doc("atual").set(imDoSeed(),{merge:true});
+      if(!D.concorrentes.length){ const b=db.batch(); PE_SEED_IM.concorrentes.forEach(([nome,presenca])=>b.set(db.collection("pe2_concorrentes").doc(),{nome,presenca,site:"",origem:"ORBIT",criadoEm:agoraISO()})); await b.commit(); }
+      setAno("2026"); notify("Planejamento 2026 importado do ORBIT ✓"); }catch(e){ notify("Erro ao importar: "+String(e.message||e).slice(0,90)); } finally{ setTrab(""); } };
+  const usuarios=[{email:ADMIN_EMAIL,nome:"Ana Paula Vidal Fonseca"}]; // responsáveis: lidos dos acessos abaixo
+  const [acessos,setAcessos]=useState([]);
+  useEffect(()=>db.collection("acessos").onSnapshot(s=>setAcessos(s.docs.map(d=>d.data())),()=>{}),[db]);
+  const usrs=useMemo(()=>{ const l=acessos.filter(a=>a.email&&(a.modulos||{}).planejamento).map(a=>({email:String(a.email).toLowerCase(),nome:a.nome||a.email})); if(!l.some(x=>x.email===ADMIN_EMAIL)) l.push(usuarios[0]); return l.sort((a,b)=>a.nome.localeCompare(b.nome,"pt-BR")); },[acessos]);
+  const ctx={P,IM,ano:anoSel,anos,setAno,planos:D.planos,concorrentes:D.concorrentes,cfg:D.cfg,pode,db,usuario,meuNome,usuarios:usrs,salvar,salvarIM,notify,irPara,criarAno,importarOrbit,criarAcao:b=>pode&&setAcao(b)};
+  ctx.ia=criarIA({...ctx,setTrab});
+  const setAbaPE=a=>irPara("pe/"+a), setAbaIM=a=>irPara("im/"+a);
+  return <div className="min-h-screen flex flex-col bg-[#f4f1ec]">
+    <header className="bg-navy text-white h-14 px-4 md:px-6 flex items-center gap-3 shrink-0 sticky top-0 z-30">
       <button onClick={()=>setMenuMob(v=>!v)} aria-label="Menu" className="md:hidden w-9 h-9 rounded-lg hover:bg-white/10 flex items-center justify-center"><Svg><path d="M4 6h16M4 12h16M4 18h16"/></Svg></button>
       <a href="/" title="Voltar ao Braskim One" className="flex items-center gap-2.5 hover:opacity-90"><IcLogo/><span className="text-[17px]"><b>Braskim</b> <span className="font-medium text-indigo-300">One</span></span></a>
-      <span className="text-slate-400 text-[15px] hidden sm:inline">· Planejamento estratégico</span>
-      <span className="ml-auto text-xs text-slate-400 hidden sm:inline">{usuario.displayName||usuario.email}{pode?" · edição":" · consulta"}</span></header>
+      <span className="text-slate-400 text-[15px] hidden sm:inline">· Planejamento estratégico</span><span className="text-[10px] text-slate-500 hidden sm:inline">{VERSAO}</span>
+      <span className="ml-auto text-xs text-slate-400 hidden sm:inline">{meuNome}{pode?" · edição":" · consulta"}</span></header>
     <div className="flex-1 flex min-h-0">
-      <nav aria-label="Menu do planejamento" className={(menuMob?"fixed inset-y-14 left-0 z-40 shadow-2xl ":"hidden ")+"md:static md:block w-60 shrink-0 bg-white border-r border-slate-200 p-3 space-y-0.5 overflow-y-auto"}>
-        {menu.map(([k,r])=><button key={k} onClick={()=>setTela(k)} aria-current={tela===k?"page":undefined} className={"w-full text-left px-3 py-2 rounded-lg text-sm "+(tela===k?"bg-indigo-50 text-brand font-semibold":"text-slate-600 hover:bg-slate-50")}>{r}</button>)}</nav>
-      <main className="flex-1 min-w-0 overflow-y-auto px-5 md:px-8 py-7">
-        {D0.erro&&<div className="mb-4 rounded-xl bg-red-50 border border-red-200 px-4 py-3 text-sm text-red-800">{D0.erro}</div>}
-        {D0.carregando?<p className="text-slate-500">Carregando…</p>:<>
-          {tela==="visao"&&<TelaVisao {...props}/>}
-          {tela==="metas"&&<TelaMetas {...props} area={area} setArea={setArea}/>}
-          {tela==="desd"&&<TelaDesdobramento {...props}/>}
-          {tela==="acoes"&&<TelaAcoes {...props}/>}
-          {tela==="lanc"&&<TelaLancamento {...props}/>}
-          {tela==="reun"&&<TelaReunioes {...props}/>}
-          {tela==="config"&&pode&&<TelaConfig {...props}/>}</>}
+      <nav aria-label="Menu" className={(menuMob?"fixed inset-y-14 left-0 z-40 shadow-2xl ":"hidden ")+"md:block w-60 shrink-0 bg-white border-r border-slate-200 p-3 space-y-4 overflow-y-auto"}>
+        {MENU.map(([g,itens])=>{ const vis=itens.filter(([k])=>k!=="config"||pode); return vis.length?<div key={g}><div className="px-3 pb-1 text-[11px] font-semibold uppercase tracking-wider text-slate-400">{g}</div>
+          {vis.map(([k,r])=><button key={k} onClick={()=>irPara(k)} aria-current={rota.sec===k?"page":undefined} className={"w-full text-left px-3 py-2 rounded-lg text-sm "+(rota.sec===k?"bg-indigo-50 text-brand font-semibold":"text-slate-600 hover:bg-slate-50")}>{r}</button>)}</div>:null; })}</nav>
+      <main className="flex-1 min-w-0 px-4 md:px-8 py-6 max-w-[1400px]">
+        {D.erro&&<div className="mb-4 rounded-xl bg-red-50 border border-red-200 px-4 py-3 text-sm text-red-800">{D.erro}</div>}
+        {!D.ok?<p className="text-slate-500">Carregando…</p>
+        :rota.sec==="im"?<TelaIM ctx={ctx} aba={ABAS_IM.some(a=>a[0]===rota.aba)?rota.aba:"panorama"} setAba={setAbaIM}/>
+        :rota.sec==="config"&&pode?<TelaConfig ctx={ctx}/>
+        :<TelaPE ctx={ctx} aba={ABAS_PE.some(a=>a[0]===rota.aba)?rota.aba:"empresa"} setAba={setAbaPE}/>}
       </main></div>
-    {msg&&<div role="status" className="fixed bottom-5 left-1/2 -translate-x-1/2 z-[60] bg-navy text-white text-sm px-4 py-2.5 rounded-xl shadow-lg">{msg}</div>}
-  </div>;
-}
+    {acao&&<CriarAcaoModal ctx={ctx} base={acao} onClose={()=>setAcao(null)}/>}
+    <Trabalhando txt={trab}/><Toast msg={msg}/>
+  </div>; }
 
 function App(){
   const [st,setSt]=useState({fase:"carregando"});
