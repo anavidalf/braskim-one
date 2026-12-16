@@ -46,7 +46,7 @@ const FIREBASE_CFG={apiKey:"AIzaSyB0Y1wn5kWzGiWc"+"xDowbTIuztCERx6me2M",authDoma
 const IcLogo=({s=28})=><svg aria-hidden="true" width={s} height={s} viewBox="0 0 64 64"><rect x="5" y="5" width="34" height="34" rx="10" fill="none" stroke="#ffffff" strokeWidth="5"/><rect x="25" y="25" width="34" height="34" rx="10" fill="none" stroke="#7b8ff0" strokeWidth="5"/></svg>;
 const ADMIN_EMAIL="ana.vidal@braskim.com.br";
 const SDK="https://www.gstatic.com/firebasejs/10.12.2/";
-const VERSAO="v2.0";
+const VERSAO="v2.1";
 const carregarScript=src=>new Promise((res,rej)=>{const s=document.createElement("script");s.src=src;s.onload=res;s.onerror=rej;document.head.appendChild(s);});
 const agoraISO=()=>new Date().toISOString();
 const uid=()=>Math.random().toString(36).slice(2,10)+Date.now().toString(36).slice(-4);
@@ -89,9 +89,10 @@ const ICB={
 // ---------- peças de interface ----------
 const inp="w-full h-10 px-3 rounded-lg border border-slate-300 bg-white text-sm focus:outline-none focus:ring-2 focus:ring-brand/30 focus:border-brand";
 const txa="w-full px-3 py-2 rounded-lg border border-slate-300 bg-white text-sm focus:outline-none focus:ring-2 focus:ring-brand/30 focus:border-brand";
-const Btn=({children,onClick,disabled,tipo,title,cls})=><button type="button" title={title} disabled={disabled} onClick={onClick} className={"h-9 px-3.5 rounded-full text-[13px] font-semibold inline-flex items-center gap-1.5 disabled:opacity-40 whitespace-nowrap "+(tipo==="ia"?"bg-navy text-white hover:bg-brand":tipo==="sec"?"border border-slate-300 bg-white text-slate-700 hover:bg-slate-50":tipo==="txt"?"text-slate-600 hover:text-navy hover:bg-slate-100":"bg-brand text-white hover:bg-navy")+" "+(cls||"")}>{children}</button>;
-const Rotulo=({children})=><div className="flex items-center gap-2 text-[11px] font-semibold uppercase tracking-[.12em] text-slate-500"><span className="w-3 h-[2px] bg-amber-500 rounded"/>{children}</div>;
-const Card=({children,className,id})=><section id={id} className={"bg-white rounded-2xl border border-slate-200/80 shadow-[0_1px_2px_rgba(15,23,42,.04)] p-6 "+(className||"")}>{children}</section>;
+const Btn=({children,onClick,disabled,tipo,title,cls})=><button type="button" title={title} disabled={disabled} onClick={onClick} className={"h-9 px-3.5 rounded-xl text-sm font-semibold inline-flex items-center gap-1.5 disabled:opacity-40 whitespace-nowrap "+(tipo==="ia"?"bg-navy text-white hover:bg-brand":tipo==="sec"?"border border-slate-300 bg-white text-slate-700 hover:bg-slate-50":tipo==="txt"?"text-slate-600 hover:text-navy hover:bg-slate-100":"bg-brand text-white hover:bg-navy")+" "+(cls||"")}>{children}</button>;
+const Rotulo=({children})=><div className="text-xs font-semibold uppercase tracking-wide text-slate-500">{children}</div>;
+const Card=({children,className,id})=><section id={id} className={"bg-white border border-slate-200 rounded-2xl p-5 "+(className||"")}>{children}</section>;
+const Titulo=({t,sub,children})=><div className="flex flex-wrap items-end justify-between gap-4 mb-5"><div><h1 className="text-[26px] font-bold tracking-tight">{t}</h1>{sub&&<p className="mt-1 text-sm text-slate-600 max-w-3xl">{sub}</p>}</div>{children&&<div className="flex flex-wrap items-center gap-2">{children}</div>}</div>;
 const Chip=({cls,children,title})=><span title={title} className={"text-[11px] font-semibold px-2.5 py-0.5 rounded-full whitespace-nowrap "+(cls||"bg-slate-100 text-slate-600")}>{children}</span>;
 const Vazio=({children})=><p className="py-6 text-center text-sm text-slate-400">{children}</p>;
 const Campo=({rot,children,dica,className})=><label className={"block "+(className||"")}><span className="block text-xs font-semibold text-slate-600 mb-1">{rot}</span>{children}{dica&&<span className="block text-[11px] text-slate-400 mt-1">{dica}</span>}</label>;
@@ -106,19 +107,19 @@ function Modal({titulo,onClose,children,rodape,largo}){
     </div></div>; }
 // cadeado: protegido = a IA não reescreve
 const Cadeado=({on,onClick,pode})=><button type="button" disabled={!pode} onClick={onClick} title={on?"Protegido: a IA não altera este bloco. Clique para liberar.":"Liberado: a IA pode reescrever este bloco. Clique para proteger."}
-  className={"inline-flex items-center gap-1 rounded-full text-[11px] font-medium px-2 py-0.5 "+(on?"bg-stone-100 text-stone-600":"text-slate-400 hover:bg-slate-100")+(pode?"":" cursor-default")}><IcCad aberto={!on}/>{on?"Protegido":""}</button>;
+  className={"inline-flex items-center gap-1 rounded-full text-[11px] font-medium px-2 py-0.5 "+(on?"bg-slate-100 text-slate-600":"text-slate-400 hover:bg-slate-100")+(pode?"":" cursor-default")}><IcCad aberto={!on}/>{on?"Protegido":""}</button>;
 // texto editável no lugar: clica, edita, salva ao sair
 function TextoEditavel({valor,onSalvar,pode,linhasMin=3,placeholder,render,className}){
   const [ed,setEd]=useState(null);
   if(ed!==null) return <textarea autoFocus rows={Math.max(linhasMin,String(ed).split("\n").length+1)} value={ed} onChange={e=>setEd(e.target.value)} onBlur={()=>{ if(ed!==(valor||"")) onSalvar(ed); setEd(null); }} placeholder={placeholder} className={txa+" "+(className||"")}/>;
-  return <div onClick={()=>pode&&setEd(valor||"")} className={(pode?"cursor-text rounded-lg -mx-2 px-2 py-1 hover:bg-amber-50/60 ":"")+(className||"")} title={pode?"Clique para editar":undefined}>
+  return <div onClick={()=>pode&&setEd(valor||"")} className={(pode?"cursor-text rounded-lg -mx-2 px-2 py-1 hover:bg-slate-50 ":"")+(className||"")} title={pode?"Clique para editar":undefined}>
     {String(valor||"").trim()?(render?render(valor):<MD texto={valor}/>):<span className="text-sm text-slate-400">{pode?(placeholder||"Clique para escrever…"):"Ainda não preenchido."}</span>}</div>; }
 // lista editável (uma linha por item no modo edição)
 function ListaEditavel({itens,onSalvar,pode,placeholder,vazio,onItem,renderItem,numerada}){
   const [ed,setEd]=useState(null);
   if(ed!==null) return <div className="space-y-2"><textarea autoFocus rows={Math.max(4,ed.split("\n").length+1)} value={ed} onChange={e=>setEd(e.target.value)} className={txa} placeholder={placeholder||"Um item por linha"}/>
     <div className="flex justify-end gap-2"><Btn tipo="txt" onClick={()=>setEd(null)}>Cancelar</Btn><Btn onClick={()=>{ onSalvar(linhas(ed)); setEd(null); }}>Salvar</Btn></div></div>;
-  return <div>{(itens||[]).length?<ul className="divide-y divide-stone-200/70">{itens.map((x,i)=><li key={i} onClick={onItem?()=>onItem(x,i):undefined} className={"py-2.5 text-[14px] text-slate-700 flex gap-2 "+(onItem?"cursor-pointer hover:text-brand":"")}>{numerada&&<span className="text-slate-400 w-5 shrink-0">{i+1}.</span>}<span className="flex-1">{renderItem?renderItem(x,i):x}</span>{onItem&&<span className="text-slate-300"><IcSeta/></span>}</li>)}</ul>:<p className="text-sm text-slate-400 py-1">{vazio||"Nenhum item."}</p>}
+  return <div>{(itens||[]).length?<ul className="divide-y divide-slate-200/70">{itens.map((x,i)=><li key={i} onClick={onItem?()=>onItem(x,i):undefined} className={"py-2.5 text-[14px] text-slate-700 flex gap-2 "+(onItem?"cursor-pointer hover:text-brand":"")}>{numerada&&<span className="text-slate-400 w-5 shrink-0">{i+1}.</span>}<span className="flex-1">{renderItem?renderItem(x,i):x}</span>{onItem&&<span className="text-slate-300"><IcSeta/></span>}</li>)}</ul>:<p className="text-sm text-slate-400 py-1">{vazio||"Nenhum item."}</p>}
     {pode&&<button type="button" onClick={()=>setEd((itens||[]).join("\n"))} className="mt-2 text-xs font-semibold text-brand hover:underline inline-flex items-center gap-1"><IcEdit/>Editar lista</button>}</div>; }
 const Toast=({msg})=>msg?<div role="status" className="fixed bottom-5 left-1/2 -translate-x-1/2 z-[70] bg-navy text-white text-sm px-4 py-2.5 rounded-xl shadow-lg max-w-[90vw]">{msg}</div>:null;
 // aviso enquanto a IA trabalha
@@ -326,17 +327,15 @@ function useApp(db,ano,pode){
 // ===================== Planejamento estratégico =====================
 const ABAS_PE=[["empresa","Empresa"],["mvv","Missão, visão e valores"],["swot","SWOT"],["canvas","Canvas"],["objetivos","Objetivos"],["sg","Sistema de gestão"]];
 const DICA_PE={mvv:"Três respostas curtas que orientam todo o resto do planejamento: por que a empresa existe, aonde quer chegar e no que acredita.",swot:"Dê uma nota de 0 a 5 a cada item. Itens sugeridos pela IA aparecem marcados: aceite ou ignore.",canvas:"",objetivos:"Os objetivos por perspectiva. Cada um vira ação quando ganha um indicador ou um plano de ação.",sg:""};
-function Abas({abas,aba,setAba}){ return <div role="tablist" className="inline-flex flex-wrap gap-1 bg-white rounded-full border border-slate-200 p-1">{abas.map(([k,r])=><button key={k} role="tab" aria-selected={aba===k} onClick={()=>setAba(k)} className={"px-3.5 py-1.5 rounded-full text-[13px] "+(aba===k?"bg-slate-50 ring-1 ring-slate-200 font-semibold text-navy shadow-sm":"text-slate-500 hover:text-navy")}>{r}{aba===k&&<span className="block h-0.5 mt-0.5 rounded bg-amber-500"/>}</button>)}</div>; }
+function AbasNaoUsado({abas,aba,setAba}){ return <div role="tablist" className="inline-flex flex-wrap gap-1 bg-white rounded-full border border-slate-200 p-1">{abas.map(([k,r])=><button key={k} role="tab" aria-selected={aba===k} onClick={()=>setAba(k)} className={"px-3.5 py-1.5 rounded-full text-[13px] "+(aba===k?"bg-slate-50 ring-1 ring-slate-200 font-semibold text-navy shadow-sm":"text-slate-500 hover:text-navy")}>{r}{aba===k&&<span className="block h-0.5 mt-0.5 rounded bg-amber-500"/>}</button>)}</div>; }
 
-function TelaPE({ctx,aba,setAba}){
-  const {P,ano,anos,setAno,pode,salvar,criarAno,planos}=ctx;
+const SUB_PE={empresa:"Quem é a empresa, o que vende, os desafios do momento e as datas que comemora.",mvv:"Três respostas curtas que orientam todo o resto do planejamento: por que a empresa existe, aonde quer chegar e no que acredita.",swot:"Dê uma nota de 0 a 5 a cada item. Clique num item para editar ou transformar em plano de ação. Itens sugeridos pela IA aparecem marcados: aceite ou ignore.",canvas:"Como a empresa cria, entrega e captura valor, a avaliação do modelo e o que ainda precisa ser testado.",objetivos:"Os objetivos por perspectiva. Cada um vira ação quando ganha um indicador ou um plano de ação.",sg:"Política, escopo, partes interessadas e objetivos do sistema de gestão."};
+function TelaPE({ctx,aba}){
+  const {P,ano,anos,setAno,planos}=ctx;
   return <div className="space-y-5">
-    <div className="flex flex-wrap items-center gap-3"><span className="w-9 h-9 rounded-xl bg-amber-400 text-navy grid place-items-center"><Svg><circle cx="12" cy="12" r="9"/><path d="M15.5 8.5l-2 5-5 2 2-5z"/></Svg></span>
-      <h1 className="text-[24px] font-semibold tracking-tight">Planejamento Estratégico</h1>
-      <select aria-label="Ano do planejamento" value={ano} onChange={e=>setAno(e.target.value)} className="h-9 rounded-full border border-slate-300 bg-white px-3 text-sm font-semibold">{anos.map(a=><option key={a} value={a}>{a}{planos[a]?"":" (novo)"}</option>)}</select>
-      {P&&P.atualizadoEm&&<span className="text-xs text-slate-500">Última atualização: {brDataHora(P.atualizadoEm)}{P.atualizadoPor?` · ${P.atualizadoPor}`:""}</span>}</div>
-    <Abas abas={ABAS_PE} aba={aba} setAba={setAba}/>
-    {DICA_PE[aba]&&<p className="text-sm text-slate-500 max-w-2xl">{DICA_PE[aba]}</p>}
+    <Titulo t={(ABAS_PE.find(a=>a[0]===aba)||[])[1]} sub={SUB_PE[aba]}>
+      <label className="flex items-center gap-2 text-sm text-slate-600">Planejamento<select aria-label="Ano do planejamento" value={ano} onChange={e=>setAno(e.target.value)} className="h-9 rounded-xl border border-slate-300 bg-white px-3 text-sm font-semibold">{anos.map(a=><option key={a} value={a}>{a}{planos[a]?"":" (novo)"}</option>)}</select></label></Titulo>
+    {P&&P.atualizadoEm&&<p className="-mt-3 text-xs text-slate-400">Última atualização: {brDataHora(P.atualizadoEm)}{P.atualizadoPor?` · ${P.atualizadoPor}`:""}</p>}
     {!P?<NovoAno ctx={ctx}/>
     :aba==="empresa"?<PEEmpresa ctx={ctx}/>
     :aba==="mvv"?<PEMVV ctx={ctx}/>
@@ -359,7 +358,7 @@ function PEEmpresa({ctx}){ const {P,IM,pode,salvar,salvarIM,irPara}=ctx; const e
   const datas=(IM&&IM.datas)||[]; const [nd,setNd]=useState({nome:"",data:""}); const [des,setDes]=useState((P.empresa||{}).desafios||"");
   useEffect(()=>setDes((P.empresa||{}).desafios||""),[(P.empresa||{}).desafios]);
   return <div className="space-y-5">
-    <Card><h2 className="text-[26px] font-semibold tracking-tight">Quem é a empresa?</h2>
+    <Card><h2 className="text-lg font-bold">Quem é a empresa?</h2>
       <p className="text-sm text-slate-500 mt-1">Vem da <button onClick={()=>irPara("im/empresa")} className="underline hover:text-brand">Inteligência de Mercado</button>{e.dataPesquisa?`. Atualizado em ${new Date(e.dataPesquisa+"T12:00:00").toLocaleDateString("pt-BR")}.`:"."}</p>
       <div className={"relative mt-5 max-w-3xl "+(aberto?"":"max-h-[480px] overflow-hidden")}><MD texto={e.perfil||"Ainda sem perfil. Rode a pesquisa em Inteligência de Mercado › Fontes."}/>{!aberto&&<div className="absolute bottom-0 inset-x-0 h-24 bg-gradient-to-t from-white"/>}</div>
       {String(e.perfil||"").length>900&&<button onClick={()=>setAberto(v=>!v)} className="mt-2 text-sm font-semibold text-slate-600 hover:text-navy">{aberto?"⌃ Recolher":"⌄ Ver o perfil completo"}</button>}</Card>
@@ -382,10 +381,10 @@ function PEMVV({ctx}){ const {P,pode,salvar}=ctx; const I=P.identidade||{}; cons
   const lock=k=><Cadeado pode={pode} on={!!pr[k]} onClick={()=>salvar({["identidade.protegido."+k]:!pr[k]})}/>;
   const [edV,setEdV]=useState(null);
   return <div className="space-y-5 max-w-4xl">
-    {[["missao","Missão","Por que a empresa existe?"],["visao","Visão","Aonde queremos chegar?"]].map(([k,r,q])=><Card key={k}><div className="flex justify-between"><Rotulo>{r}</Rotulo>{lock(k)}</div><h2 className="text-[22px] font-medium mt-1 mb-3">{q}</h2>
-      <TextoEditavel pode={pode} valor={I[k]} onSalvar={v=>salvar({["identidade."+k]:v},r+" salva ✓")} render={v=><p className="text-[19px] leading-relaxed text-slate-800">{negrito(v,k)}</p>} placeholder="Use **palavra** para destacar em negrito."/></Card>)}
-    <Card><div className="flex justify-between"><Rotulo>Valores</Rotulo>{lock("valores")}</div><h2 className="text-[22px] font-medium mt-1 mb-2">No que acreditamos?</h2>
-      <ul className="divide-y divide-stone-200/80">{(I.valores||[]).map((v,i)=><li key={i} className="py-3 flex gap-3 text-[16px] leading-relaxed"><span className="mt-2.5 w-1.5 h-1.5 rounded-full bg-slate-400 shrink-0"/><span><b className="text-navy">{v.t}:</b> <span className="text-slate-700">{v.d}</span></span></li>)}</ul>
+    {[["missao","Missão","Por que a empresa existe?"],["visao","Visão","Aonde queremos chegar?"]].map(([k,r,q])=><Card key={k}><div className="flex justify-between"><Rotulo>{r}</Rotulo>{lock(k)}</div><h2 className="text-lg font-bold mt-1 mb-3">{q}</h2>
+      <TextoEditavel pode={pode} valor={I[k]} onSalvar={v=>salvar({["identidade."+k]:v},r+" salva ✓")} render={v=><p className="text-[17px] leading-relaxed text-slate-800">{negrito(v,k)}</p>} placeholder="Use **palavra** para destacar em negrito."/></Card>)}
+    <Card><div className="flex justify-between"><Rotulo>Valores</Rotulo>{lock("valores")}</div><h2 className="text-lg font-bold mt-1 mb-2">No que acreditamos?</h2>
+      <ul className="divide-y divide-slate-200/80">{(I.valores||[]).map((v,i)=><li key={i} className="py-3 flex gap-3 text-[16px] leading-relaxed"><span className="mt-2.5 w-1.5 h-1.5 rounded-full bg-slate-400 shrink-0"/><span><b className="text-navy">{v.t}:</b> <span className="text-slate-700">{v.d}</span></span></li>)}</ul>
       {pode&&<button onClick={()=>setEdV((I.valores||[]).map(v=>`${v.t}: ${v.d}`).join("\n"))} className="mt-2 text-xs font-semibold text-brand hover:underline inline-flex items-center gap-1"><IcEdit/>Editar valores</button>}</Card>
     {edV!==null&&<Modal titulo="Valores" largo onClose={()=>setEdV(null)} rodape={<><Btn tipo="txt" onClick={()=>setEdV(null)}>Cancelar</Btn><Btn onClick={()=>{ salvar({"identidade.valores":linhas(edV).map(l=>{ const i=l.indexOf(":"); return i>0?{t:l.slice(0,i).trim(),d:l.slice(i+1).trim()}:{t:l,d:""}; })},"Valores salvos ✓"); setEdV(null); }}>Salvar</Btn></>}>
       <p className="text-xs text-slate-500">Um valor por linha, no formato <b>Nome do valor: explicação</b>.</p><textarea rows={14} value={edV} onChange={e=>setEdV(e.target.value)} className={txa}/></Modal>}
@@ -399,18 +398,18 @@ function PESwot({ctx}){ const {P,pode,salvar,ia,criarAcao}=ctx; const sw=P.swot|
   return <div className="space-y-5">
     {pode&&<div className="flex flex-wrap gap-2 justify-end">{temSug&&<span className="text-xs text-amber-700 self-center mr-auto">Há itens sugeridos pela IA esperando sua decisão (marcados em amarelo).</span>}<Btn tipo="ia" onClick={()=>ia.sugerirSwot()}><IcIA/>Sugerir itens com IA</Btn></div>}
     <div className="grid lg:grid-cols-2 gap-5 items-start">{QUAD.map(([q,nome,sub,cor,chip,ic])=>{ const l=sw[q]||[]; const pts=somaQ(l);
-      return <Card key={q}><div className="flex items-start gap-3"><span className={"w-10 h-10 rounded-lg grid place-items-center "+cor}>{ic}</span><div className="flex-1"><h2 className="text-[22px] font-medium">{nome}</h2><p className="text-sm text-slate-500">{sub}</p></div>
+      return <Card key={q}><div className="flex items-start gap-3"><span className={"w-10 h-10 rounded-lg grid place-items-center "+cor}>{ic}</span><div className="flex-1"><h2 className="text-lg font-bold">{nome}</h2><p className="text-sm text-slate-500">{sub}</p></div>
         <div className="flex items-center gap-1.5 mt-6"><Chip cls={chip}>{pts} pontos</Chip><Cadeado pode={pode} on={!!pr[q]} onClick={()=>salvar({["swot.protegido."+q]:!pr[q]})}/></div></div>
-        <ul className="mt-3 divide-y divide-stone-200/80">{l.map(x=><li key={x.id} className={"py-2.5 flex items-center gap-2 text-[14px] "+(x.sug?"bg-amber-50 -mx-2 px-2 rounded-lg":"")}>
+        <ul className="mt-3 divide-y divide-slate-200/80">{l.map(x=><li key={x.id} className={"py-2.5 flex items-center gap-2 text-[14px] "+(x.sug?"bg-amber-50 -mx-2 px-2 rounded-lg":"")}>
           <button onClick={()=>pode&&!x.sug&&setIt({q,x})} className={"flex-1 text-left "+(pode&&!x.sug?"hover:text-brand":"")}>{x.t}{x.sug&&<span className="block text-[11px] text-amber-700">Sugerido pela IA{x.motivo?` · ${x.motivo}`:""}</span>}</button>
           {x.sug&&pode?<><Btn tipo="sec" cls="!h-7" onClick={()=>setQ(q,l.map(y=>y.id===x.id?{id:y.id,t:y.t,n:y.n}:y),"Item aceito ✓")}>Aceitar</Btn><Btn tipo="txt" cls="!h-7" onClick={()=>setQ(q,l.filter(y=>y.id!==x.id))}>Ignorar</Btn></>
           :<select aria-label={"Nota de "+x.t} disabled={!pode} value={x.n} onChange={e=>setQ(q,l.map(y=>y.id===x.id?{...y,n:Number(e.target.value)}:y))} className="h-8 w-16 rounded-lg border border-slate-300 bg-white text-sm px-2">{[0,1,2,3,4,5].map(n=><option key={n}>{n}</option>)}</select>}</li>)}</ul>
-        {pode&&<form onSubmit={e=>{ e.preventDefault(); const t=String(novo[q]||"").trim(); if(!t) return; setQ(q,[...l,{id:uid(),t,n:3}]); setNovo({...novo,[q]:""}); }} className="mt-3 flex gap-2"><input value={novo[q]||""} onChange={e=>setNovo({...novo,[q]:e.target.value})} placeholder={"Adicionar "+nome.toLowerCase().replace(/s$/,"")+"…"} className={inp}/><button type="submit" aria-label="Adicionar item" className="h-10 w-10 shrink-0 rounded-full border border-slate-300 grid place-items-center text-slate-600 hover:bg-slate-50"><IcMais/></button></form>}</Card>; })}</div>
-    <Card><Rotulo>Direcionamento</Rotulo><h2 className="text-[22px] font-medium mt-1">Para onde a análise aponta?</h2>
-      <div className="mt-4 max-w-2xl">{topo.length>1?<><h3 className="text-[22px] font-medium">Empate entre: {topo.map(v=>v.nome).join(" e ")}</h3><p className="text-slate-500 mt-1">A empresa apresenta {topo.length} vetores estratégicos concorrentes. Reavalie as notas ou use um critério de prioridade estratégica.</p></>
-        :topo.length?<><h3 className="text-[22px] font-medium">{topo[0].nome}</h3><p className="text-slate-500 mt-1">{topo[0].txt}</p></>:<p className="text-slate-500">Dê notas aos itens para ver o direcionamento.</p>}</div>
+        {pode&&<form onSubmit={e=>{ e.preventDefault(); const t=String(novo[q]||"").trim(); if(!t) return; setQ(q,[...l,{id:uid(),t,n:3}]); setNovo({...novo,[q]:""}); }} className="mt-3 flex gap-2"><input value={novo[q]||""} onChange={e=>setNovo({...novo,[q]:e.target.value})} placeholder={"Adicionar "+nome.toLowerCase().replace(/s$/,"")+"…"} className={inp}/><button type="submit" aria-label="Adicionar item" className="h-10 w-10 shrink-0 rounded-xl border border-slate-300 grid place-items-center text-slate-600 hover:bg-slate-50"><IcMais/></button></form>}</Card>; })}</div>
+    <Card><Rotulo>Direcionamento</Rotulo><h2 className="text-lg font-bold mt-1">Para onde a análise aponta?</h2>
+      <div className="mt-4 max-w-2xl">{topo.length>1?<><h3 className="text-lg font-bold">Empate entre: {topo.map(v=>v.nome).join(" e ")}</h3><p className="text-slate-500 mt-1">A empresa apresenta {topo.length} vetores estratégicos concorrentes. Reavalie as notas ou use um critério de prioridade estratégica.</p></>
+        :topo.length?<><h3 className="text-lg font-bold">{topo[0].nome}</h3><p className="text-slate-500 mt-1">{topo[0].txt}</p></>:<p className="text-slate-500">Dê notas aos itens para ver o direcionamento.</p>}</div>
       <div className="mt-6 grid md:grid-cols-2 xl:grid-cols-4 gap-x-8 gap-y-5">{vs.map(v=><div key={v.k}><div className="flex justify-between items-baseline"><span className={"text-sm "+(v.v===mx?"font-semibold text-navy":"text-slate-600")}>{v.nome}</span><span className="text-lg font-semibold">{v.v}</span></div>
-        <div className="h-2 rounded-full bg-stone-200 mt-1"><div className={"h-2 rounded-full "+(v.v===mx?"bg-navy":"bg-slate-400")} style={{width:(v.v/mx*100)+"%"}}/></div><div className="text-[11px] text-slate-500 mt-1">{v.sub}</div></div>)}</div></Card>
+        <div className="h-2 rounded-full bg-slate-200 mt-1"><div className={"h-2 rounded-full "+(v.v===mx?"bg-navy":"bg-slate-400")} style={{width:(v.v/mx*100)+"%"}}/></div><div className="text-[11px] text-slate-500 mt-1">{v.sub}</div></div>)}</div></Card>
     <Recomendacoes ctx={ctx}/>
     {it&&<ItemSwot ctx={ctx} q={it.q} x={it.x} onClose={()=>setIt(null)}/>}
   </div>; }
@@ -425,14 +424,14 @@ function ItemSwot({ctx,q,x,onClose}){ const {P,salvar,criarAcao}=ctx; const [t,s
 function Recomendacoes({ctx}){ const {P,pode,salvar,ia,criarAcao}=ctx; const R=P.recomendacoes; const [ed,setEd]=useState(null);
   const SEC=[["diretrizes","Diretrizes Estratégicas"],["iniciativas","Iniciativas Prioritárias"],["mitigacoes","Mitigações de Risco"],["kpis","KPIs"],["comunicacao","Comunicação"]];
   const acao=(x,sec)=>pode&&criarAcao({texto:x,origem:"Recomendações · "+sec});
-  return <Card><div className="flex flex-wrap items-start justify-between gap-2"><h2 className="text-[22px] font-medium">Recomendações Estratégicas</h2>
+  return <Card><div className="flex flex-wrap items-start justify-between gap-2"><h2 className="text-lg font-bold">Recomendações Estratégicas</h2>
     {pode&&<div className="flex flex-wrap gap-1">{R&&<Btn tipo="txt" onClick={()=>setEd(JSON.parse(JSON.stringify(R)))}><IcEdit/>Editar</Btn>}{R&&<Btn tipo="txt" title="Excluir recomendações" onClick={()=>window.confirm("Excluir as recomendações?")&&salvar({recomendacoes:null},"Recomendações excluídas")}><IcLixo/></Btn>}<Btn tipo="txt" onClick={()=>ia.recomendacoes()}><IcIA/>{R?"Gerar de novo":"Gerar com IA"}</Btn></div>}</div>
     {!R?<Vazio>Ainda não há recomendações. {pode?"Clique em Gerar com IA: ela usa a SWOT, o direcionamento e o mercado.":""}</Vazio>:<div className="mt-4 space-y-6">
-      <div className="max-w-2xl"><div className="text-[11px] text-slate-500">Direcionamentos predominantes</div><div className="text-lg mt-0.5">{R.direcionamento}</div><p className="text-sm text-slate-500 mt-2">{R.resumo}</p></div>
+      <div className="max-w-2xl"><div className="text-[11px] text-slate-500">Direcionamentos predominantes</div><div className="text-lg font-bold text-navy mt-0.5">{R.direcionamento}</div><p className="text-sm text-slate-500 mt-2">{R.resumo}</p></div>
       <div className="grid md:grid-cols-2 gap-x-10 gap-y-6">{SEC.map(([k,r])=><div key={k}><h3 className="text-sm font-semibold text-navy mb-1">{r}</h3>
-        <ul className="divide-y divide-stone-200/80">{(R[k]||[]).map((x,i)=><li key={i} onClick={()=>(k==="iniciativas"||k==="mitigacoes")&&acao(x,r)} className={"py-2.5 text-sm text-slate-700 "+(pode&&(k==="iniciativas"||k==="mitigacoes")?"cursor-pointer hover:text-brand":"")}>{x}</li>)}</ul>
+        <ul className="divide-y divide-slate-200/80">{(R[k]||[]).map((x,i)=><li key={i} onClick={()=>(k==="iniciativas"||k==="mitigacoes")&&acao(x,r)} className={"py-2.5 text-sm text-slate-700 "+(pode&&(k==="iniciativas"||k==="mitigacoes")?"cursor-pointer hover:text-brand":"")}>{x}</li>)}</ul>
         {(k==="mitigacoes"||k==="iniciativas")&&pode&&<p className="text-[11px] text-slate-400 mt-1">Dica: clique num item para transformá-lo em plano de ação.</p>}</div>)}</div>
-      {R.roadmap&&<div><h3 className="text-sm font-semibold text-navy mb-2">Roadmap</h3><div className="grid md:grid-cols-3 gap-x-8">{[["curto","Curto prazo"],["medio","Médio prazo"],["longo","Longo prazo"]].map(([k,r])=><div key={k}><div className="text-[11px] text-slate-500">{r}</div><ul className="divide-y divide-stone-200/80">{(R.roadmap[k]||[]).map((x,i)=><li key={i} className="py-2.5 text-sm text-slate-700">{x}</li>)}</ul></div>)}</div></div>}
+      {R.roadmap&&<div><h3 className="text-sm font-semibold text-navy mb-2">Roadmap</h3><div className="grid md:grid-cols-3 gap-x-8">{[["curto","Curto prazo"],["medio","Médio prazo"],["longo","Longo prazo"]].map(([k,r])=><div key={k}><div className="text-[11px] text-slate-500">{r}</div><ul className="divide-y divide-slate-200/80">{(R.roadmap[k]||[]).map((x,i)=><li key={i} className="py-2.5 text-sm text-slate-700">{x}</li>)}</ul></div>)}</div></div>}
       {R.geradoEm&&<p className="text-[11px] text-slate-400">Gerado pela IA em {brDataHora(R.geradoEm)}.</p>}</div>}
     {ed&&<Modal titulo="Editar recomendações" largo onClose={()=>setEd(null)} rodape={<><Btn tipo="txt" onClick={()=>setEd(null)}>Cancelar</Btn><Btn onClick={()=>{ salvar({recomendacoes:ed},"Recomendações salvas ✓"); setEd(null); }}>Salvar</Btn></>}>
       <Campo rot="Direcionamento"><input value={ed.direcionamento||""} onChange={e=>setEd({...ed,direcionamento:e.target.value})} className={inp}/></Campo>
@@ -445,8 +444,8 @@ function Recomendacoes({ctx}){ const {P,pode,salvar,ia,criarAcao}=ctx; const R=P
 function PECanvas({ctx}){ const {P,pode,salvar,ia,criarAcao}=ctx; const C=P.canvas||{}; const B=C.blocos||{}; const pr=C.protegido||{}; const [ed,setEd]=useState(null);
   const bloco=k=>{ const [,nome,q]=BLOCOS.find(b=>b[0]===k); const b=B[k]||{}; const n=(b.itens||[]).length;
     return <div className="p-5 h-full">
-      <div className="flex items-start justify-between"><span className="w-8 h-8 rounded-md bg-amber-100 text-amber-700 grid place-items-center">{ICB[k]}</span><div className="flex gap-1">{pode&&<button aria-label={"Editar "+nome} onClick={()=>setEd({k,resumo:b.resumo||"",itens:(b.itens||[]).join("\n")})} className="text-slate-400 hover:text-navy p-1"><IcEdit/></button>}<Cadeado pode={pode} on={!!pr[k]} onClick={()=>salvar({["canvas.protegido."+k]:!pr[k]})}/></div></div>
-      <div className="mt-3 flex items-center gap-2"><h3 className="font-semibold text-navy">{nome}</h3>{n>0&&<span className="text-[11px] w-5 h-5 rounded-full bg-stone-100 grid place-items-center">{n}</span>}</div>
+      <div className="flex items-start justify-between"><span className="w-8 h-8 rounded-lg bg-indigo-50 text-brand grid place-items-center">{ICB[k]}</span><div className="flex gap-1">{pode&&<button aria-label={"Editar "+nome} onClick={()=>setEd({k,resumo:b.resumo||"",itens:(b.itens||[]).join("\n")})} className="text-slate-400 hover:text-navy p-1"><IcEdit/></button>}<Cadeado pode={pode} on={!!pr[k]} onClick={()=>salvar({["canvas.protegido."+k]:!pr[k]})}/></div></div>
+      <div className="mt-3 flex items-center gap-2"><h3 className="font-semibold text-navy">{nome}</h3>{n>0&&<span className="text-[11px] w-5 h-5 rounded-full bg-slate-100 grid place-items-center">{n}</span>}</div>
       <p className="text-xs text-slate-500 mt-0.5">{q}</p>
       <div onClick={()=>pode&&setEd({k,resumo:b.resumo||"",itens:(b.itens||[]).join("\n")})} className={pode?"cursor-pointer":""}>
         {b.resumo?<p className="text-[13.5px] text-navy font-medium mt-3 leading-snug">{b.resumo}</p>:<p className="text-sm text-slate-400 mt-3">{pode?"Clique para preencher.":"Vazio."}</p>}
@@ -454,34 +453,34 @@ function PECanvas({ctx}){ const {P,pode,salvar,ia,criarAcao}=ctx; const C=P.canv
   const rub=C.rubrica||[]; const pts=rub.reduce((s,x)=>s+(Number(x.p)||0),0); const nota=rub.length?pts/(rub.length*2)*10:null;
   return <div className="space-y-5">
     <Card className="!p-0 overflow-hidden">
-      <div className="p-6 pb-3 flex flex-wrap items-start justify-between gap-2"><div><Rotulo>Business Model Canvas</Rotulo><h2 className="text-[22px] font-medium mt-1">Como a empresa cria, entrega e captura valor?</h2><p className="text-sm text-slate-500">Clique em um bloco para editar. O cadeado protege o bloco quando a IA regenerar o Canvas.</p></div>
+      <div className="p-6 pb-3 flex flex-wrap items-start justify-between gap-2"><div><Rotulo>Business Model Canvas</Rotulo><h2 className="text-lg font-bold mt-1">Como a empresa cria, entrega e captura valor?</h2><p className="text-sm text-slate-500">Clique em um bloco para editar. O cadeado protege o bloco quando a IA regenerar o Canvas.</p></div>
         {pode&&<Btn tipo="sec" onClick={()=>ia.canvas()}><IcIA/>{Object.keys(B).length?"Regenerar Canvas":"Gerar Canvas com IA"}</Btn>}</div>
-      <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-5 border-t border-stone-200 divide-stone-200">
-        <div className="xl:row-span-2 border-b xl:border-b-0 md:border-r border-stone-200">{bloco("parcerias")}</div>
-        <div className="border-b md:border-r border-stone-200">{bloco("atividades")}</div>
-        <div className="xl:row-span-2 border-b xl:border-b-0 md:border-r border-stone-200">{bloco("proposta")}</div>
-        <div className="border-b md:border-r border-stone-200">{bloco("relacionamento")}</div>
-        <div className="xl:row-span-2 border-b xl:border-b-0 border-stone-200">{bloco("segmentos")}</div>
-        <div className="border-b xl:border-b-0 md:border-r border-stone-200">{bloco("recursos")}</div>
-        <div className="border-b xl:border-b-0 md:border-r border-stone-200">{bloco("canais")}</div></div>
-      <div className="grid md:grid-cols-2 border-t border-stone-200"><div className="md:border-r border-b md:border-b-0 border-stone-200">{bloco("custos")}</div><div>{bloco("receitas")}</div></div></Card>
+      <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-5 border-t border-slate-200 divide-slate-200">
+        <div className="xl:row-span-2 border-b xl:border-b-0 md:border-r border-slate-200">{bloco("parcerias")}</div>
+        <div className="border-b md:border-r border-slate-200">{bloco("atividades")}</div>
+        <div className="xl:row-span-2 border-b xl:border-b-0 md:border-r border-slate-200">{bloco("proposta")}</div>
+        <div className="border-b md:border-r border-slate-200">{bloco("relacionamento")}</div>
+        <div className="xl:row-span-2 border-b xl:border-b-0 border-slate-200">{bloco("segmentos")}</div>
+        <div className="border-b xl:border-b-0 md:border-r border-slate-200">{bloco("recursos")}</div>
+        <div className="border-b xl:border-b-0 md:border-r border-slate-200">{bloco("canais")}</div></div>
+      <div className="grid md:grid-cols-2 border-t border-slate-200"><div className="md:border-r border-b md:border-b-0 border-slate-200">{bloco("custos")}</div><div>{bloco("receitas")}</div></div></Card>
     <div className="grid lg:grid-cols-2 gap-5 items-start">
-      <Card><Rotulo>Rubrica de qualidade</Rotulo><h2 className="text-[22px] font-medium mt-1">Quão sólido está o modelo?</h2>
+      <Card><Rotulo>Rubrica de qualidade</Rotulo><h2 className="text-lg font-bold mt-1">Quão sólido está o modelo?</h2>
         {nota==null?<Vazio>A IA avalia o Canvas quando ele é gerado ou regenerado.</Vazio>:<>
-        <div className="mt-3 flex items-baseline gap-2"><span className={"text-6xl font-light "+(nota>=7?"text-emerald-700":nota>=5?"text-amber-600":"text-rose-600")}>{nota.toLocaleString("pt-BR",{maximumFractionDigits:1})}</span><span className="text-slate-500">/ 10</span></div>
+        <div className="mt-3 flex items-baseline gap-2"><span className={"text-5xl font-bold "+(nota>=7?"text-emerald-700":nota>=5?"text-amber-600":"text-rose-600")}>{nota.toLocaleString("pt-BR",{maximumFractionDigits:1})}</span><span className="text-slate-500">/ 10</span></div>
         <p className="text-sm text-slate-600 mt-1">{pts} de {rub.length*2} pontos na autoavaliação do Canvas.</p>
-        <div className="h-1.5 rounded-full bg-stone-200 mt-3"><div className="h-1.5 rounded-full bg-emerald-700" style={{width:(nota*10)+"%"}}/></div>
+        <div className="h-1.5 rounded-full bg-slate-200 mt-3"><div className="h-1.5 rounded-full bg-emerald-700" style={{width:(nota*10)+"%"}}/></div>
         <div className="mt-5"><Rotulo>Critério a critério</Rotulo></div>
-        <ul className="mt-1 divide-y divide-stone-200/80">{rub.map((x,i)=><li key={i} className="py-2.5 flex items-center justify-between text-sm" title={x.motivo||""}><span>{x.c}</span><Chip cls={x.p>=2?"bg-emerald-50 text-emerald-700":x.p==1?"bg-amber-50 text-amber-700":"bg-rose-50 text-rose-700"}>{x.p} de 2</Chip></li>)}</ul>
+        <ul className="mt-1 divide-y divide-slate-200/80">{rub.map((x,i)=><li key={i} className="py-2.5 flex items-center justify-between text-sm" title={x.motivo||""}><span>{x.c}</span><Chip cls={x.p>=2?"bg-emerald-50 text-emerald-700":x.p==1?"bg-amber-50 text-amber-700":"bg-rose-50 text-rose-700"}>{x.p} de 2</Chip></li>)}</ul>
         <div className="mt-5"><Rotulo>O que fortalecer</Rotulo></div>
         <ListaEditavel itens={C.fortalecer} pode={pode} onSalvar={v=>salvar({"canvas.fortalecer":v})} onItem={pode?x=>criarAcao({texto:x,origem:"Canvas · o que fortalecer"}):null}/></>}</Card>
-      <Card><h2 className="text-[22px] font-medium">O que ainda precisa ser testado?</h2><p className="text-sm text-slate-500">Clique em um item para registrar um plano de ação.</p>
+      <Card><h2 className="text-lg font-bold">O que ainda precisa ser testado?</h2><p className="text-sm text-slate-500">Clique em um item para registrar um plano de ação.</p>
         <div className="mt-4"><Rotulo>Hipóteses críticas</Rotulo></div>
-        <div className="mt-2 space-y-2">{(C.hipoteses||[]).map((h,i)=><button key={i} disabled={!pode} onClick={()=>criarAcao({texto:"Testar: "+h.t,detalhe:h.teste,origem:"Canvas · hipótese crítica"})} className="w-full text-left rounded-xl bg-stone-100/80 hover:bg-stone-200/70 px-3.5 py-3 flex gap-2">
+        <div className="mt-2 space-y-2">{(C.hipoteses||[]).map((h,i)=><button key={i} disabled={!pode} onClick={()=>criarAcao({texto:"Testar: "+h.t,detalhe:h.teste,origem:"Canvas · hipótese crítica"})} className="w-full text-left rounded-xl border border-slate-200 bg-white hover:border-brand/40 hover:bg-indigo-50/30 px-3.5 py-3 flex gap-2">
           <div className="flex-1"><div className="text-sm text-navy">{h.t}</div>{h.teste&&<div className="text-xs text-slate-500 mt-1"><b>Como testar:</b> {h.teste}</div>}{RISCO[h.risco]&&<div className="mt-2"><Chip cls={RISCO[h.risco][1]}>{RISCO[h.risco][0]}</Chip></div>}</div><span className="self-center text-slate-400"><IcSeta/></span></button>)}
           {!(C.hipoteses||[]).length&&<Vazio>Sem hipóteses ainda.</Vazio>}</div>
         <div className="mt-5"><Rotulo>Testes de coerência</Rotulo></div>
-        <div className="mt-2 space-y-2">{(C.coerencia||[]).map((x,i)=><div key={i} className="rounded-xl bg-stone-100/80 px-3.5 py-2.5 text-sm text-navy">{x}</div>)}</div></Card></div>
+        <div className="mt-2 space-y-2">{(C.coerencia||[]).map((x,i)=><div key={i} className="rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-sm text-navy">{x}</div>)}</div></Card></div>
     {ed&&<Modal titulo={BLOCOS.find(b=>b[0]===ed.k)[1]} largo onClose={()=>setEd(null)} rodape={<><Btn tipo="txt" onClick={()=>setEd(null)}>Cancelar</Btn><Btn onClick={()=>{ salvar({["canvas.blocos."+ed.k]:{resumo:ed.resumo.trim(),itens:linhas(ed.itens)}},"Bloco salvo ✓"); setEd(null); }}>Salvar</Btn></>}>
       <p className="text-xs text-slate-500">{BLOCOS.find(b=>b[0]===ed.k)[2]}</p>
       <Campo rot="Resumo (frase principal)"><textarea rows={3} value={ed.resumo} onChange={e=>setEd({...ed,resumo:e.target.value})} className={txa}/></Campo>
@@ -494,17 +493,17 @@ function PEObjetivos({ctx}){ const {P,pode,salvar,usuarios,ia}=ctx; const O=P.ob
   const setP=(k,l,msg)=>salvar({["objetivos."+k]:l},msg);
   const acoesTot=todos.flatMap(o=>o.acoes||[]); const conc=acoesTot.filter(a=>a.status==="con").length;
   return <div className="space-y-5">
-    <Card><h2 className="text-[22px] font-medium">Quanto do planejamento já virou ação?</h2>
-      <div className="mt-3 flex items-baseline gap-2"><span className="text-6xl font-light">{comAcao}</span><span className="text-slate-500">de {todos.length}</span></div>
+    <Card><h2 className="text-lg font-bold">Quanto do planejamento já virou ação?</h2>
+      <div className="mt-3 flex items-baseline gap-2"><span className="text-5xl font-bold">{comAcao}</span><span className="text-slate-500">de {todos.length}</span></div>
       <p className="text-sm text-slate-600">objetivos com plano de ação ou indicador</p>
-      <div className="h-1.5 rounded-full bg-stone-200 mt-3"><div className="h-1.5 rounded-full bg-navy" style={{width:(todos.length?comAcao/todos.length*100:0)+"%"}}/></div>
+      <div className="h-1.5 rounded-full bg-slate-200 mt-3"><div className="h-1.5 rounded-full bg-navy" style={{width:(todos.length?comAcao/todos.length*100:0)+"%"}}/></div>
       <div className="mt-3 flex gap-8 text-sm"><div><div className="text-lg font-semibold">{acoesTot.length}</div><div className="text-xs text-slate-500">ações planejadas</div></div><div><div className="text-lg font-semibold">{conc}</div><div className="text-xs text-slate-500">ações concluídas</div></div><div><div className="text-lg font-semibold">{todos.filter(o=>(o.indicador||{}).nome).length}</div><div className="text-xs text-slate-500">com indicador</div></div></div></Card>
     <div className="grid lg:grid-cols-2 gap-5 items-start">{PERSP.map(([k,nome,sub,ic])=>{ const l=O[k]||[];
-      return <Card key={k}><div className="flex items-start gap-3"><span className="w-10 h-10 rounded-lg bg-amber-50 text-amber-700 grid place-items-center">{ic}</span><div className="flex-1"><h2 className="text-[20px] font-medium">{nome}</h2><p className="text-sm text-slate-500">{sub}</p></div><Chip>{l.length} objetivo{l.length===1?"":"s"}</Chip></div>
-        <ul className="mt-3 divide-y divide-stone-200/80">{l.map(o=>{ const na=(o.acoes||[]).length, ind=(o.indicador||{}).nome;
+      return <Card key={k}><div className="flex items-start gap-3"><span className="w-10 h-10 rounded-lg bg-indigo-50 text-brand grid place-items-center">{ic}</span><div className="flex-1"><h2 className="text-lg font-bold">{nome}</h2><p className="text-sm text-slate-500">{sub}</p></div><Chip>{l.length} objetivo{l.length===1?"":"s"}</Chip></div>
+        <ul className="mt-3 divide-y divide-slate-200/80">{l.map(o=>{ const na=(o.acoes||[]).length, ind=(o.indicador||{}).nome;
           return <li key={o.id} className="py-2.5"><button onClick={()=>setAb({k,id:o.id})} className="w-full text-left flex items-start gap-2 group"><span className="flex-1 text-sm text-slate-800 group-hover:text-brand">{o.t}</span>
             <span className="flex gap-1 shrink-0">{ind&&<Chip cls="bg-indigo-50 text-brand" title={ind}>indicador</Chip>}{na>0&&<Chip cls="bg-emerald-50 text-emerald-700">{na} aç{na>1?"ões":"ão"}</Chip>}</span><span className="text-slate-300"><IcSeta/></span></button></li>; })}</ul>
-        {pode&&<form onSubmit={e=>{ e.preventDefault(); const t=String(novo[k]||"").trim(); if(!t) return; setP(k,[...l,{id:uid(),t,indicador:{},acoes:[]}],"Objetivo adicionado ✓"); setNovo({...novo,[k]:""}); }} className="mt-3 flex gap-2"><input value={novo[k]||""} onChange={e=>setNovo({...novo,[k]:e.target.value})} placeholder="Adicionar novo objetivo…" className={inp}/><button type="submit" className="h-10 px-3 rounded-full border border-slate-300 text-sm font-semibold text-slate-600 hover:bg-slate-50 whitespace-nowrap">+ Adicionar</button></form>}</Card>; })}</div>
+        {pode&&<form onSubmit={e=>{ e.preventDefault(); const t=String(novo[k]||"").trim(); if(!t) return; setP(k,[...l,{id:uid(),t,indicador:{},acoes:[]}],"Objetivo adicionado ✓"); setNovo({...novo,[k]:""}); }} className="mt-3 flex gap-2"><input value={novo[k]||""} onChange={e=>setNovo({...novo,[k]:e.target.value})} placeholder="Adicionar novo objetivo…" className={inp}/><button type="submit" className="h-10 px-3 rounded-xl border border-slate-300 text-sm font-semibold text-slate-600 hover:bg-slate-50 whitespace-nowrap">+ Adicionar</button></form>}</Card>; })}</div>
     {ab&&<ObjetivoModal ctx={ctx} k={ab.k} id={ab.id} onClose={()=>setAb(null)}/>}
   </div>; }
 
@@ -547,12 +546,12 @@ function PESG({ctx}){ const {P,pode,salvar,ia}=ctx; const S=P.sg||{}; const pr=S
   const escritas=SG_SECOES.filter(([k])=>Array.isArray(S[k])?S[k].length:String(S[k]||"").trim()).length;
   const [edP,setEdP]=useState(null);
   return <div className="space-y-5 max-w-5xl">
-    <Card><div className="flex flex-wrap items-start justify-between gap-2"><div><h2 className="text-[22px] font-medium">O que o seu sistema de gestão declara?</h2><p className="text-sm text-slate-500">Política, escopo, partes interessadas e objetivos do sistema de gestão.</p><p className="text-xs text-slate-400 mt-2">{escritas} de {SG_SECOES.length} seções escritas.</p></div>
+    <Card><div className="flex flex-wrap items-start justify-between gap-2"><div><h2 className="text-lg font-bold">O que o seu sistema de gestão declara?</h2><p className="text-sm text-slate-500">Política, escopo, partes interessadas e objetivos do sistema de gestão.</p><p className="text-xs text-slate-400 mt-2">{escritas} de {SG_SECOES.length} seções escritas.</p></div>
       {pode&&<Btn tipo="sec" onClick={()=>ia.sg()}><IcIA/>Gerar com IA</Btn>}</div></Card>
-    {SG_SECOES.map(([k,nome,sub,tipo])=><Card key={k}><div className="flex items-start gap-3"><span className="w-9 h-9 rounded-lg bg-amber-50 text-amber-700 grid place-items-center"><Svg size={16}><path d="M12 3l7 3v5c0 4.5-3 8.3-7 10-4-1.7-7-5.5-7-10V6z"/></Svg></span><div className="flex-1"><h2 className="text-[20px] font-medium">{nome}</h2><p className="text-sm text-slate-500">{sub}</p></div><Cadeado pode={pode} on={!!pr[k]} onClick={()=>salvar({["sg.protegido."+k]:!pr[k]})}/></div>
+    {SG_SECOES.map(([k,nome,sub,tipo])=><Card key={k}><div className="flex items-start gap-3"><span className="w-9 h-9 rounded-lg bg-indigo-50 text-brand grid place-items-center"><Svg size={16}><path d="M12 3l7 3v5c0 4.5-3 8.3-7 10-4-1.7-7-5.5-7-10V6z"/></Svg></span><div className="flex-1"><h2 className="text-lg font-bold">{nome}</h2><p className="text-sm text-slate-500">{sub}</p></div><Cadeado pode={pode} on={!!pr[k]} onClick={()=>salvar({["sg.protegido."+k]:!pr[k]})}/></div>
       <div className="mt-3 max-w-3xl">{tipo==="lista"?<ListaEditavel itens={S[k]} pode={pode} onSalvar={v=>salvar({["sg."+k]:v},"Salvo ✓")} vazio="Nada escrito ainda."/>
         :tipo==="texto"?<TextoEditavel valor={S[k]} pode={pode} onSalvar={v=>salvar({["sg."+k]:v},"Salvo ✓")} placeholder="Ex.: Desenvolvimento, fabricação e comercialização de produtos domissanitários na unidade de São José dos Campos-SP."/>
-        :<div><table className="w-full text-sm"><tbody>{(S.partes||[]).map((x,i)=><tr key={i} className="border-t border-stone-200/80 first:border-0"><td className="py-2.5 pr-4 font-medium text-navy align-top w-1/3">{x.parte}</td><td className="py-2.5 text-slate-600">{x.expectativa}</td></tr>)}</tbody></table>
+        :<div><table className="w-full text-sm"><tbody>{(S.partes||[]).map((x,i)=><tr key={i} className="border-t border-slate-200/80 first:border-0"><td className="py-2.5 pr-4 font-medium text-navy align-top w-1/3">{x.parte}</td><td className="py-2.5 text-slate-600">{x.expectativa}</td></tr>)}</tbody></table>
           {!(S.partes||[]).length&&<p className="text-sm text-slate-400">Nada escrito ainda.</p>}
           {pode&&<button onClick={()=>setEdP((S.partes||[]).map(x=>`${x.parte}: ${x.expectativa}`).join("\n"))} className="mt-2 text-xs font-semibold text-brand hover:underline inline-flex items-center gap-1"><IcEdit/>Editar partes interessadas</button>}</div>}</div></Card>)}
     {edP!==null&&<Modal titulo="Partes interessadas" largo onClose={()=>setEdP(null)} rodape={<><Btn tipo="txt" onClick={()=>setEdP(null)}>Cancelar</Btn><Btn onClick={()=>{ salvar({"sg.partes":linhas(edP).map(l=>{ const i=l.indexOf(":"); return i>0?{parte:l.slice(0,i).trim(),expectativa:l.slice(i+1).trim()}:{parte:l,expectativa:""}; })},"Salvo ✓"); setEdP(null); }}>Salvar</Btn></>}>
@@ -563,11 +562,10 @@ function PESG({ctx}){ const {P,pode,salvar,ia}=ctx; const S=P.sg||{}; const pr=S
 const ABAS_IM=[["panorama","Panorama"],["concorrentes","Concorrentes"],["empresa","Sua empresa"],["fontes","Fontes"]];
 const CONF={confirmado:["Confirmado","bg-emerald-50 text-emerald-700"],estimado:["Estimado","bg-orange-50 text-orange-700"]};
 const ConfChip=({c})=>CONF[c]?<Chip cls={CONF[c][1]}>● {CONF[c][0]}</Chip>:null;
-function TelaIM({ctx,aba,setAba}){
+const SUB_IM={panorama:"Tamanho do mercado, quem compra, quem disputa o cliente, tendências e notícias.",concorrentes:"Concorrentes mapeados. Selecione e use a IA para pesquisar cada um na web.",empresa:"Como a empresa aparece: perfil, marca, números, produtos, público e posicionamento.",fontes:"De onde a pesquisa parte: site, redes, links e o briefing da empresa."};
+function TelaIM({ctx,aba}){
   return <div className="space-y-5">
-    <div className="flex flex-wrap items-center gap-3"><span className="w-9 h-9 rounded-xl bg-amber-400 text-navy grid place-items-center"><Svg><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1"/><path d="M12 3v2M21 12h-2"/></Svg></span>
-      <h1 className="text-[24px] font-semibold tracking-tight">Inteligência de Mercado</h1></div>
-    <Abas abas={ABAS_IM} aba={aba} setAba={setAba}/>
+    <Titulo t={aba==="empresa"?"Sua empresa":(ABAS_IM.find(a=>a[0]===aba)||[])[1]} sub={SUB_IM[aba]}/>
     {aba==="panorama"?<IMPanorama ctx={ctx}/>:aba==="concorrentes"?<IMConcorrentes ctx={ctx}/>:aba==="empresa"?<IMEmpresa ctx={ctx}/>:<IMFontes ctx={ctx}/>}
     <Sugestao ctx={ctx}/>
   </div>; }
@@ -582,23 +580,23 @@ function IMPanorama({ctx}){ const {IM,concorrentes,pode,salvarIM,ia,irPara}=ctx;
     <div className="grid xl:grid-cols-2 gap-5 items-start">
       <Card><div className="flex flex-wrap items-start justify-between gap-2"><Rotulo>{p.mercado||"Mercado"}{p.pais?" · "+p.pais:""}</Rotulo>
         {pode&&<div className="flex gap-1"><Btn tipo="txt" onClick={()=>setEd({...p})}><IcEdit/>Editar dados</Btn><Btn tipo="ia" onClick={()=>ia.mercado()}><IcIA/>Nova pesquisa</Btn></div>}</div>
-        <h2 className="text-[22px] font-medium mt-1">Qual é o tamanho do seu mercado?</h2>
+        <h2 className="text-lg font-bold mt-1">Qual é o tamanho do seu mercado?</h2>
         {p.dataPesquisa&&<p className="text-sm text-slate-500">Pesquisa de {brData(p.dataPesquisa)}{p.buscas?`, com ${p.buscas} buscas na web`:""}.</p>}
-        <div className="mt-4 flex items-baseline gap-2 flex-wrap"><span className="text-5xl md:text-6xl font-light tracking-tight">{p.tamanho||"—"}</span>{p.tamanhoAno&&<span className="text-slate-500 text-lg">{p.tamanhoAno}</span>}</div>
+        <div className="mt-4 flex items-baseline gap-2 flex-wrap"><span className="text-5xl md:text-5xl font-bold tracking-tight">{p.tamanho||"—"}</span>{p.tamanhoAno&&<span className="text-slate-500 text-lg">{p.tamanhoAno}</span>}</div>
         <p className="text-sm text-slate-600 mt-2 max-w-md">Quanto o mercado de {String(p.mercado||"").charAt(0).toLowerCase()+String(p.mercado||"").slice(1)} movimenta por ano.</p>
         <div className="mt-3 flex flex-wrap gap-4 text-xs text-slate-500"><span>Tamanho <ConfChip c={p.tamanhoConf}/></span><span>Crescimento <ConfChip c={p.crescimentoConf}/></span></div>
         <div className="mt-4 pt-4 border-t border-slate-200 flex gap-10"><div><div className="text-xl text-emerald-700">{p.crescimento||"—"}</div><div className="text-xs text-slate-500">Crescimento{p.crescimentoPeriodo?` (${p.crescimentoPeriodo})`:""}</div></div><div><div className="text-xl">{concorrentes.length}</div><div className="text-xs text-slate-500">Concorrentes mapeados</div></div></div></Card>
-      <Card><h2 className="text-[22px] font-medium">Quem compra e como decide?</h2>{p.quemCompraResumo&&<p className="text-sm text-slate-500 mt-1 max-w-xl">{p.quemCompraResumo}</p>}
+      <Card><h2 className="text-lg font-bold">Quem compra e como decide?</h2>{p.quemCompraResumo&&<p className="text-sm text-slate-500 mt-1 max-w-xl">{p.quemCompraResumo}</p>}
         <ul className="mt-3 space-y-3">{(p.quemCompra||[]).map((x,i)=><li key={i} className="flex gap-3"><span className="mt-2 w-1.5 h-1.5 rounded-full bg-slate-400 shrink-0"/><div><div className="text-sm text-navy">{x.t}</div><div className="text-xs text-slate-500">{[x.peso,x.d].filter(Boolean).join(" · ")}</div></div></li>)}</ul>
         {!(p.quemCompra||[]).length&&<Vazio>Rode uma pesquisa para preencher.</Vazio>}</Card></div>
     <div className="grid xl:grid-cols-2 gap-5 items-start">
-      <Card><div className="flex justify-between items-center"><h2 className="text-[22px] font-medium">Quem disputa o seu cliente?</h2><Btn tipo="txt" onClick={()=>irPara("im/concorrentes")}>Ver os {concorrentes.length}</Btn></div>
-        <div className="mt-3 space-y-2">{concorrentes.slice(0,5).map(c=><button key={c.id} onClick={()=>setVer(c.id)} className="w-full text-left rounded-xl bg-stone-100/80 hover:bg-stone-200/70 px-3.5 py-2.5 flex items-center gap-3"><span className={"w-1.5 h-1.5 rounded-full "+(c.analise?"bg-emerald-500":"bg-slate-400")}/><div className="flex-1"><div className="text-sm text-navy">{c.nome}</div><div className="text-xs text-slate-500">Presença digital: {c.presenca||"—"}</div></div><IcSeta/></button>)}
+      <Card><div className="flex justify-between items-center"><h2 className="text-lg font-bold">Quem disputa o seu cliente?</h2><Btn tipo="txt" onClick={()=>irPara("im/concorrentes")}>Ver os {concorrentes.length}</Btn></div>
+        <div className="mt-3 space-y-2">{concorrentes.slice(0,5).map(c=><button key={c.id} onClick={()=>setVer(c.id)} className="w-full text-left rounded-xl border border-slate-200 bg-white hover:border-brand/40 hover:bg-indigo-50/30 px-3.5 py-2.5 flex items-center gap-3"><span className={"w-1.5 h-1.5 rounded-full "+(c.analise?"bg-emerald-500":"bg-slate-400")}/><div className="flex-1"><div className="text-sm text-navy">{c.nome}</div><div className="text-xs text-slate-500">Presença digital: {c.presenca||"—"}</div></div><IcSeta/></button>)}
           {!concorrentes.length&&<Vazio>Nenhum concorrente mapeado.</Vazio>}</div></Card>
-      <Card><h2 className="text-[22px] font-medium">O que está mudando?</h2>
+      <Card><h2 className="text-lg font-bold">O que está mudando?</h2>
         <ul className="mt-3 space-y-4">{(p.tendencias||[]).map((x,i)=><li key={i} className="flex gap-3 items-start"><span className={"mt-2 w-1.5 h-1.5 rounded-full shrink-0 "+(x.forte?"bg-orange-600":"bg-slate-400")}/><div className="flex-1"><div className="text-sm text-navy">{x.t}</div><div className="text-xs text-slate-500 leading-relaxed">{x.d}</div></div><ConfChip c={x.conf}/></li>)}</ul>
         {!(p.tendencias||[]).length&&<Vazio>Rode uma pesquisa para preencher.</Vazio>}</Card></div>
-    <Card><h2 className="text-[22px] font-medium">O que saiu na imprensa?</h2>
+    <Card><h2 className="text-lg font-bold">O que saiu na imprensa?</h2>
       <ul className="mt-3 space-y-3">{(p.imprensa||[]).map((x,i)=><li key={i} className="flex gap-3"><span className="mt-2 w-1.5 h-1.5 rounded-full bg-slate-400 shrink-0"/><div className="min-w-0"><a href={x.url} target="_blank" rel="noreferrer" className="text-sm text-navy hover:text-brand hover:underline">{x.t}</a><div className="text-xs text-slate-500 truncate">{x.url}{x.data?" · "+x.data:""}</div></div></li>)}</ul>
       {!(p.imprensa||[]).length&&<Vazio>Sem notícias.</Vazio>}</Card>
     {(IM&&IM.fontesPesquisa||[]).length>0&&<details className="text-xs text-slate-500"><summary className="cursor-pointer">Fontes consultadas pela IA na última pesquisa ({IM.fontesPesquisa.length})</summary><ul className="mt-2 space-y-1">{IM.fontesPesquisa.map((f,i)=><li key={i}><a href={f.url} target="_blank" rel="noreferrer" className="hover:underline">{f.titulo}</a></li>)}</ul></details>}
@@ -615,12 +613,12 @@ function IMConcorrentes({ctx}){ const {concorrentes,pode,ia,db,notify,IM,salvarI
   const lista=[...concorrentes].sort((a,b)=>ord==="presenca"?["Alta","Média","Baixa",""].indexOf(a.presenca||"")-["Alta","Média","Baixa",""].indexOf(b.presenca||""):ord==="analise"?(b.analise?1:0)-(a.analise?1:0):String(a.nome).localeCompare(String(b.nome),"pt-BR"));
   const nAn=concorrentes.filter(c=>c.analise).length;
   return <div className="space-y-4">
-    <div className="flex flex-wrap items-center gap-3"><h2 className="text-xl font-semibold">Concorrentes</h2><span className="text-sm text-slate-500"><b className="text-navy">{concorrentes.length}</b> mapeados · <b className="text-navy">{nAn}</b> analisados pela IA</span>
+    <div className="flex flex-wrap items-center gap-3"><span className="text-sm text-slate-500"><b className="text-navy">{concorrentes.length}</b> mapeados · <b className="text-navy">{nAn}</b> analisados pela IA</span>
       {pode&&<div className="ml-auto flex flex-wrap items-center gap-2"><label className="flex items-center gap-2 text-xs text-slate-600"><input type="checkbox" checked={IM?IM.atualizaLista!==false:true} onChange={e=>salvarIM({atualizaLista:e.target.checked})} className="accent-brand"/>A pesquisa pode atualizar a lista</label>
         {sel.length>0&&<Btn tipo="ia" onClick={async()=>{ await ia.analisar(sel); setSel([]); }}><IcIA/>Analisar {sel.length} com IA</Btn>}<Btn onClick={()=>setNovo({nome:"",site:"",presenca:"Média"})}><IcMais/>Adicionar</Btn></div>}</div>
-    <Card><div className="flex flex-wrap items-center justify-between gap-2"><h3 className="text-[20px] font-medium">Todos os concorrentes</h3><label className="text-xs text-slate-500 flex items-center gap-2">Ordenar por<select value={ord} onChange={e=>setOrd(e.target.value)} className="h-8 rounded-lg border border-slate-300 px-2 text-sm"><option value="nome">Nome</option><option value="presenca">Presença digital</option><option value="analise">Analisados primeiro</option></select></label></div>
+    <Card><div className="flex flex-wrap items-center justify-between gap-2"><h3 className="text-lg font-bold">Todos os concorrentes</h3><label className="text-xs text-slate-500 flex items-center gap-2">Ordenar por<select value={ord} onChange={e=>setOrd(e.target.value)} className="h-8 rounded-lg border border-slate-300 px-2 text-sm"><option value="nome">Nome</option><option value="presenca">Presença digital</option><option value="analise">Analisados primeiro</option></select></label></div>
       {pode&&<label className="mt-3 flex items-center gap-2 text-sm text-slate-500"><input type="checkbox" checked={sel.length===concorrentes.length&&concorrentes.length>0} onChange={e=>setSel(e.target.checked?concorrentes.map(c=>c.id):[])} className="accent-brand w-4 h-4"/>Selecionar todos</label>}
-      <div className="mt-3 space-y-2">{lista.map(c=><div key={c.id} className="rounded-xl bg-stone-100/80 px-3.5 py-2.5 flex items-center gap-3">
+      <div className="mt-3 space-y-2">{lista.map(c=><div key={c.id} className="rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2.5 flex items-center gap-3">
         {pode&&<input type="checkbox" aria-label={"Selecionar "+c.nome} checked={sel.includes(c.id)} onChange={e=>setSel(e.target.checked?[...sel,c.id]:sel.filter(x=>x!==c.id))} className="accent-brand w-4 h-4"/>}
         <span className={"w-1.5 h-1.5 rounded-full "+(c.analise?"bg-emerald-500":"bg-slate-400")}/>
         <button onClick={()=>setVer(c.id)} className="flex-1 text-left"><div className="text-sm text-navy hover:text-brand">{c.nome}</div><div className="text-xs text-slate-500">{c.analise?`Analisado em ${new Date(c.analisadoEm).toLocaleDateString("pt-BR")}`:"Não analisado"} · Presença digital: {c.presenca||"—"}{c.site?" · "+c.site:""}</div></button>
@@ -649,12 +647,12 @@ function IMEmpresa({ctx}){ const {IM,pode,salvarIM}=ctx; const e=(IM&&IM.suaEmpr
   const edBtn=k=>pode&&ed!==k&&<Btn tipo="txt" onClick={()=>setEd(k)}><IcEdit/>Editar</Btn>;
   const dupla=(l,sep)=>linhas(l).map(x=>{ const p=x.split(sep); return p.map(s=>s.trim()); });
   return <div className="space-y-5">
-    <Card><div className="flex flex-wrap items-start justify-between gap-2"><div><h2 className="text-[22px] font-medium">Quem é a sua empresa?</h2>{e.dataPesquisa&&<p className="text-xs text-slate-500">Da pesquisa de {new Date(e.dataPesquisa+"T12:00:00").toLocaleDateString("pt-BR")}</p>}</div>
+    <Card><div className="flex flex-wrap items-start justify-between gap-2"><div><h2 className="text-lg font-bold">Quem é a sua empresa?</h2>{e.dataPesquisa&&<p className="text-xs text-slate-500">Da pesquisa de {new Date(e.dataPesquisa+"T12:00:00").toLocaleDateString("pt-BR")}</p>}</div>
       {pode&&<div className="flex items-center gap-3"><label className="flex items-center gap-2 text-xs font-medium text-slate-600"><button type="button" role="switch" aria-checked={!!e.protegido} onClick={()=>set({protegido:!e.protegido})} className={"w-10 h-6 rounded-full p-0.5 transition "+(e.protegido?"bg-navy":"bg-slate-300")}><span className={"block w-5 h-5 rounded-full bg-white transition "+(e.protegido?"translate-x-4":"")}/></button>Perfil protegido da próxima pesquisa</label>{edBtn("quem")}</div>}</div>
       {ed==="quem"?<div className="mt-3 grid sm:grid-cols-3 gap-2"><Campo rot="Nome"><input id="q-nome" defaultValue={e.nome} className={inp}/></Campo><Campo rot="Segmento"><input id="q-seg" defaultValue={e.segmento} className={inp}/></Campo><Campo rot="Local"><input id="q-loc" defaultValue={e.local} className={inp}/></Campo>
         <div className="sm:col-span-3 flex justify-end gap-2"><Btn tipo="txt" onClick={()=>setEd(null)}>Cancelar</Btn><Btn onClick={()=>{ set({nome:document.getElementById("q-nome").value,segmento:document.getElementById("q-seg").value,local:document.getElementById("q-loc").value}); setEd(null); }}>Salvar</Btn></div></div>
       :<div className="mt-4"><div className="text-xl font-semibold">{e.nome||"—"}</div><div className="text-slate-600">{e.segmento}</div><div className="text-xs text-slate-400 mt-1">{e.local}</div></div>}</Card>
-    <Card><div className="flex justify-between"><h2 className="text-[22px] font-medium">Como a sua marca aparece?</h2>{edBtn("cores")}</div>
+    <Card><div className="flex justify-between"><h2 className="text-lg font-bold">Como a sua marca aparece?</h2>{edBtn("cores")}</div>
       {ed==="cores"?<div className="mt-3 grid sm:grid-cols-2 gap-2"><Campo rot="Cor principal"><input id="c-p" type="color" defaultValue={(e.cores||{}).primaria||"#1a2e8a"} className="h-10 w-full rounded-lg border border-slate-300"/></Campo><Campo rot="Cor secundária"><input id="c-s" type="color" defaultValue={(e.cores||{}).secundaria||"#7ac143"} className="h-10 w-full rounded-lg border border-slate-300"/></Campo>
         <Campo rot="Fonte"><input id="c-f" defaultValue={(e.cores||{}).fonte} className={inp}/></Campo><Campo rot="Tom de voz / observações"><input id="c-t" defaultValue={(e.cores||{}).tom} className={inp}/></Campo>
         <div className="sm:col-span-2 flex justify-end gap-2"><Btn tipo="txt" onClick={()=>setEd(null)}>Cancelar</Btn><Btn onClick={()=>{ set({cores:{primaria:document.getElementById("c-p").value,secundaria:document.getElementById("c-s").value,fonte:document.getElementById("c-f").value,tom:document.getElementById("c-t").value}}); setEd(null); }}>Salvar</Btn></div></div>
@@ -663,17 +661,17 @@ function IMEmpresa({ctx}){ const {IM,pode,salvarIM}=ctx; const e=(IM&&IM.suaEmpr
         {(e.cores||{}).fonte&&<div className="md:col-span-2 flex items-baseline gap-3"><span className="text-4xl" style={{fontFamily:e.cores.fonte}}>Aa</span><span className="text-slate-500" style={{fontFamily:e.cores.fonte}}>ABCDEFGHIJ abcdefghij 0123456789</span><span className="text-xs text-slate-400">{e.cores.fonte}</span></div>}
         {(e.cores||{}).tom&&<p className="md:col-span-2 text-xs text-slate-500">{e.cores.tom}</p>}</div>}</Card>
     <div className="grid lg:grid-cols-2 gap-5 items-start">
-      <Card><div className="flex justify-between"><h2 className="text-[20px] font-medium">Que números provam o que vocês entregam?</h2>{edBtn("numeros")}</div>
-        {lst("numeros",l=>l.map(x=>[x.valor,x.rotulo,x.obs].join(" | ")).join("\n"),t=>dupla(t,"|").map(([valor,rotulo,obs])=>({valor,rotulo:rotulo||"",obs:obs||""})),"Um por linha: valor | o quê | observação")||<div className="mt-4 flex flex-wrap gap-8">{(e.numeros||[]).map((x,i)=><div key={i} className="border-t border-slate-200 pt-3 min-w-[180px]"><div className="text-2xl font-light">{x.valor}</div><div className="text-sm text-navy mt-1">{x.rotulo}</div><div className="text-xs text-slate-400">{x.obs}</div></div>)}{!(e.numeros||[]).length&&<Vazio>Sem números.</Vazio>}</div>}</Card>
-      <Card><div className="flex justify-between"><h2 className="text-[20px] font-medium">O que vocês vendem?</h2>{edBtn("vendem")}</div><p className="text-xs text-slate-500">{(e.vendem||[]).length} produtos e serviços.</p>
+      <Card><div className="flex justify-between"><h2 className="text-lg font-bold">Que números provam o que vocês entregam?</h2>{edBtn("numeros")}</div>
+        {lst("numeros",l=>l.map(x=>[x.valor,x.rotulo,x.obs].join(" | ")).join("\n"),t=>dupla(t,"|").map(([valor,rotulo,obs])=>({valor,rotulo:rotulo||"",obs:obs||""})),"Um por linha: valor | o quê | observação")||<div className="mt-4 flex flex-wrap gap-8">{(e.numeros||[]).map((x,i)=><div key={i} className="border-t border-slate-200 pt-3 min-w-[180px]"><div className="text-2xl font-bold">{x.valor}</div><div className="text-sm text-navy mt-1">{x.rotulo}</div><div className="text-xs text-slate-400">{x.obs}</div></div>)}{!(e.numeros||[]).length&&<Vazio>Sem números.</Vazio>}</div>}</Card>
+      <Card><div className="flex justify-between"><h2 className="text-lg font-bold">O que vocês vendem?</h2>{edBtn("vendem")}</div><p className="text-xs text-slate-500">{(e.vendem||[]).length} produtos e serviços.</p>
         {lst("vendem",l=>l.map(x=>[x.nome,x.tipo].join(" | ")).join("\n"),t=>dupla(t,"|").map(([nome,tipo])=>({nome,tipo:tipo||""})),"Um por linha: produto | categoria")||<div className="mt-3 grid sm:grid-cols-2 gap-3">{(e.vendem||[]).map((x,i)=><div key={i} className="border-t border-slate-200 pt-2"><div className="text-sm text-navy">{x.nome}</div><div className="text-xs text-slate-400">{x.tipo}</div></div>)}</div>}</Card>
-      <Card><div className="flex justify-between"><h2 className="text-[20px] font-medium">Para quem vocês vendem?</h2>{edBtn("paraQuem")}</div>
+      <Card><div className="flex justify-between"><h2 className="text-lg font-bold">Para quem vocês vendem?</h2>{edBtn("paraQuem")}</div>
         {lst("paraQuem",l=>l.map(x=>[x.t,x.d,x.seg].join(" | ")).join("\n"),t=>dupla(t,"|").map(([tt,d,seg])=>({t:tt,d:d||"",seg:seg||""})),"Um por linha: público | descrição | segmento")||<ul className="mt-3 space-y-3">{(e.paraQuem||[]).map((x,i)=><li key={i} className="flex gap-3"><span className="mt-2 w-1.5 h-1.5 rounded-full bg-slate-400 shrink-0"/><div><div className="text-sm text-navy">{x.t}</div><div className="text-xs text-slate-500">{[x.d,x.seg].filter(Boolean).join(" · ")}</div></div></li>)}</ul>}</Card>
-      <Card><div className="flex justify-between"><h2 className="text-[20px] font-medium">Por que escolhem vocês?</h2>{edBtn("porque")}</div>
+      <Card><div className="flex justify-between"><h2 className="text-lg font-bold">Por que escolhem vocês?</h2>{edBtn("porque")}</div>
         {lst("porque",l=>l.join("\n"),t=>linhas(t),"Um motivo por linha")||<ul className="mt-3 space-y-2.5">{(e.porque||[]).map((x,i)=><li key={i} className="flex gap-3 text-sm text-slate-700"><span className="mt-1.5 w-2 h-2 rounded-full bg-emerald-500 shrink-0"/>{x}</li>)}</ul>}</Card></div>
-    <Card><div className="flex justify-between"><h2 className="text-[20px] font-medium">Como vocês se posicionam?</h2>{edBtn("pos")}</div>
+    <Card><div className="flex justify-between"><h2 className="text-lg font-bold">Como vocês se posicionam?</h2>{edBtn("pos")}</div>
       {ed==="pos"?<div className="mt-2 space-y-2"><input id="pos" defaultValue={e.posicionamento} className={inp}/><div className="flex justify-end gap-2"><Btn tipo="txt" onClick={()=>setEd(null)}>Cancelar</Btn><Btn onClick={()=>{ set({posicionamento:document.getElementById("pos").value}); setEd(null); }}>Salvar</Btn></div></div>:<p className="mt-2 text-slate-700">{e.posicionamento||"—"}</p>}</Card>
-    <Card><div className="flex justify-between"><h2 className="text-[20px] font-medium">O perfil completo</h2>{edBtn("perfil")}</div><p className="text-xs text-slate-500">Este texto aparece em Planejamento › Empresa e entra no contexto da IA.</p>
+    <Card><div className="flex justify-between"><h2 className="text-lg font-bold">O perfil completo</h2>{edBtn("perfil")}</div><p className="text-xs text-slate-500">Este texto aparece em Planejamento › Empresa e entra no contexto da IA.</p>
       {ed==="perfil"?<div className="mt-2 space-y-2"><textarea id="perfil" rows={22} defaultValue={e.perfil} className={txa+" font-mono text-[12.5px]"}/><p className="text-[11px] text-slate-400">## para títulos, - para listas, **texto** para negrito.</p><div className="flex justify-end gap-2"><Btn tipo="txt" onClick={()=>setEd(null)}>Cancelar</Btn><Btn onClick={()=>{ set({perfil:document.getElementById("perfil").value}); setEd(null); }}>Salvar</Btn></div></div>
       :<><div className={"relative mt-3 max-w-3xl "+(aberto?"":"max-h-[360px] overflow-hidden")}><MD texto={e.perfil}/>{!aberto&&<div className="absolute bottom-0 inset-x-0 h-20 bg-gradient-to-t from-white"/>}</div><button onClick={()=>setAberto(v=>!v)} className="mt-2 text-sm font-semibold text-slate-600 hover:text-navy">{aberto?"⌃ Recolher":"⌄ Ver tudo"}</button></>}</Card>
   </div>; }
@@ -682,9 +680,9 @@ function IMFontes({ctx}){ const {IM,pode,salvarIM,ia}=ctx; const f=(IM&&IM.fonte
   const itens=[["site","Site"],["instagram","Instagram"],["outros","Outros links (um por linha)"],["briefing","Briefing (o que a IA precisa saber e não está na internet)"]];
   const preenchidas=itens.filter(([k])=>String(f[k]||"").trim());
   return <div className="space-y-5">
-    <Card><h2 className="text-[22px] font-medium">De onde veio cada coisa?</h2><p className="text-sm text-slate-500 mt-1 max-w-xl">A pesquisa usa as fontes abaixo e buscas na web. Cada pesquisa fica registrada com a data e as páginas consultadas.</p>
+    <Card><h2 className="text-lg font-bold">De onde veio cada coisa?</h2><p className="text-sm text-slate-500 mt-1 max-w-xl">A pesquisa usa as fontes abaixo e buscas na web. Cada pesquisa fica registrada com a data e as páginas consultadas.</p>
       {IM&&IM.ultimaPesquisa&&<p className="text-xs text-slate-500 mt-2">Última pesquisa: {brDataHora(IM.ultimaPesquisa)}{IM.ultimaPesquisaBuscas?` · ${IM.ultimaPesquisaBuscas} buscas na web`:""}.</p>}</Card>
-    <Card><h2 className="text-[22px] font-medium">Suas fontes para a próxima pesquisa</h2><p className="text-sm text-slate-500">Site, Instagram, outros links e um briefing. A próxima pesquisa parte daqui.</p>
+    <Card><h2 className="text-lg font-bold">Suas fontes para a próxima pesquisa</h2><p className="text-sm text-slate-500">Site, Instagram, outros links e um briefing. A próxima pesquisa parte daqui.</p>
       {ed?<div className="mt-4 space-y-3">{itens.map(([k,r])=><Campo key={k} rot={r}>{k==="outros"||k==="briefing"?<textarea rows={k==="briefing"?6:3} value={ed[k]||""} onChange={e=>setEd({...ed,[k]:e.target.value})} className={txa}/>:<input value={ed[k]||""} onChange={e=>setEd({...ed,[k]:e.target.value})} className={inp}/>}</Campo>)}
         <div className="flex justify-end gap-2"><Btn tipo="txt" onClick={()=>setEd(null)}>Cancelar</Btn><Btn onClick={()=>{ salvarIM({fontes:ed}); setEd(null); }}>Salvar fontes</Btn></div></div>
       :<><div className="mt-4 space-y-2">{preenchidas.map(([k,r])=><div key={k} className="flex gap-3 items-start text-sm"><span className="w-20 shrink-0 text-xs text-slate-500 pt-0.5">{r.split(" (")[0]}</span><span className="text-navy whitespace-pre-line break-all">{k==="briefing"?String(f[k]).slice(0,240)+(String(f[k]).length>240?"…":""):f[k]}</span></div>)}{!preenchidas.length&&<Vazio>Nenhuma fonte cadastrada.</Vazio>}</div>
@@ -695,7 +693,7 @@ function IMFontes({ctx}){ const {IM,pode,salvarIM,ia}=ctx; const f=(IM&&IM.fonte
 function TelaConfig({ctx}){ const {cfg,db,notify,usuario}=ctx; const [f,setF]=useState({apiKey:"",modelo:IA_MODELOS[0][0]}); const [teste,setTeste]=useState("");
   useEffect(()=>{ if(cfg) setF({apiKey:cfg.apiKey||"",modelo:cfg.modelo||IA_MODELOS[0][0]}); },[cfg&&cfg.apiKey,cfg&&cfg.modelo]);
   const ehAdm=String(usuario.email||"").toLowerCase()===ADMIN_EMAIL;
-  return <div className="space-y-5 max-w-3xl"><h1 className="text-[24px] font-semibold tracking-tight">Configurações</h1>
+  return <div className="space-y-5 max-w-3xl"><Titulo t="Inteligência artificial" sub="Chave e modelo usados pela IA do Planejamento e da Inteligência de Mercado."/>
     <Card><h2 className="text-lg font-semibold">Inteligência artificial</h2>
       <p className="text-sm text-slate-600 mt-1">A IA do planejamento usa a API da Anthropic (Claude). A pesquisa de mercado busca na web. O custo é cobrado na sua conta da API: cada pesquisa completa costuma ficar entre US$ 0,10 e US$ 0,60, e gerar o Canvas ou as recomendações, alguns centavos de dólar.</p>
       {!ehAdm?<p className="mt-3 text-sm text-slate-500">Só a administradora altera a chave.</p>:<div className="mt-4 space-y-3">
@@ -752,13 +750,40 @@ function criarIA(c){ // c: {P,IM,cfg,ano,db,salvar,salvarIM,concorrentes,setTrab
   }; }
 
 // ===================== app =====================
-const MENU=[["Estratégia",[["pe","Planejamento estratégico"],["im","Inteligência de Mercado"]]],["Administração",[["config","Configurações"]]]];
+const MENU_G=[["plano","Planejamento estratégico",ABAS_PE.map(([k,r])=>["pe/"+k,r])],["mercado","Inteligência de Mercado",ABAS_IM.map(([k,r])=>["im/"+k,k==="empresa"?"Sua empresa":r])],["config","Configurações",[["config","Inteligência artificial"]]]];
+const ICG={plano:<><circle cx="12" cy="12" r="9"/><path d="M15.5 8.5l-2 5-5 2 2-5z"/></>,mercado:<><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1"/></>,config:<><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M4.2 4.2l2.1 2.1M17.7 17.7l2.1 2.1M2 12h3M19 12h3M4.2 19.8l2.1-2.1M17.7 6.3l2.1-2.1"/></>};
+// menu lateral no padrão do RH (mesmo componente da Produção): trilho de ícones que abre ao passar o mouse; dá para fixar aberto
+function MenuTrilho({menu,tela,ir}){
+  const grupoAtual=(menu.find(g=>g[2].some(x=>x[0]===tela))||[])[0];
+  const [hover,setHover]=useState(false), [aberta,setAberta]=useState(grupoAtual||null);
+  const [fixo,setFixoS]=useState(()=>{ try{ return localStorage.getItem("bsk_menu_fixo")==="1"; }catch(e){ return false; } });
+  const setFixo=v=>{ setFixoS(v); try{ localStorage.setItem("bsk_menu_fixo",v?"1":"0"); }catch(e){} };
+  const aberto=fixo||hover;
+  return <div className="hidden md:block relative shrink-0" style={{width:fixo?288:56}} onMouseEnter={()=>{ setHover(true); setAberta(g=>g||grupoAtual||null); }} onMouseLeave={()=>setHover(false)}>
+    <nav aria-label="Menu — Planejamento" className={"absolute inset-y-0 left-0 z-40 bg-white border-r border-slate-200 flex flex-col py-2 overflow-y-auto overflow-x-hidden transition-[width] duration-150 "+(aberto?"w-72":"w-14")+(aberto&&!fixo?" shadow-2xl":"")}>
+      <div className={"flex items-center h-8 mb-1 "+(aberto?"justify-between px-3":"justify-center")}>
+        {aberto?<><span className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">Menu</span>
+          <button onClick={()=>setFixo(!fixo)} title={fixo?"Recolher o menu (só ícones)":"Fixar o menu aberto"} className={"text-xs px-2 py-0.5 rounded-md border "+(fixo?"border-brand text-brand bg-indigo-50":"border-slate-200 text-slate-500 hover:bg-slate-50")}>{fixo?"« Recolher":"Fixar »"}</button></>
+        :<span className="text-slate-400 text-lg leading-none">☰</span>}</div>
+      {menu.map(([gk,gn,itens])=>{ const ativo=gk===grupoAtual, exp=aberto&&aberta===gk;
+        return <div key={gk} className="px-1.5">
+          <button title={gn} onClick={()=>{ if(!aberto){ setHover(true); setAberta(gk); return; } setAberta(g=>g===gk?null:gk); }} aria-expanded={exp}
+            className={"w-full flex items-center gap-3 rounded-md py-2 "+(aberto?"px-2.5":"justify-center")+" "+(exp?"bg-brand text-white":ativo?"bg-indigo-50 text-brand":"text-slate-600 hover:bg-slate-100")}>
+            <Svg size={20}>{ICG[gk]}</Svg>
+            {aberto&&<><span className={"flex-1 text-left text-sm whitespace-nowrap "+(exp||ativo?"font-semibold":"font-medium")}>{gn}</span><span className={"shrink-0 text-xs transition-transform "+(exp?"rotate-90":"")}>›</span></>}
+          </button>
+          {exp&&<div className="py-1 border-l border-slate-200 ml-[18px]">{itens.map(([k,r])=><button key={k||r} disabled={!k} onClick={()=>{ if(k){ ir(k); if(!fixo) setHover(false); } }}
+              className={"w-full text-left rounded-md text-sm whitespace-nowrap pl-4 pr-2 py-1.5 "+(tela===k?"text-brand font-semibold bg-indigo-50":k?"text-slate-600 hover:bg-slate-50":"text-slate-400 cursor-default")}>{r}{!k&&<span className="text-[10px] ml-1 text-slate-300">em breve</span>}</button>)}</div>}
+        </div>; })}
+    </nav></div>;
+}
+
 function Planejamento({db,usuario,nivel}){
   const pode=nivel==="editar";
   const lerRota=()=>{ const h=(location.hash||"").replace(/^#\/?/,"").split("/"); const sec=["pe","im","config"].includes(h[0])?h[0]:"pe"; const aba=h[1]||(sec==="pe"?"empresa":sec==="im"?"panorama":""); return {sec,aba}; };
   const [rota,setRota]=useState(lerRota); const [msg,setMsg]=useState(""); const [trab,setTrab]=useState(""); const [menuMob,setMenuMob]=useState(false); const [acao,setAcao]=useState(null);
   useEffect(()=>{ const f=()=>setRota(lerRota()); window.addEventListener("hashchange",f); return ()=>window.removeEventListener("hashchange",f); },[]);
-  const irPara=r=>{ location.hash="/"+r; setMenuMob(false); window.scrollTo(0,0); };
+  const irPara=r=>{ location.hash="/"+r; setMenuMob(false); const m=document.querySelector("main"); if(m) m.scrollTop=0; };
   const notify=t=>{ setMsg(t); clearTimeout(window.__peT); window.__peT=setTimeout(()=>setMsg(""),4200); };
   const ano0=String(new Date().getFullYear());
   const [ano,setAnoS]=useState(()=>{ try{ return localStorage.getItem("pe2_ano")||""; }catch(e){ return ""; } });
@@ -784,23 +809,24 @@ function Planejamento({db,usuario,nivel}){
   const usrs=useMemo(()=>{ const l=acessos.filter(a=>a.email&&(a.modulos||{}).planejamento).map(a=>({email:String(a.email).toLowerCase(),nome:a.nome||a.email})); if(!l.some(x=>x.email===ADMIN_EMAIL)) l.push(usuarios[0]); return l.sort((a,b)=>a.nome.localeCompare(b.nome,"pt-BR")); },[acessos]);
   const ctx={P,IM,ano:anoSel,anos,setAno,planos:D.planos,concorrentes:D.concorrentes,cfg:D.cfg,pode,db,usuario,meuNome,usuarios:usrs,salvar,salvarIM,notify,irPara,criarAno,importarOrbit,criarAcao:b=>pode&&setAcao(b)};
   ctx.ia=criarIA({...ctx,setTrab});
-  const setAbaPE=a=>irPara("pe/"+a), setAbaIM=a=>irPara("im/"+a);
-  return <div className="min-h-screen flex flex-col bg-[#f4f1ec]">
-    <header className="bg-navy text-white h-14 px-4 md:px-6 flex items-center gap-3 shrink-0 sticky top-0 z-30">
+  const tela=rota.sec==="config"?"config":rota.sec+"/"+rota.aba; const menuVis=MENU_G.filter(g=>g[0]!=="config"||pode);
+  return <div className="h-screen flex flex-col">
+    <header className="bg-navy text-white h-14 px-4 md:px-6 flex items-center gap-3 shrink-0">
       <button onClick={()=>setMenuMob(v=>!v)} aria-label="Menu" className="md:hidden w-9 h-9 rounded-lg hover:bg-white/10 flex items-center justify-center"><Svg><path d="M4 6h16M4 12h16M4 18h16"/></Svg></button>
       <a href="/" title="Voltar ao Braskim One" className="flex items-center gap-2.5 hover:opacity-90"><IcLogo/><span className="text-[17px]"><b>Braskim</b> <span className="font-medium text-indigo-300">One</span></span></a>
-      <span className="text-slate-400 text-[15px] hidden sm:inline">· Planejamento estratégico</span><span className="text-[10px] text-slate-500 hidden sm:inline">{VERSAO}</span>
+      <span className="text-slate-400 text-[15px] hidden sm:inline">· Planejamento estratégico</span><span className="text-[11px] text-slate-500 ml-1">{VERSAO}</span>
       <span className="ml-auto text-xs text-slate-400 hidden sm:inline">{meuNome}{pode?" · edição":" · consulta"}</span></header>
     <div className="flex-1 flex min-h-0">
-      <nav aria-label="Menu" className={(menuMob?"fixed inset-y-14 left-0 z-40 shadow-2xl ":"hidden ")+"md:block w-60 shrink-0 bg-white border-r border-slate-200 p-3 space-y-4 overflow-y-auto"}>
-        {MENU.map(([g,itens])=>{ const vis=itens.filter(([k])=>k!=="config"||pode); return vis.length?<div key={g}><div className="px-3 pb-1 text-[11px] font-semibold uppercase tracking-wider text-slate-400">{g}</div>
-          {vis.map(([k,r])=><button key={k} onClick={()=>irPara(k)} aria-current={rota.sec===k?"page":undefined} className={"w-full text-left px-3 py-2 rounded-lg text-sm "+(rota.sec===k?"bg-indigo-50 text-brand font-semibold":"text-slate-600 hover:bg-slate-50")}>{r}</button>)}</div>:null; })}</nav>
-      <main className="flex-1 min-w-0 px-4 md:px-8 py-6 max-w-[1400px]">
+      <MenuTrilho menu={menuVis} tela={tela} ir={irPara}/>
+      <nav aria-label="Menu do planejamento" className={(menuMob?"fixed inset-y-14 left-0 z-40 shadow-2xl ":"hidden ")+"md:hidden w-60 shrink-0 bg-white border-r border-slate-200 p-3 space-y-3 overflow-y-auto"}>
+        {menuVis.map(([gk,gn,itens])=><div key={gk}><div className="px-3 pb-1 text-[11px] font-semibold uppercase tracking-wide text-slate-400">{gn}</div>
+          {itens.map(([k,r])=><button key={k} onClick={()=>irPara(k)} aria-current={tela===k?"page":undefined} className={"w-full text-left px-3 py-2 rounded-lg text-sm "+(tela===k?"bg-indigo-50 text-brand font-semibold":"text-slate-600 hover:bg-slate-50")}>{r}</button>)}</div>)}</nav>
+      <main className="flex-1 min-w-0 overflow-y-auto px-5 md:px-7 py-6">
         {D.erro&&<div className="mb-4 rounded-xl bg-red-50 border border-red-200 px-4 py-3 text-sm text-red-800">{D.erro}</div>}
         {!D.ok?<p className="text-slate-500">Carregando…</p>
-        :rota.sec==="im"?<TelaIM ctx={ctx} aba={ABAS_IM.some(a=>a[0]===rota.aba)?rota.aba:"panorama"} setAba={setAbaIM}/>
+        :rota.sec==="im"?<TelaIM ctx={ctx} aba={ABAS_IM.some(a=>a[0]===rota.aba)?rota.aba:"panorama"}/>
         :rota.sec==="config"&&pode?<TelaConfig ctx={ctx}/>
-        :<TelaPE ctx={ctx} aba={ABAS_PE.some(a=>a[0]===rota.aba)?rota.aba:"empresa"} setAba={setAbaPE}/>}
+        :<TelaPE ctx={ctx} aba={ABAS_PE.some(a=>a[0]===rota.aba)?rota.aba:"empresa"}/>}
       </main></div>
     {acao&&<CriarAcaoModal ctx={ctx} base={acao} onClose={()=>setAcao(null)}/>}
     <Trabalhando txt={trab}/><Toast msg={msg}/>
