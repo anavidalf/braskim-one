@@ -1994,6 +1994,35 @@ const MODULOS=[
 ];
 const MODULOS_FORA_RH=["planejamento","sst","regulatorio","producao","comercial"]; // dão acesso a outros apps do Braskim One, não a telas do RH
 const ACESSO_COL="acessos";
+// organização da tela de Perfis de Acesso: apps do portal e telas do RH agrupadas como no menu
+const APPS_ACESSO=[
+  {id:"procedimentos",nome:"Procedimentos",desc:"App de procedimentos: documentos, revisões e aprovações (no RH, libera Documentos, Processos e Treinamentos)."},
+  {id:"planejamento",nome:"Planejamento estratégico",desc:"Objetivos, metas por área, planos de ação e reuniões de resultados."},
+  {id:"sst",nome:"Saúde e Segurança",desc:"NR-01, riscos, plano de ação, documentos e prazos de SST."},
+  {id:"regulatorio",nome:"Assuntos regulatórios",desc:"Normas e requisitos legais, aplicabilidade, checklists e auditorias."},
+  {id:"producao",nome:"Produção",desc:"Layouts das linhas, programação e distribuição das pessoas nos postos."},
+  {id:"comercial",nome:"Comercial",desc:"Representantes, clientes, contatos e negociações. Editar inclui dados pessoais e bancários."},
+];
+const GRUPOS_RH_ACESSO=[
+  ["Início e operação",["dash","atividades","rotinas","modelos","processos"]],
+  ["Pessoas e estrutura",["pessoas","organograma","cargos","departamentos"]],
+  ["Documentos",["docs"]],
+  ["Jornada do colaborador",["horas","ferias","afast","ocorr","feedback"]],
+  ["Programa de Reconhecimento",["reconhecimento"]],
+  ["Desenvolvimento",["treinamentos","comp","aval","pdi","matriz"]],
+  ["Auditoria e configurações",["auditoria","configs"]],
+];
+const rotModulo=id=>((MODULOS.find(m=>m[0]===id)||[])[1]||id).replace(" (app do Braskim One)","");
+const modsRhAcesso=()=>{ const usados=new Set(GRUPOS_RH_ACESSO.flatMap(g=>g[1])), apps=new Set(APPS_ACESSO.map(a=>a.id)); const resto=MODULOS.map(m=>m[0]).filter(id=>!usados.has(id)&&!apps.has(id)); return resto.length?[...GRUPOS_RH_ACESSO,["Outros",resto]]:GRUPOS_RH_ACESSO; };
+const appsDoAcesso=mods=>{ mods=mods||{}; const rhIds=modsRhAcesso().flatMap(g=>g[1]); const rh=rhIds.filter(id=>mods[id]);
+  const out=[]; if(rh.length) out.push({id:"rh",nome:"RH",nivel:rh.some(id=>mods[id]==="editar")?"editar":"ver",extra:`${rh.length} tela${rh.length>1?"s":""}`});
+  APPS_ACESSO.forEach(a=>{ const n=a.id==="procedimentos"?(mods.procedimentos||mods.docs||""):(mods[a.id]||""); if(n) out.push({id:a.id,nome:a.nome,nivel:n}); });
+  return out; };
+const NIVEL_COR={ver:"bg-sky-50 text-sky-700 ring-sky-200",editar:"bg-emerald-50 text-emerald-700 ring-emerald-200"};
+function SegNivel({valor,onChange,pequeno}){
+  return <div className={"inline-flex self-start rounded-md border border-slate-300 overflow-hidden shrink-0 "+(pequeno?"text-[11px]":"text-xs")}>
+    {[["","Sem acesso"],["ver","Ver"],["editar","Editar"]].map(([v,l])=><button type="button" key={v} onClick={()=>onChange(v)}
+      className={(pequeno?"px-2 py-0.5 ":"px-2.5 py-1 ")+(valor===v?(v===""?"bg-slate-500 text-white":v==="ver"?"bg-sky-500 text-white":"bg-brand text-white"):"text-slate-500 hover:bg-slate-50")+(v!==""?" border-l border-slate-300":"")}>{l}</button>)}</div>; }
 const REC_EMAIL_TABLET="reconhecimento@braskim.com.br"; // conta do tablet do Programa de Reconhecimento (sem colaborador)
 // nível por módulo: "" (sem acesso) | "ver" (só leitura) | "editar" (leitura e escrita)
 // Modo Procedimentos: o mesmo sistema, aberto pelo portal em /procedimentos, mostrando só Início (dashboard) e Documentos
@@ -4737,46 +4766,59 @@ function AcessosView({acessos,fb,usuario,notify,pessoas}){
     try{await db.collection(ACESSO_COL).doc(a.id).delete();notify&&notify("Acesso removido.");}
     catch(e){notify&&notify("Erro ao remover: "+(e.message||e));}
   };
-  const resumo=a=>{
-    const mods=MODULOS.filter(([id])=>a.modulos&&a.modulos[id]);
-    if(mods.length===0)return "Sem módulos";
-    if(mods.length===MODULOS.length)return "Todos os módulos";
-    return mods.map(([id,l])=>l).slice(0,3).join(", ")+(mods.length>3?` +${mods.length-3}`:"");
-  };
+  const [busca,setBusca]=useState(""); const [filtroApp,setFiltroApp]=useState("");
+  const pessoaDe=a=>(pessoas||[]).find(p=>p.id===a.pessoaId);
+  const normB=x=>String(x||"").normalize("NFD").replace(/[̀-ͯ]/g,"").toLowerCase();
+  const lista=[...acessos].sort((x,y)=>String(x.nome||x.email).localeCompare(String(y.nome||y.email),"pt-BR"))
+    .filter(a=>!busca||normB(a.nome+" "+a.email).includes(normB(busca)))
+    .filter(a=>!filtroApp||(filtroApp==="__nenhum"?!appsDoAcesso(a.modulos).length:appsDoAcesso(a.modulos).some(x=>x.id===filtroApp)));
+  const contApp=id=>acessos.filter(a=>appsDoAcesso(a.modulos).some(x=>x.id===id)).length;
+  const desligados=acessos.filter(a=>{ const p=pessoaDe(a); return p&&p.status==="DESLIGADO"; });
   return <div className="flex-1 overflow-y-auto px-8 py-6 bg-slate-50">
     <div className="flex items-center justify-between mb-5">
       <div className="flex items-center gap-2.5">
         <span className="w-10 h-10 grid place-items-center rounded-xl bg-brand/10 text-brand">
           <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" strokeWidth="1.8"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg></span>
         <div><h1 className="text-2xl font-bold text-navy">Perfis de Acesso</h1>
-          <p className="text-sm text-slate-500">Quem entra no sistema e o que cada pessoa pode ver ou editar</p></div>
+          <p className="text-sm text-slate-500">Quem entra no Braskim One e o que cada pessoa pode ver ou editar em cada app</p></div>
       </div>
       <button onClick={()=>setNovo(true)} className="bg-brand hover:bg-navy text-white text-sm font-medium px-4 py-2 rounded-md shadow-sm flex items-center gap-1.5"><IcPlus/>Novo acesso</button>
     </div>
-
+    <div className="grid grid-cols-2 sm:grid-cols-4 xl:grid-cols-8 gap-2 mb-4">
+      {[{id:"",nome:"Pessoas com acesso",n:acessos.length},{id:"rh",nome:"RH",n:contApp("rh")},...APPS_ACESSO.map(a=>({id:a.id,nome:a.nome,n:contApp(a.id)}))].map(c=>
+        <button key={c.id||"tot"} onClick={()=>setFiltroApp(filtroApp===c.id?"":c.id)} className={"text-left rounded-xl border px-3 py-2 transition "+(filtroApp===c.id&&c.id?"border-brand bg-brand/5 ring-1 ring-brand/30":"border-slate-200 bg-white hover:border-brand/40")}>
+          <div className="text-xl font-bold text-navy leading-tight">{c.n}</div><div className="text-[11px] text-slate-500 leading-tight">{c.nome}</div></button>)}
+    </div>
+    {desligados.length>0&&<div className="mb-4 rounded-lg bg-amber-50 ring-1 ring-amber-200 text-sm text-amber-800 px-4 py-2.5"><b>{desligados.length}</b> {desligados.length>1?"pessoas desligadas ainda têm":"pessoa desligada ainda tem"} acesso: {desligados.map(a=>a.nome||a.email).join(", ")}. Remova o acesso para ela não entrar mais no sistema.</div>}
     <div className="bg-white rounded-xl border border-slate-200 overflow-hidden">
       <div className="px-4 py-3 border-b border-slate-100 bg-slate-50 flex items-center gap-3">
         <span className="inline-grid place-items-center w-9 h-9 rounded-full bg-navy text-white text-sm font-bold">A</span>
         <div className="flex-1"><div className="text-sm font-semibold text-navy">Administrador</div>
           <div className="text-[11px] text-slate-400">{ADMIN_EMAIL}</div></div>
-        <span className="text-[11px] font-semibold px-2.5 py-1 rounded-full bg-brand/10 text-brand">Acesso total</span>
+        <span className="text-[11px] font-semibold px-2.5 py-1 rounded-full bg-brand/10 text-brand">Acesso total a todos os apps</span>
+      </div>
+      <div className="px-4 py-2.5 border-b border-slate-100 flex flex-wrap items-center gap-2">
+        <input value={busca} onChange={e=>setBusca(e.target.value)} placeholder="Buscar por nome ou e-mail…" className="text-sm border border-slate-300 rounded-md px-2.5 py-1.5 w-64 outline-none focus:ring-2 ring-brand/30"/>
+        <select value={filtroApp} onChange={e=>setFiltroApp(e.target.value)} className="text-sm border border-slate-300 rounded-md px-2 py-1.5"><option value="">Todos os apps</option><option value="rh">RH</option>{APPS_ACESSO.map(a=><option key={a.id} value={a.id}>{a.nome}</option>)}<option value="__nenhum">Sem nenhum acesso</option></select>
+        <span className="text-xs text-slate-400 ml-auto">{lista.length} de {acessos.length}</span>
       </div>
       <table className="w-full text-sm">
         <thead><tr className="text-slate-500 text-xs uppercase tracking-wide bg-white border-b border-slate-100">
           <th className="text-left font-semibold px-4 py-2.5">Pessoa</th>
-          <th className="text-left font-semibold px-3 py-2.5">Módulos liberados</th>
+          <th className="text-left font-semibold px-3 py-2.5">Apps liberados <span className="normal-case font-normal text-slate-400">(<span className="text-sky-600">azul</span> = ver · <span className="text-emerald-600">verde</span> = editar)</span></th>
           <th className="text-center font-semibold px-3 py-2.5">Ações</th></tr></thead>
         <tbody>
           {acessos.length===0&&<tr><td colSpan="3" className="px-4 py-10 text-center text-slate-400">Nenhum acesso cadastrado ainda. Clique em "Novo acesso" para liberar a primeira pessoa.</td></tr>}
-          {acessos.map(a=>(
-            <tr key={a.id} className="border-t border-slate-100 hover:bg-slate-50">
-              <td className="px-4 py-3"><div className="font-medium text-navy">{a.nome||a.email}</div><div className="text-[11px] text-slate-400">{a.email}</div></td>
-              <td className="px-3 py-3 text-slate-600">{resumo(a)}</td>
+          {acessos.length>0&&!lista.length&&<tr><td colSpan="3" className="px-4 py-8 text-center text-slate-400">Ninguém encontrado com esse filtro.</td></tr>}
+          {lista.map(a=>{ const ap=appsDoAcesso(a.modulos); const p=pessoaDe(a); const desl=p&&p.status==="DESLIGADO";
+            return <tr key={a.id} className="border-t border-slate-100 hover:bg-slate-50">
+              <td className="px-4 py-3"><div className="font-medium text-navy flex flex-wrap items-center gap-1.5">{a.nome||a.email}{desl&&<span className="text-[10px] font-semibold px-1.5 py-0.5 rounded bg-red-100 text-red-700">DESLIGADO</span>}{!a.pessoaId&&String(a.email||"").toLowerCase()!==REC_EMAIL_TABLET&&<span className="text-[10px] px-1.5 py-0.5 rounded bg-slate-100 text-slate-500" title="Abra em Editar e escolha o colaborador">sem colaborador vinculado</span>}</div><div className="text-[11px] text-slate-400">{a.email}</div></td>
+              <td className="px-3 py-3"><div className="flex flex-wrap gap-1.5">{ap.length?ap.map(x=><span key={x.id} className={"text-[11px] font-medium px-2 py-0.5 rounded-full ring-1 ring-inset "+NIVEL_COR[x.nivel==="editar"?"editar":"ver"]}>{x.nome}{x.extra?<span className="opacity-70"> · {x.extra}</span>:null}</span>):<span className="text-xs text-slate-400">Sem acesso a nenhum app</span>}</div></td>
               <td className="px-3 py-3"><div className="flex items-center justify-center gap-1.5">
                 <button onClick={()=>setEdit(a)} className="text-xs px-2.5 py-1 border border-slate-300 rounded-md text-slate-600 hover:bg-slate-50">Editar</button>
                 <button onClick={()=>excluir(a)} className="text-xs px-2 py-1 border border-slate-300 rounded-md text-red-500 hover:bg-red-50">Remover</button>
               </div></td>
-            </tr>))}
+            </tr>; })}
         </tbody>
       </table>
     </div>
@@ -4802,9 +4844,9 @@ function AcessoForm({acesso,onClose,onSalvar,pessoas,acessos}){
   const setMod=(id,nivel)=>setModulos(m=>{const n={...m};if(nivel)n[id]=nivel;else delete n[id];return n;});
   const inp="w-full text-sm border border-slate-300 rounded-md px-2.5 py-1.5 outline-none focus:ring-2 ring-brand/30";
   return <div onClick={onClose} className="fixed inset-0 z-50 bg-navy/50 grid place-items-center p-4">
-    <div onClick={e=>e.stopPropagation()} className="bg-white rounded-2xl shadow-2xl w-full max-w-lg max-h-[88vh] flex flex-col">
+    <div onClick={e=>e.stopPropagation()} className="bg-white rounded-2xl shadow-2xl w-full max-w-4xl max-h-[92vh] flex flex-col">
       <div className="p-5 border-b border-slate-200 flex items-center justify-between">
-        <h2 className="text-lg font-bold text-navy">{acesso?"Editar acesso":"Novo acesso"}</h2>
+        <h2 className="text-lg font-bold text-navy">{acesso?"Editar acesso":"Novo acesso"}{nome?<span className="font-normal text-slate-400"> · {nome}</span>:null}</h2>
         <button onClick={onClose} className="text-slate-400 hover:text-slate-600 text-xl">✕</button></div>
       <div className="p-5 space-y-4 overflow-auto">
         <div className="grid grid-cols-2 gap-3">
@@ -4815,20 +4857,23 @@ function AcessoForm({acesso,onClose,onSalvar,pessoas,acessos}){
           <L t={ehTablet?"Conta do tablet":"E-mail corporativo (Google) *"}><input value={email} onChange={e=>setEmail(e.target.value)} disabled={!!acesso||ehTablet} placeholder={"nome@"+DOMINIO_PERMITIDO} className={inp+(acesso||ehTablet?" bg-slate-50 text-slate-400":"")}/></L>
         </div>
         {ehTablet&&<p className="text-[11px] text-slate-500 bg-sky-50 ring-1 ring-sky-200 rounded-md p-2.5 -mt-1">Acesso do tablet: entra pelo link <b>braskim---one.web.app/reconhecimento</b> com o código (a senha desta conta no Firebase › Authentication). Deixe só o <b>Programa de Reconhecimento</b> liberado.</p>}
+        {!ehTablet&&<div className="flex flex-wrap items-center gap-2 text-sm bg-slate-50 rounded-lg px-3 py-2">
+          <span className="text-slate-500">Copiar permissões de</span>
+          <select value="" onChange={e=>{ const o=(acessos||[]).find(x=>x.id===e.target.value); if(o) setModulos({...(o.modulos||{})}); }} className="text-sm border border-slate-300 rounded-md px-2 py-1 bg-white"><option value="">— escolha uma pessoa —</option>{(acessos||[]).filter(x=>x.id!==acesso?.id&&String(x.email||"").toLowerCase()!==REC_EMAIL_TABLET).sort((x,y)=>String(x.nome).localeCompare(String(y.nome),"pt-BR")).map(x=><option key={x.id} value={x.id}>{x.nome||x.email}</option>)}</select>
+          <button type="button" onClick={()=>setModulos({})} className="ml-auto text-xs text-slate-500 hover:text-red-600">Limpar tudo</button></div>}
         <div>
-          <div className="text-sm font-semibold text-navy mb-1">Módulos e permissões</div>
-          <p className="text-[11px] text-slate-400 mb-3">Para cada módulo: <b>Sem acesso</b> (não aparece), <b>Ver</b> (só consulta) ou <b>Editar</b> (consulta e altera).</p>
-          <div className="space-y-1.5">
-            {MODULOS.map(([id,label])=>{const atual=modulos[id]||"";
-              return <div key={id} className="flex items-center justify-between border border-slate-200 rounded-lg px-3 py-2">
-                <span className="text-sm text-navy">{label}</span>
-                <div className="flex rounded-md border border-slate-300 overflow-hidden text-xs">
-                  {[["","Sem acesso"],["ver","Ver"],["editar","Editar"]].map(([v,l])=>(
-                    <button key={v} onClick={()=>setMod(id,v)}
-                      className={"px-2.5 py-1 "+(atual===v?(v===""?"bg-slate-500 text-white":v==="ver"?"bg-sky-500 text-white":"bg-brand text-white"):"text-slate-500 hover:bg-slate-50")+(v!==""?" border-l border-slate-300":"")}>{l}</button>))}
-                </div>
-              </div>;})}
-          </div>
+          <div className="flex flex-wrap items-baseline justify-between gap-2 mb-2"><div className="text-sm font-semibold text-navy">Apps do Braskim One</div><span className="text-[11px] text-slate-400">No portal, cada app aparece como <b>Disponível</b> só para quem tem acesso a ele.</span></div>
+          <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-2">{APPS_ACESSO.map(ap=>{ const v=modulos[ap.id]||""; return <div key={ap.id} className={"rounded-lg border p-3 flex flex-col justify-between gap-2 "+(v==="editar"?"border-brand/40 bg-brand/[0.03]":v==="ver"?"border-sky-200 bg-sky-50/40":"border-slate-200")}>
+            <div><div className="text-sm font-semibold text-navy">{ap.nome}</div><div className="text-[11px] text-slate-500 leading-snug">{ap.desc}</div></div>
+            <SegNivel valor={v} onChange={n=>setMod(ap.id,n)}/></div>; })}</div>
+        </div>
+        <div>
+          <div className="flex flex-wrap items-baseline justify-between gap-2 mb-2"><div className="text-sm font-semibold text-navy">Recursos Humanos <span className="font-normal text-slate-400">· telas do RH</span></div><span className="text-[11px] text-slate-400"><b>Ver</b> só consulta · <b>Editar</b> consulta e altera</span></div>
+          <div className="grid md:grid-cols-2 gap-2 items-start">{modsRhAcesso().map(([gt,ids])=>{ const nv=ids.map(id=>modulos[id]||""); const tudo=nv.every(x=>x===nv[0])?nv[0]:"__";
+            return <div key={gt} className="rounded-lg border border-slate-200 overflow-hidden">
+              <div className="flex items-center justify-between gap-2 px-3 py-1.5 bg-slate-50 border-b border-slate-200"><span className="text-[11px] font-semibold uppercase tracking-wide text-slate-600">{gt}</span>
+                {ids.length>1&&<div className="flex items-center gap-1.5"><span className="text-[10px] text-slate-400">todas</span><SegNivel pequeno valor={tudo} onChange={n=>setModulos(m=>{ const x={...m}; ids.forEach(id=>{ if(n) x[id]=n; else delete x[id]; }); return x; })}/></div>}</div>
+              <div className="divide-y divide-slate-100">{ids.map(id=><div key={id} className="flex items-center justify-between gap-2 px-3 py-1.5"><span className="text-sm text-navy">{rotModulo(id)}</span><SegNivel pequeno valor={modulos[id]||""} onChange={n=>setMod(id,n)}/></div>)}</div></div>; })}</div>
         </div>
       </div>
       <div className="p-4 border-t border-slate-200 flex justify-end gap-2">
@@ -5626,7 +5671,7 @@ function RelogioTopo(){ const [agora,setAgora]=useState(()=>new Date());
   return <div className="hidden md:flex items-center gap-3 text-sm text-slate-300 pl-3 lg:pl-4 border-l border-white/15 whitespace-nowrap">
     <span className="hidden xl:inline"><span className="capitalize">{dia}</span>, {data}</span><span className="xl:hidden capitalize">{curta}</span>
     <span className="text-white font-semibold tabular-nums">{hora}</span>
-    <span className="px-2 py-0.5 rounded bg-white/10 text-white text-xs font-medium" title="Semana do ano (padrão ISO)">Semana {semanaISO(agora)}</span><span className="ml-2 text-[10px] text-white/40" title="Versão do sistema carregada neste navegador">v619</span></div>; }
+    <span className="px-2 py-0.5 rounded bg-white/10 text-white text-xs font-medium" title="Semana do ano (padrão ISO)">Semana {semanaISO(agora)}</span><span className="ml-2 text-[10px] text-white/40" title="Versão do sistema carregada neste navegador">v620</span></div>; }
 
 function PessoasView({pessoas,setPessoas,eventos,commit,role,busca,notify,cargos,departamentos,configs,navGuardRef,onCriarPessoa,onExcluirPessoa,onExcluirRegistro,pessoaFoco,limparPessoaFoco}){
   const isRH=role==="RH";
