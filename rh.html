@@ -2882,7 +2882,7 @@ function PendenciasDocsView({pessoas,configs,abrirFicha}){
     (pessoas||[]).filter(p=>!/deslig|inativ/i.test(String(p.status||""))&&!ehDiretoria(p)).forEach(p=>{ const mat=String((p.vinculo||{}).matricula||p.matricula||"");
       BL.forEach(b=>linhasDaPasta({bloco:b,pessoa:p,tiposAll,gerados:porP[p.id]||[],mestres}).filter(r=>!r.espelho).forEach(r=>{ const base={p,mat,b,r,nome:nomeSemNum(r.nome),pasta:(PASTAS.find(x=>x[0]===b)||[])[1]+" "+((PASTAS.find(x=>x[0]===b)||[])[2]||"")};
         const u=r.gU;
-        if(u&&(u.status==="gerado"||u.status==="formulario")&&!r.desat) out.ass.push({...base,det:`${u.revRotulo||""} gerada em ${brDate(String(u.geradoEm||"").slice(0,10))}`,desde:String(u.geradoEm||"").slice(0,10),g:u});
+        if(u&&(u.status==="gerado"||(u.status==="formulario"&&!dispensaAss(r.mestre)))&&!r.desat) out.ass.push({...base,det:`${u.revRotulo||""} gerada em ${brDate(String(u.geradoEm||"").slice(0,10))}`,desde:String(u.geradoEm||"").slice(0,10),g:u});
         else if(r.desat||(u&&u.status==="pendente")) out.rev.push({...base,det:r.det,desde:String((u&&u.geradoEm)||"").slice(0,10)});
         else if(r.d&&r.validade&&r.validade<=lim) out.venc.push({...base,det:r.validade<hoje()?`venceu em ${brDate(r.validade)}`:`vence em ${brDate(r.validade)}`,desde:r.validade});
         else if(r.s4==="pend"&&!r.d&&!r.gs.length) out.falta.push({...base,det:r.det,desde:String((p.vinculo||{}).admissao||"")}); })); });
@@ -3388,7 +3388,7 @@ const nomeSemNum=n=>String(n||"").replace(/^\s*\d{1,3}\s*[.\-–)]\s*/,"").trim(
 // identificação do documento no catálogo: número da pasta + sequência (ex.: 01.03, 08.12). Fixa: não muda com a ordem nem entra no nome do arquivo
 const proxIdentDoc=(tipos,bloco)=>{ const pn=(PASTAS.find(x=>x[0]===bloco)||[])[1]||"00"; const usados=(tipos||[]).map(t=>String(t.ident||"")).filter(x=>x.startsWith(pn+"."));
   let n=1; while(usados.includes(pn+"."+String(n).padStart(2,"0"))) n++; return pn+"."+String(n).padStart(2,"0"); };
-const ST_GQ={na:["NÃO APLICÁVEL"],assinado:["ASSINADO"],gerado:["AGUARDANDO ASSINATURA"],formulario:["AGUARDANDO FORMULÁRIO"],pendente:["PENDENTE DE CIÊNCIA"],recusado:["RECUSADO"]};
+const ST_GQ={na:["NÃO APLICÁVEL"],assinado:["ASSINADO"],emitido:["EMITIDO"],formulario_ok:["EMITIDO"],gerado:["AGUARDANDO ASSINATURA"],formulario:["AGUARDANDO FORMULÁRIO"],pendente:["PENDENTE DE CIÊNCIA"],recusado:["RECUSADO"]};
 const ordGer=(a,b)=>(b.revNumero||0)-(a.revNumero||0)||String(b.assinadoEm||b.geradoEm||"").localeCompare(String(a.assinadoEm||a.geradoEm||""));
 const docRecenteDe=l=>[...l].sort((a,b)=>(b.revNumero||0)-(a.revNumero||0)||String(b.assinadoEm||b.dataMov||b.dataDoc||b.validade||b.realizacao||"").localeCompare(String(a.assinadoEm||a.dataMov||a.dataDoc||a.validade||a.realizacao||"")))[0];
 const pastaDoDocto=(d,tiposAll)=>{ if(d.pasta) return d.pasta; const t=(tiposAll||[]).find(x=>x.id===d.tipoId); return t?blocoDoc(t):"pessoal"; };
@@ -3439,12 +3439,14 @@ const linhasDaPasta=({bloco,pessoa,tiposAll,gerados,mestres})=>{
   return out.map(r=>{ const mid=r.mid||(r.t?vinc(r.t):""); const mestre=mid&&mid!==DESCR_ID?(mestres||[]).find(x=>x.id===mid):null;
     if(r.descr&&r.descr.c) r={...r,cod:[r.descr.c.codigo,r.descr.c.titulo].filter(Boolean).join(" · ")};
     // via marcada "não aplicável" não muda a situação de quem já tem documento/assinatura; sem nada além dela, o documento fica "não aplicável"
-    const gNA=r.gs.filter(g=>g.status==="na").sort(ordGer), gsV=r.gs.filter(g=>g.status!=="na");
-    const gA=gsV.filter(g=>g.status==="assinado").sort(ordGer)[0], gU=[...gsV].sort(ordGer)[0]||null;
+    const dsp=dispensaAss(mestre), gsN=dsp?r.gs.map(g=>g.status==="gerado"||g.status==="formulario_ok"?{...g,status:"emitido"}:g):r.gs;
+    const gNA=gsN.filter(g=>g.status==="na").sort(ordGer), gsV=gsN.filter(g=>g.status!=="na");
+    const gA=gsV.filter(g=>g.status==="assinado"||g.status==="emitido").sort(ordGer)[0], gU=[...gsV].sort(ordGer)[0]||null;
     const nD=r.d&&r.d.revNumero!=null?Number(r.d.revNumero):-1;
-    const rev=gA&&(gA.revNumero||0)>=nD?{rot:gA.revRotulo||fmtRev(gA.revNumero),em:gA.assinadoEm,n:gA.revNumero||0}:r.d&&(r.d.revRotulo||r.d.assinadoEm)?{rot:r.d.revRotulo||"",em:r.d.assinadoEm,n:nD}:null;
-    let st=(gU&&gU.status!=="assinado"&&(gU.revNumero||0)>=Math.max(nD,rev?rev.n:-1))?ST_GQ[gU.status]:r.d?stDoc(r.d,r.t,r.obrig):gU?ST_GQ[gU.status]:stDoc(null,r.t,r.obrig);
+    const rev=gA&&(gA.revNumero||0)>=nD?{rot:gA.revRotulo||fmtRev(gA.revNumero),em:gA.assinadoEm||(gA.status==="emitido"?String(gA.geradoEm||"").slice(0,10):""),n:gA.revNumero||0}:r.d&&(r.d.revRotulo||r.d.assinadoEm)?{rot:r.d.revRotulo||"",em:r.d.assinadoEm,n:nD}:null;
+    let st=(gU&&gU.status!=="assinado"&&gU.status!=="emitido"&&(gU.revNumero||0)>=Math.max(nD,rev?rev.n:-1))?ST_GQ[gU.status]:r.d?stDoc(r.d,r.t,r.obrig):gU?ST_GQ[gU.status]:stDoc(null,r.t,r.obrig);
     if(!r.d&&!gsV.length&&gNA.length) st=["NÃO APLICÁVEL"];
+    if(gU&&gU.status==="emitido"&&(!r.d||(gU.revNumero||0)>=nD)) st=["EMITIDO"];
     { const vn=r.t&&revVigVinc(r.t,mestres); if(vn&&/^ASSINAR/.test(st[0])&&gNA.some(g=>(g.revNumero||0)>=vn.numero)) st=["ASSINADO"]; } // revisão nova marcada como não aplicável: vale a assinada antes
     const vv=r.descr?(r.descr.modo==="atual"&&r.descr.c?{rotulo:fmtRev(r.descr.c.revisao||1),numero:r.descr.c.revisao||1}:null):r.t&&revVigVinc(r.t,mestres); const desat=!!(!enc&&!porEntregaTipo(r.t)&&vv&&rev&&rev.n<vv.exigida&&st[0]==="ASSINADO"&&!gNA.some(g=>(g.revNumero||0)>=vv.numero)); if(desat) st=["ASSINAR "+vv.rotulo];
     const nada=!r.d&&!r.gs.length, l=st[0];
@@ -3456,7 +3458,7 @@ const linhasDaPasta=({bloco,pessoa,tiposAll,gerados,mestres})=>{
       :/^ASSINAR/.test(l)?`Saiu a ${vv?vv.rotulo:"revisão nova"} — falta assinar`:l==="PENDENTE DE CIÊNCIA"?`Ciência da ${ultG.revRotulo||"revisão nova"} pendente`
       :l==="NÃO APLICÁVEL"?`Não aplicável${ultG&&ultG.naMotivo?": "+ultG.naMotivo:""}`:l==="VENCIDO"?`Venceu em ${brDate(r.d.validade)}`:l==="RECUSADO"?`Recusado${ultG&&ultG.recusa?": "+ultG.recusa:""}`
       :/AGUARDANDO/.test(l)?`${ultG.revRotulo||""} gerada em ${brDate(String(ultG.geradoEm||"").slice(0,10))} — ${l==="AGUARDANDO FORMULÁRIO"?"aguardando formulário":"aguardando assinatura"}`
-      :mvSrc?movInfo(mvSrc.mov)[1]:l==="ASSINADO"?"Assinado":r.d&&r.d.validade?"Válido":"Cadastrado";
+      :l==="EMITIDO"?"Emitido · não precisa de assinatura":mvSrc?movInfo(mvSrc.mov)[1]:l==="ASSINADO"?"Assinado":r.d&&r.d.validade?"Válido":"Cadastrado";
     const vig=mvSrc?`${movInfo(mvSrc.mov)[2]==="NÃO OPTOU"?"Não optou":movInfo(mvSrc.mov)[1]} · ${brDate(mvSrc.dataMov)}`:rev?[rev.rot,rev.em?brDate(rev.em):""].filter(Boolean).join(" · "):r.d?(r.d.dataDoc||r.d.realizacao?brDate(r.d.dataDoc||r.d.realizacao):"cadastrado"):"—";
     const gH=[...r.gs].sort(ordGer).find(g=>g.html), dLink=r.d&&r.d.link&&r.d.link!=="—"?r.d.link:"";
     const gArq=gA&&gA.arquivoAssinado&&(!r.d||(gA.revNumero||0)>=nD)?gA.arquivoAssinado:"";
@@ -5671,7 +5673,7 @@ function RelogioTopo(){ const [agora,setAgora]=useState(()=>new Date());
   return <div className="hidden md:flex items-center gap-3 text-sm text-slate-300 pl-3 lg:pl-4 border-l border-white/15 whitespace-nowrap">
     <span className="hidden xl:inline"><span className="capitalize">{dia}</span>, {data}</span><span className="xl:hidden capitalize">{curta}</span>
     <span className="text-white font-semibold tabular-nums">{hora}</span>
-    <span className="px-2 py-0.5 rounded bg-white/10 text-white text-xs font-medium" title="Semana do ano (padrão ISO)">Semana {semanaISO(agora)}</span><span className="ml-2 text-[10px] text-white/40" title="Versão do sistema carregada neste navegador">v620</span></div>; }
+    <span className="px-2 py-0.5 rounded bg-white/10 text-white text-xs font-medium" title="Semana do ano (padrão ISO)">Semana {semanaISO(agora)}</span><span className="ml-2 text-[10px] text-white/40" title="Versão do sistema carregada neste navegador">v621</span></div>; }
 
 function PessoasView({pessoas,setPessoas,eventos,commit,role,busca,notify,cargos,departamentos,configs,navGuardRef,onCriarPessoa,onExcluirPessoa,onExcluirRegistro,pessoaFoco,limparPessoaFoco}){
   const isRH=role==="RH";
@@ -11707,6 +11709,9 @@ const PREFIXO_TIPO={"Política":"POL","Diretriz":"DIR","Manual":"MAN","Procedime
 // anexo de procedimento: vive dentro do procedimento (aba Anexos), não aparece na tela Documentos; o próprio anexo é preenchido com os dados do colaborador
 const TIPO_ANEXO="Anexo de procedimento";
 const ehAnexoDoc=m=>!!m&&m.tipoDoc===TIPO_ANEXO;
+// anexo com "inclui assinaturas = Não" (ex.: proposta de contratação, abertura de conta salário): basta gerar — fica "Emitido", sem pendência de assinatura
+const dispensaAss=m=>ehAnexoDoc(m)&&m.incluiAssinaturas===false;
+const dispensaAssId=id=>dispensaAss((window.__bskDocs||[]).find(m=>m.id===id));
 // código exibido: anexo leva o código do procedimento na frente (ex.: "PO.ADP.004 · ANEXO 01")
 const codDoc=m=>{ if(!m) return ""; const pc=ehAnexoDoc(m)?(m.procCodigo||(window.__bskProcCod||{})[m.procedimentoId]):""; return pc?`${pc} · ${m.codigo||""}`:(m.codigo||""); };
 const registrarProcCod=lista=>{ const mp={}; (lista||[]).forEach(d=>{ if(d&&d.tipoDoc==="Procedimento") mp[d.id]=d.codigo||""; }); window.__bskProcCod={...(window.__bskProcCod||{}),...mp}; };
@@ -11797,7 +11802,7 @@ function PinModal({fb,usuario,titulo,texto,confirmar,onClose,onOk}){
     </div></div>;
 }
 const ST_REV={rascunho:["Rascunho","bg-slate-100 text-slate-600"],aprovacao:["Aguardando aprovação","bg-amber-50 text-amber-700"],vigente:["Vigente","bg-emerald-50 text-emerald-700"],obsoleta:["Obsoleta","bg-red-50 text-red-600"]};
-const ST_GER={na:["Não aplicável","bg-slate-100 text-slate-500"],pendente:["Pendente de ciência","bg-violet-50 text-violet-700"],gerado:["Aguardando assinatura","bg-amber-50 text-amber-700"],formulario:["Aguardando formulário","bg-sky-50 text-sky-700"],formulario_ok:["Formulário aplicado","bg-emerald-50 text-emerald-700"],assinado:["Assinado","bg-emerald-50 text-emerald-700"],
+const ST_GER={na:["Não aplicável","bg-slate-100 text-slate-500"],pendente:["Pendente de ciência","bg-violet-50 text-violet-700"],gerado:["Aguardando assinatura","bg-amber-50 text-amber-700"],formulario:["Aguardando formulário","bg-sky-50 text-sky-700"],formulario_ok:["Formulário aplicado","bg-emerald-50 text-emerald-700"],emitido:["Emitido (não precisa assinar)","bg-emerald-50 text-emerald-700"],assinado:["Assinado","bg-emerald-50 text-emerald-700"],
   recusado:["Recusado","bg-red-50 text-red-600"],dispensado:["Dispensado","bg-slate-100 text-slate-500"],substituido:["Substituído por revisão posterior","bg-slate-100 text-slate-500"]};
 const revRot=(n,ctrl)=>ctrl===false?"—":fmtRev(n);
 const fmtSalario=v=>{ const n=Number(String(v||"").replace(/[^\d,.-]/g,"").replace(/\.(?=\d{3}(\D|$))/g,"").replace(",",".")); return n>0?n.toLocaleString("pt-BR",{style:"currency",currency:"BRL"}):""; };
@@ -12568,7 +12573,7 @@ const gerarDocumentos=async({fb,mestre,rev,pessoasSel,respostasPor,emp,usuario,o
     const folha=comFolhas?((pe&&pe.folha)||proxFolha(todosG,p.id)):null; let html=montar?montar(p,resp):montarPaginaDoc(mestre,rev,p,emp,resp,dataDoc); if(folha) html=htmlComFolha(html,folha);
     const ref=pe?db.collection("rh_docs_gerados").doc(pe.id):db.collection("rh_docs_gerados").doc(); ids.push(ref.id);
     await ref.set({pessoaId:p.id,pessoaNome:p.nome,documentoId:mestre.id,documentoNome:mestre.nome,codigo:codDoc(mestre),revId:rev.id,revNumero:rev.numero,revRotulo:revRot(rev.numero,mestre.controleRevisao),
-      marcaDagua:!(origem&&origem.marca===false),origem:pe?{...pe.origem,...(origem&&origem.tipo==="processo"?{execId:origem.execId,itemId:origem.itemId,nome:origem.nome}:{})}:(origem||{tipo:"avulso"}),html,respostas:resp,geradoEm:agora,geradoPor:por,status:"gerado",...(folha?{folha}:{}),
+      marcaDagua:!(origem&&origem.marca===false),origem:pe?{...pe.origem,...(origem&&origem.tipo==="processo"?{execId:origem.execId,itemId:origem.itemId,nome:origem.nome}:{})}:(origem||{tipo:"avulso"}),html,respostas:resp,geradoEm:agora,geradoPor:por,status:dispensaAss(mestre)&&!folha?"emitido":"gerado",...(folha?{folha}:{}),
       historico:[...(pe?pe.historico||[]:[]),{em:agora,por,acao:(pe?"gerado (cumprindo pendência de nova ciência)":"gerado")+(folha?` — folha ${fmtFolha(folha)}`:"")}]},{merge:true});
     if(folha) todosG.push({pessoaId:p.id,status:"gerado",folha});
     try{ await db.collection("eventos").add(evt("DocumentoGerado",p.id,`Documento gerado: ${codDoc(mestre)?codDoc(mestre)+" ":""}${mestre.nome} ${revRot(rev.numero,mestre.controleRevisao)}`,agora,"documentos")); }catch(e){}
@@ -13017,6 +13022,8 @@ function DocMestreDetalhe({onClonar,todasRevs,rascAnexo,limparRascAnexo,onAnexoC
         notify("Anexo criado ✓ Agora escreva ou importe do Word o modelo do anexo."); onCriado(ref.id,{termo:true}); return; }
       notify(f.exigeTermo?"Documento criado ✓ Agora escreva o modelo do termo de responsabilidade.":ciencia?"Documento criado ✓ Confira o termo de leitura e ciência (já vem com o texto padrão).":f.exigeTreino?"Documento criado ✓ Agora informe a carga horária do treinamento.":"Documento criado ✓ Agora cadastre a primeira revisão."); onCriado(ref.id,(f.exigeTermo||ciencia||f.exigeTreino)?{termo:!!f.exigeTermo,ciencia,treino:!!f.exigeTreino,treinoCfg:f.exigeTreino?f.treinoCfg||null:null}:null); }
       else{ await fb.db.collection("proc_rh").doc(m.id).set({...d,historico:[...(m.historico||[]),{em:agora,por,acao:"dados do documento alterados"}]},{merge:true});
+        if(ehAnexo&&d.incluiAssinaturas===false){ try{ const sg=await fb.db.collection("rh_docs_gerados").where("documentoId","==",m.id).get(); const pend=sg.docs.filter(x=>x.data().status==="gerado");
+          if(pend.length){ const b=fb.db.batch(); pend.forEach(x=>b.set(x.ref,{status:"emitido",historico:[...(x.data().historico||[]),{em:agora,por,acao:"emitido: o anexo não precisa de assinatura"}]},{merge:true})); await b.commit(); notify(`Dados salvos ✓ ${pend.length} documento(s) que aguardavam assinatura passaram a Emitido.`); return; } }catch(e){ console.warn("[sem assinatura]",e); } }
         if(!ehAnexo&&anexos.length&&cod!==m.codigo){ const b=fb.db.batch(); anexos.forEach(a=>b.update(fb.db.collection("proc_rh").doc(a.id),{procCodigo:cod})); await b.commit(); }
         notify("Dados salvos ✓"); } }
     catch(e){ notify("Erro ao salvar: "+String(e.message||e).slice(0,100)); } };
@@ -13105,7 +13112,7 @@ function DocMestreDetalhe({onClonar,todasRevs,rascAnexo,limparRascAnexo,onAnexoC
       {ehAnexo&&<div className="rounded-lg border border-violet-200 bg-violet-50/50 p-3 flex flex-wrap items-center gap-3">
         <span className="text-sm font-semibold text-navy flex-1">Incluir assinaturas no final?</span>
         {[[true,"Sim"],[false,"Não"]].map(([v,r])=><button key={r} onClick={()=>setF(p=>({...p,incluiAssinaturas:v}))} className={"px-4 py-1.5 text-sm rounded-md border-2 "+(f.incluiAssinaturas===v?"border-brand bg-brand text-white":"border-slate-300 bg-white text-slate-600")}>{r}</button>)}
-        <span className="w-full text-xs text-slate-500">{f.incluiAssinaturas===false?"O anexo sai só com o texto preenchido, sem cidade/data e sem as assinaturas.":"Ao final do anexo saem a cidade/data e as assinaturas do colaborador e do RH."} O próprio anexo é o modelo preenchido com os dados do colaborador.</span></div>}
+        <span className="w-full text-xs text-slate-500">{f.incluiAssinaturas===false?"O anexo sai só com o texto preenchido, sem cidade/data e sem as assinaturas. Não precisa ser assinado: ao ser gerado, já fica Emitido no prontuário e conclui o item do processo.":"Ao final do anexo saem a cidade/data e as assinaturas do colaborador e do RH."} O próprio anexo é o modelo preenchido com os dados do colaborador.</span></div>}
       {ehAnexo&&<div className="rounded-lg border border-violet-200 bg-violet-50/50 p-3 flex flex-wrap items-center gap-3">
         <span className="text-sm font-semibold text-navy flex-1">É gerado para candidato (antes da admissão)?</span>
         {[[true,"Sim"],[false,"Não"]].map(([v,r])=><button key={r} onClick={()=>setF(p=>({...p,paraCandidato:v}))} className={"px-4 py-1.5 text-sm rounded-md border-2 "+(!!f.paraCandidato===v?"border-brand bg-brand text-white":"border-slate-300 bg-white text-slate-600")}>{r}</button>)}
@@ -14131,7 +14138,7 @@ function GerarCandidatoModal({mestre,rev:rev0,fb,usuario,notify,emp,onClose,pess
       if(comForm) html=await ajustarUmaPagina(html);
       const ag=new Date().toISOString(), por=(usuario&&usuario.email)||"";
       const novo=await fb.db.collection("rh_docs_gerados").add({pessoaId:pessoa?pessoa.id:null,pessoaNome:pessoa?pessoa.nome:`${cand.nome} (candidato)`,candidato:cand,documentoId:mestre.id,documentoNome:mestre.nome,codigo:codDoc(mestre),revId:rev.id,revNumero:rev.numero,revRotulo:revRot(rev.numero,mestre.controleRevisao),
-        origem:origem||{tipo:"candidato"},html,respostas:{},geradoEm:ag,geradoPor:por,status:comForm?"formulario":"gerado",...(regF?{formFichaId:regF.id}:{}),historico:[{em:ag,por,acao:(origem&&origem.tipo==="processo"?`gerado para candidato (processo ${origem.nome||""})`:"gerado para candidato")+(regF?" · com formulário da ficha admissional (sem assinatura)":"")}]});
+        origem:origem||{tipo:"candidato"},html,respostas:{},geradoEm:ag,geradoPor:por,status:comForm?"formulario":dispensaAss(mestre)?"emitido":"gerado",...(regF?{formFichaId:regF.id}:{}),historico:[{em:ag,por,acao:(origem&&origem.tipo==="processo"?`gerado para candidato (processo ${origem.nome||""})`:"gerado para candidato")+(regF?" · com formulário da ficha admissional (sem assinatura)":"")}]});
       if(onGerado) await onGerado([novo.id]);
       if(!rev.usada) await fb.db.collection("doc_revisoes").doc(rev.id).set({usada:true},{merge:true});
       if(formato==="word") baixarDocWord([html],`${codDoc(mestre)} ${mestre.nome} - ${cand.nome}`,mestre.nome); else abrirImpressao(htmlPagina(`${mestre.nome} — ${cand.nome}`,html,marcaColaborador({nome:cand.nome})));
@@ -14845,6 +14852,7 @@ const estadoItem=(it,docs,tarefas,pendTr)=>{
     if(g&&g.status==="recusado") return {k:"rec",rot:"Recusado",cls:"bg-red-50 text-red-600",feito:false,g};
     if(g&&g.status==="na") return {k:"na",rot:"Não aplicável",cls:"bg-slate-100 text-slate-500",feito:true,g};
     if(g&&g.status==="formulario_ok") return {k:"ok",rot:"Formulário aplicado",cls:"bg-emerald-50 text-emerald-700",feito:true,g};
+    if(g&&(g.status==="emitido"||(g.status==="gerado"&&dispensaAssId(it.documentoId)))) return {k:"ok",rot:"Gerado · não precisa assinar",cls:"bg-emerald-50 text-emerald-700",feito:true,g};
     if(g&&g.status==="formulario") return {k:"form",rot:"Aguardando formulário",cls:"bg-sky-50 text-sky-700",feito:false,g};
     // folhas numeradas (ficha de EPI): na admissão basta gerar/imprimir — a folha é assinada e lançada quando estiver completa
     if(g&&g.status==="gerado"&&ehFolhasDoc(it.documentoId)) return {k:"ok",rot:`Folha ${fmtFolha(g.folha||1)} gerada · em uso`,cls:"bg-emerald-50 text-emerald-700",feito:true,g};
@@ -19029,7 +19037,7 @@ function DocsTab({pessoa,onPatch,configs,bloco="pessoal",parte}){
     if(d.dataMov) return [movInfo(d.mov)[2],movInfo(d.mov)[3]];
     if(d.validade&&d.validade<hoje()&&!ehAsoAdmissional(t||{nome:d.tipo})) return ["VENCIDO","bg-red-50 text-red-600 ring-red-200"];
     return [d.revRotulo||d.assinadoEm?"ASSINADO":"EM DIA","bg-emerald-50 text-emerald-700 ring-emerald-200"]; };
-  const ST_GQ={assinado:["ASSINADO","bg-emerald-50 text-emerald-700 ring-emerald-200"],gerado:["AGUARDANDO ASSINATURA","bg-amber-50 text-amber-700 ring-amber-200"],formulario:["AGUARDANDO FORMULÁRIO","bg-amber-50 text-amber-700 ring-amber-200"],
+  const ST_GQ={assinado:["ASSINADO","bg-emerald-50 text-emerald-700 ring-emerald-200"],emitido:["EMITIDO","bg-emerald-50 text-emerald-700 ring-emerald-200"],formulario_ok:["EMITIDO","bg-emerald-50 text-emerald-700 ring-emerald-200"],gerado:["AGUARDANDO ASSINATURA","bg-amber-50 text-amber-700 ring-amber-200"],formulario:["AGUARDANDO FORMULÁRIO","bg-amber-50 text-amber-700 ring-amber-200"],
     pendente:["PENDENTE DE CIÊNCIA","bg-violet-50 text-violet-700 ring-violet-200"],recusado:["RECUSADO","bg-red-50 text-red-600 ring-red-200"]};
   const ordG=(a,b)=>(b.revNumero||0)-(a.revNumero||0)||String(b.assinadoEm||b.geradoEm||"").localeCompare(String(a.assinadoEm||a.geradoEm||""));
   const stRO=(d,t)=>{ const mid=vincIdDe(t); const g=geradosP.filter(x=>x.documentoId===mid&&ST_GQ[x.status]).sort(ordG)[0];
@@ -19102,7 +19110,7 @@ const ST_NA=["NÃO SE APLICA","bg-slate-50 text-slate-400 ring-slate-200"], ST_N
     const a=document.createElement("a"); a.href=URL.createObjectURL(file); a.download=nome; document.body.appendChild(a); a.click(); setTimeout(()=>{ URL.revokeObjectURL(a.href); a.remove(); },1500);
     const mat=String((pessoa.vinculo||{}).matricula||pessoa.matricula||"").trim();
     notifyU(`Cópia baixada como “${nome}”. Suba na pasta ${mat||"do colaborador"} do Drive e cole o link aqui.`);
-    if(r.gerado&&r.gU&&(r.gU.status==="gerado"||r.gU.status==="formulario")) setRegG({...r.gU,__demanda:!!(r.t&&r.t.demanda),__folhas:!!(r.t&&r.t.folhas)});
+    if(r.gerado&&r.gU&&(r.gU.status==="gerado"||(r.gU.status==="formulario"&&!dispensaAss(r.mestre)))) setRegG({...r.gU,__demanda:!!(r.t&&r.t.demanda),__folhas:!!(r.t&&r.t.folhas)});
     else if(r.mid===DESCR_ID) setRegDescr(true);
     else if(r.gerado&&r.mid) setRegJa(r.mid);
     else if(r.t){ abrirForm(r.t.id,null,r.sl||null); setFormAberto("u_"+r.k); } };
@@ -19124,6 +19132,7 @@ const ST_NA=["NÃO SE APLICA","bg-slate-50 text-slate-400 ring-slate-200"], ST_N
     const acaoDe=r=>{ const bt=(rot,fn,prim)=><button onClick={e=>{ e.stopPropagation(); fn(); }} className={"h-8 px-3 rounded-md text-xs font-medium whitespace-nowrap "+(prim?"bg-brand hover:bg-navy text-white":"border border-slate-300 text-slate-600 hover:border-brand hover:text-brand")}>{rot}</button>;
       if(soLeit) return r.abrir?bt("Ver",r.abrir):null;
       if(r.gerado){ const u=r.gU;
+        if(u&&u.status==="formulario"&&dispensaAss(r.mestre)) return r.abrir?bt("Ver",r.abrir):null;
         if(u&&(u.status==="gerado"||u.status==="formulario")&&!r.desat) return bt(r.emUso?"Registrar folha assinada":"Registrar assinatura",()=>setRegG({...u,__demanda:!!(r.t&&r.t.demanda),__folhas:!!(r.t&&r.t.folhas)}),true);
         if(r.s4==="pend"||(!u&&!r.d)) return r.mid?bt("Gerar",()=>gerarDe(r.mid),true):null;
         if(r.t&&r.t.porEntrega&&!r.t.folhas&&r.mid&&u&&u.status==="assinado") return <span className="flex gap-2">{r.abrir&&bt("Ver",r.abrir)}{bt("Nova entrega",()=>gerarDe(r.mid),true)}</span>;
