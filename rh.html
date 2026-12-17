@@ -3439,7 +3439,7 @@ const linhasDaPasta=({bloco,pessoa,tiposAll,gerados,mestres})=>{
   return out.map(r=>{ const mid=r.mid||(r.t?vinc(r.t):""); const mestre=mid&&mid!==DESCR_ID?(mestres||[]).find(x=>x.id===mid):null;
     if(r.descr&&r.descr.c) r={...r,cod:[r.descr.c.codigo,r.descr.c.titulo].filter(Boolean).join(" · ")};
     // via marcada "não aplicável" não muda a situação de quem já tem documento/assinatura; sem nada além dela, o documento fica "não aplicável"
-    const dsp=dispensaAss(mestre), gsN=dsp?r.gs.map(g=>g.status==="gerado"||g.status==="formulario_ok"?{...g,status:"emitido"}:g):r.gs;
+    const dsp=dispensaAss(mestre), gsN=dsp?r.gs.map(g=>g.status==="gerado"||g.status==="formulario_ok"||g.status==="formulario"?{...g,status:"emitido",formPend:g.status==="formulario"}:g):r.gs;
     const gNA=gsN.filter(g=>g.status==="na").sort(ordGer), gsV=gsN.filter(g=>g.status!=="na");
     const gA=gsV.filter(g=>g.status==="assinado"||g.status==="emitido").sort(ordGer)[0], gU=[...gsV].sort(ordGer)[0]||null;
     const nD=r.d&&r.d.revNumero!=null?Number(r.d.revNumero):-1;
@@ -3458,7 +3458,7 @@ const linhasDaPasta=({bloco,pessoa,tiposAll,gerados,mestres})=>{
       :/^ASSINAR/.test(l)?`Saiu a ${vv?vv.rotulo:"revisão nova"} — falta assinar`:l==="PENDENTE DE CIÊNCIA"?`Ciência da ${ultG.revRotulo||"revisão nova"} pendente`
       :l==="NÃO APLICÁVEL"?`Não aplicável${ultG&&ultG.naMotivo?": "+ultG.naMotivo:""}`:l==="VENCIDO"?`Venceu em ${brDate(r.d.validade)}`:l==="RECUSADO"?`Recusado${ultG&&ultG.recusa?": "+ultG.recusa:""}`
       :/AGUARDANDO/.test(l)?`${ultG.revRotulo||""} gerada em ${brDate(String(ultG.geradoEm||"").slice(0,10))} — ${l==="AGUARDANDO FORMULÁRIO"?"aguardando formulário":"aguardando assinatura"}`
-      :l==="EMITIDO"?"Emitido · não precisa de assinatura":mvSrc?movInfo(mvSrc.mov)[1]:l==="ASSINADO"?"Assinado":r.d&&r.d.validade?"Válido":"Cadastrado";
+      :l==="EMITIDO"?(gU&&gU.formPend?"Emitido · formulário da ficha admissional ainda não respondido":"Emitido · não precisa de assinatura"):mvSrc?movInfo(mvSrc.mov)[1]:l==="ASSINADO"?"Assinado":r.d&&r.d.validade?"Válido":"Cadastrado";
     const vig=mvSrc?`${movInfo(mvSrc.mov)[2]==="NÃO OPTOU"?"Não optou":movInfo(mvSrc.mov)[1]} · ${brDate(mvSrc.dataMov)}`:rev?[rev.rot,rev.em?brDate(rev.em):""].filter(Boolean).join(" · "):r.d?(r.d.dataDoc||r.d.realizacao?brDate(r.d.dataDoc||r.d.realizacao):"cadastrado"):"—";
     const gH=[...r.gs].sort(ordGer).find(g=>g.html), dLink=r.d&&r.d.link&&r.d.link!=="—"?r.d.link:"";
     const gArq=gA&&gA.arquivoAssinado&&(!r.d||(gA.revNumero||0)>=nD)?gA.arquivoAssinado:"";
@@ -5673,7 +5673,7 @@ function RelogioTopo(){ const [agora,setAgora]=useState(()=>new Date());
   return <div className="hidden md:flex items-center gap-3 text-sm text-slate-300 pl-3 lg:pl-4 border-l border-white/15 whitespace-nowrap">
     <span className="hidden xl:inline"><span className="capitalize">{dia}</span>, {data}</span><span className="xl:hidden capitalize">{curta}</span>
     <span className="text-white font-semibold tabular-nums">{hora}</span>
-    <span className="px-2 py-0.5 rounded bg-white/10 text-white text-xs font-medium" title="Semana do ano (padrão ISO)">Semana {semanaISO(agora)}</span><span className="ml-2 text-[10px] text-white/40" title="Versão do sistema carregada neste navegador">v622</span></div>; }
+    <span className="px-2 py-0.5 rounded bg-white/10 text-white text-xs font-medium" title="Semana do ano (padrão ISO)">Semana {semanaISO(agora)}</span><span className="ml-2 text-[10px] text-white/40" title="Versão do sistema carregada neste navegador">v625</span></div>; }
 
 function PessoasView({pessoas,setPessoas,eventos,commit,role,busca,notify,cargos,departamentos,configs,navGuardRef,onCriarPessoa,onExcluirPessoa,onExcluirRegistro,pessoaFoco,limparPessoaFoco}){
   const isRH=role==="RH";
@@ -11710,7 +11710,7 @@ const PREFIXO_TIPO={"Política":"POL","Diretriz":"DIR","Manual":"MAN","Procedime
 const TIPO_ANEXO="Anexo de procedimento";
 const ehAnexoDoc=m=>!!m&&m.tipoDoc===TIPO_ANEXO;
 // anexo com "inclui assinaturas = Não" (ex.: proposta de contratação, abertura de conta salário): basta gerar — fica "Emitido", sem pendência de assinatura
-const dispensaAss=m=>ehAnexoDoc(m)&&m.incluiAssinaturas===false;
+const dispensaAss=m=>ehAnexoDoc(m)&&m.incluiAssinaturas===false&&!ehFolhasDoc(m.id)&&!ehEntregaDoc(m.id);
 const dispensaAssId=id=>dispensaAss((window.__bskDocs||[]).find(m=>m.id===id));
 // guarda a lista de documentos/anexos assim que chega do Firestore (as telas de processo calculam o status antes de abrir a tela de Documentos)
 const regMestres=l=>{ if(l&&l.length) window.__bskDocs=l; return l; };
@@ -13024,7 +13024,7 @@ function DocMestreDetalhe({onClonar,todasRevs,rascAnexo,limparRascAnexo,onAnexoC
         notify("Anexo criado ✓ Agora escreva ou importe do Word o modelo do anexo."); onCriado(ref.id,{termo:true}); return; }
       notify(f.exigeTermo?"Documento criado ✓ Agora escreva o modelo do termo de responsabilidade.":ciencia?"Documento criado ✓ Confira o termo de leitura e ciência (já vem com o texto padrão).":f.exigeTreino?"Documento criado ✓ Agora informe a carga horária do treinamento.":"Documento criado ✓ Agora cadastre a primeira revisão."); onCriado(ref.id,(f.exigeTermo||ciencia||f.exigeTreino)?{termo:!!f.exigeTermo,ciencia,treino:!!f.exigeTreino,treinoCfg:f.exigeTreino?f.treinoCfg||null:null}:null); }
       else{ await fb.db.collection("proc_rh").doc(m.id).set({...d,historico:[...(m.historico||[]),{em:agora,por,acao:"dados do documento alterados"}]},{merge:true});
-        if(ehAnexo&&d.incluiAssinaturas===false){ try{ const sg=await fb.db.collection("rh_docs_gerados").where("documentoId","==",m.id).get(); const pend=sg.docs.filter(x=>x.data().status==="gerado");
+        if(ehAnexo&&d.incluiAssinaturas===false&&!ehFolhasDoc(m.id)&&!ehEntregaDoc(m.id)){ try{ const sg=await fb.db.collection("rh_docs_gerados").where("documentoId","==",m.id).get(); const pend=sg.docs.filter(x=>x.data().status==="gerado");
           if(pend.length){ const b=fb.db.batch(); pend.forEach(x=>b.set(x.ref,{status:"emitido",historico:[...(x.data().historico||[]),{em:agora,por,acao:"emitido: o anexo não precisa de assinatura"}]},{merge:true})); await b.commit(); notify(`Dados salvos ✓ ${pend.length} documento(s) que aguardavam assinatura passaram a Emitido.`); return; } }catch(e){ console.warn("[sem assinatura]",e); } }
         if(!ehAnexo&&anexos.length&&cod!==m.codigo){ const b=fb.db.batch(); anexos.forEach(a=>b.update(fb.db.collection("proc_rh").doc(a.id),{procCodigo:cod})); await b.commit(); }
         notify("Dados salvos ✓"); } }
@@ -14844,10 +14844,15 @@ const somaDias=(iso,d)=>{ const x=new Date((iso||hoje())+"T12:00:00"); x.setDate
 // estado de um item considerando documento gerado e tarefa vinculada
 // documento gerado fora do checklist (prontuário, Documentos e aceites…) para o mesmo documento: conta para o item
 const docForaDoItem=(it,docs)=>it.tipo==="documento"&&it.documentoId?[...(docs||[])].filter(d=>d.documentoId===it.documentoId&&!["substituido","cancelado","excluido"].includes(d.status)).sort((a,b)=>String(b.geradoEm||"").localeCompare(String(a.geradoEm||"")))[0]:null;
+// via que vale para o item: a vinculada, ou uma mais nova do mesmo documento para a mesma pessoa se a vinculada ainda não foi assinada
+const viaDoItem=(it,docs)=>{ const g0=(docs||[]).find(d=>d.id===it.docGeradoId), gF=docForaDoItem(it,docs);
+  if(!g0) return it.docGeradoId?null:gF;
+  if(gF&&gF.id!==g0.id&&String(gF.geradoEm||"")>String(g0.geradoEm||"")&&!["assinado","na"].includes(g0.status)) return gF;
+  return g0; };
 const estadoItem=(it,docs,tarefas,pendTr)=>{
   if(!it.aplicavel||it.status==="na") return {k:"na",rot:"Não aplicável",cls:"bg-slate-100 text-slate-500",feito:true};
   if(it.status==="concluido") return {k:"ok",rot:"Concluído",cls:"bg-emerald-50 text-emerald-700",feito:true};
-  if(it.tipo==="documento"){ const g=(docs||[]).find(d=>d.id===it.docGeradoId)||(!it.docGeradoId?docForaDoItem(it,docs):null);
+  if(it.tipo==="documento"){ const g=viaDoItem(it,docs);
     const trPend=(pendTr||[]).some(x=>x.documentoId===it.documentoId&&x.status==="pendente");
     if(g&&g.status==="assinado"&&trPend) return {k:"ger",rot:"Assinado · treinamento pendente",cls:"bg-amber-50 text-amber-700",feito:false,g};
     if(g&&g.status==="assinado") return {k:"ok",rot:"Assinado",cls:"bg-emerald-50 text-emerald-700",feito:true,g};
@@ -15200,6 +15205,8 @@ function ExecucaoDetalhe({execId,pessoas,fb,usuario,notify,onVoltar}){
   useEffect(()=>{ if(!ex||ex.status!=="em_andamento") return; const ag=new Date().toISOString(); let mudou=false;
     const novos=(ex.itens||[]).map(i0=>{ let i=i0; if(i.status!=="pendente"||!i.aplicavel) return i;
       if(i.tipo==="documento"&&!i.docGeradoId){ const g=docForaDoItem(i,docs); if(g){ mudou=true; i={...i,docGeradoId:g.id}; } } // vincula o documento gerado fora do checklist
+      else if(i.tipo==="documento"){ const g=viaDoItem(i,docs); if(g&&g.id!==i.docGeradoId){ const ant=docs.find(d=>d.id===i.docGeradoId); mudou=true; i={...i,docGeradoId:g.id};
+        if(ant&&["gerado","formulario"].includes(ant.status)) fb.db.collection("rh_docs_gerados").doc(ant.id).set({status:"substituido",historico:[...(ant.historico||[]),{em:ag,por:"sistema",acao:"substituído por uma via gerada depois"}]},{merge:true}).catch(()=>{}); } }
       const e=estadoItem(i,docs,tarefas,pendTr); if(e.feito){ mudou=true; return {...i,status:"concluido",concluidoEm:ag,concluidoPor:"sincronizado"}; } return i; });
     if(mudou) fb.db.collection("rh_execucoes").doc(ex.id).set({itens:novos},{merge:true}).catch(()=>{});
     // processo → card: etapas concluídas/não aplicáveis aparecem marcadas na checklist do card
@@ -15303,6 +15310,11 @@ function ExecucaoDetalhe({execId,pessoas,fb,usuario,notify,onVoltar}){
             {it.tipo==="documento"&&e.k==="ger"&&<button onClick={()=>corrigirDoc(it)} className="text-slate-600 hover:text-brand hover:underline" title="Anula esta via (ainda não assinada) e gera de novo, com as respostas já preenchidas para corrigir">Corrigir</button>}
             {it.tipo==="documento"&&e.k==="ger"&&e.g&&e.g.status!=="assinado"&&<RegistrarAssinaturaBtn g={e.g} fb={fb} usuario={usuario} notify={notify}/>}
             {it.tipo==="documento"&&e.k==="ger"&&e.g&&e.g.status==="assinado"&&<span className="text-[11.5px] text-amber-700" title="A revisão vigente deste documento exige treinamento. O item conclui sozinho quando o treinamento for registrado.">falta registrar o treinamento (Treinamentos → lista de presença)</span>}
+            {it.tipo==="documento"&&e.g&&e.g.formFichaId&&e.g.status==="formulario"&&(()=>{ /* a proposta impressa leva o QR do link; se o link foi trocado (venceu e gerou outro), a proposta precisa sair de novo */
+              const atual=[...fichas].filter(f=>f.status!=="revogado").sort((a,b)=>String(b.criadoEm).localeCompare(String(a.criadoEm)))[0]; const venceu=!atual||atual.id!==e.g.formFichaId;
+              const exp=atual&&atual.id===e.g.formFichaId&&atual.status==="enviado"&&atual.expiraEm&&String(atual.expiraEm)<new Date().toISOString();
+              return venceu?<button onClick={()=>abrirGerar(it)} className="px-2.5 py-1 rounded-md bg-amber-500 text-white hover:bg-amber-600" title="O link do formulário foi trocado. Gera a proposta de novo com o QR code e o código do link atual; a via antiga fica como substituída.">{atual?"Gerar proposta com o link novo":"Gerar proposta com link novo"}</button>
+                :exp?<span className="text-[11.5px] text-red-600" title="Abra o formulário e use Gerar novo link; depois gere a proposta com o link novo">link vencido em {brDate(String(atual.expiraEm).slice(0,10))}</span>:null; })()}
             {it.tipo==="documento"&&e.g&&e.g.formFichaId&&(()=>{ const fi=fichas.find(f=>f.id===e.g.formFichaId)||[...fichas].sort((a,b)=>String(b.criadoEm).localeCompare(String(a.criadoEm)))[0];
               const rot=!fi?"Formulário":fi.status==="respondido"?"Formulário respondido · revisar":fi.status==="aplicado"?"Formulário aplicado":fi.status==="revogado"?"Formulário (revogado)":"Formulário enviado";
               return <button onClick={()=>setFichaIt(fi&&fi.itemId?((ex.itens||[]).find(i=>i.id===fi.itemId)||{id:fi.itemId}):{id:null,semItem:true})} className={"px-2.5 py-1 rounded-md "+(fi&&fi.status==="respondido"?"bg-amber-500 text-white hover:bg-amber-600":fi&&fi.status==="aplicado"?"border border-emerald-300 text-emerald-700":"bg-sky-600 text-white hover:bg-sky-700")} title="Formulário da ficha admissional enviado com a proposta">{rot}</button>; })()}
@@ -15324,7 +15336,9 @@ function ExecucaoDetalhe({execId,pessoas,fb,usuario,notify,onVoltar}){
     {fichaIt&&(()=>{ const it0=fichaIt.documentoId?fichaIt:((ex.itens||[]).find(i=>i.id===fichaIt.id)||fichaIt); const mm=mestres.find(x=>x.id===it0.documentoId)||{id:"",nome:"Ficha admissional"}; const rv=mm.id?revs.find(r=>r.id===(mm.revVigente&&mm.revVigente.id)):null; return <FichaLinkModal ex={ex} it={fichaIt} mestre={mm} rev={rv} pessoa={pessoa} fb={fb} usuario={usuario} notify={notify} onClose={()=>setFichaIt(null)}/>; })()}
     {gerar&&gerar.cand&&<GerarCandidatoModal mestre={gerar.m} rev={gerar.rv} pessoa={pessoa} cand0={ex.candidato} fb={fb} usuario={usuario} notify={notify} emp={emp} obterForm={()=>obterLinkFicha({fb,ex,pessoa:pessoas.find(p=>p.id===ex.pessoaId)||pessoa,mestres,revs,por})}
       origem={{tipo:"processo",execId:ex.id,itemId:gerar.it.id,nome:ex.processoNome,marca:gerar.it.marcaDagua!==false}} onClose={()=>setGerar(null)}
-      onGerado={async ids=>{ if(ids&&ids[0]) await gravar({docGeradoId:ids[0]},gerar.it.id,`documento gerado: ${codDoc(gerar.m)} ${revRot(gerar.rv.numero,gerar.m.controleRevisao)}`); }}/>}
+      onGerado={async ids=>{ if(ids&&ids[0]){ const ant=docs.find(d=>d.id===gerar.it.docGeradoId&&d.id!==ids[0]&&["gerado","formulario"].includes(d.status)); const ag=new Date().toISOString();
+        if(ant){ try{ await fb.db.collection("rh_docs_gerados").doc(ant.id).set({status:"substituido",substituidoEm:ag,substituidoPor:por,historico:[...(ant.historico||[]),{em:ag,por,acao:"substituído pela via gerada com o link novo do formulário"}]},{merge:true}); }catch(e){} }
+        await gravar({docGeradoId:ids[0]},gerar.it.id,`documento gerado: ${codDoc(gerar.m)} ${revRot(gerar.rv.numero,gerar.m.controleRevisao)}${ant?" (substitui a via anterior)":""}`); } }}/>}
     {gerar&&!gerar.cand&&<GerarDocModal mestre={gerar.m} rev={gerar.rv} pessoas={[pessoa]} preSel={[pessoa.id]} respIni={gerar.respIni} fb={fb} usuario={usuario} notify={notify} emp={emp}
       origem={{tipo:"processo",execId:ex.id,itemId:gerar.it.id,nome:ex.processoNome,marca:gerar.it.marcaDagua!==false}} onClose={()=>setGerar(null)}
       onGerado={async ids=>{ if(ids&&ids[0]) await gravar({docGeradoId:ids[0]},gerar.it.id,`documento gerado: ${gerar.m.codigo} ${revRot(gerar.rv.numero,gerar.m.controleRevisao)}`); }}/>}
